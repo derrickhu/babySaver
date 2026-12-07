@@ -1,0 +1,149 @@
+<view class="page">
+  <!-- Executive Version Header -->
+  <view class="hero-dark r-hero">
+    <view class="r-hero-top">
+      <view>
+        <view class="r-hero-title">版本与发布中心</view>
+        <view class="r-hero-sub">体验服直连验收 · 外网灰度与强更闸门</view>
+      </view>
+      <view class="r-sync-btn" hover-class="tap-scale" bindtap="onRefreshWechat">
+        {{refreshing ? '同步中…' : '同步微信'}}
+      </view>
+    </view>
+
+    <view class="r-stats">
+      <view class="r-stat">
+        <text class="r-stat-v num">{{stats.onlineCount}}<text class="r-stat-den">/{{stats.total}}</text></text>
+        <text class="r-stat-k">已上线</text>
+      </view>
+      <view class="r-stat">
+        <text class="r-stat-v num">{{stats.trialCount}}</text>
+        <text class="r-stat-k">有体验版</text>
+      </view>
+      <view class="r-stat">
+        <text class="r-stat-v num {{stats.pendingQa > 0 ? 'warn' : ''}}">{{stats.pendingQa}}</text>
+        <text class="r-stat-k">待验收</text>
+      </view>
+      <view class="r-stat">
+        <text class="r-stat-v num">{{stats.authCount}}</text>
+        <text class="r-stat-k">直发授权</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- Search + Filter Strip -->
+  <view class="r-toolbar">
+    <view class="r-search">
+      <text class="r-search-ico">⌕</text>
+      <input
+        class="r-search-inp"
+        placeholder="搜索游戏名称或 key…"
+        placeholder-style="color:#94A3B8"
+        value="{{keyword}}"
+        bindinput="onSearch"
+      />
+      <text wx:if="{{keyword}}" class="r-search-clear" bindtap="clearSearch">✕</text>
+    </view>
+
+    <scroll-view class="r-chips-scroll" scroll-x enable-flex show-scrollbar="{{false}}">
+      <view class="r-chips">
+        <view class="r-chip {{filter === 'all' ? 'on' : ''}}" data-f="all" bindtap="onFilter">全部 {{stats.total}}</view>
+        <view class="r-chip {{filter === 'trial' ? 'on' : ''}}" data-f="trial" bindtap="onFilter">有体验版 {{stats.trialCount}}</view>
+        <view class="r-chip {{filter === 'pending_qa' ? 'on' : ''}}" data-f="pending_qa" bindtap="onFilter">待验收 {{stats.pendingQa}}</view>
+        <view class="r-chip {{filter === 'online' ? 'on' : ''}}" data-f="online" bindtap="onFilter">已上线 {{stats.onlineCount}}</view>
+        <view wx:if="{{stats.maintCount > 0}}" class="r-chip danger {{filter === 'maint' ? 'on' : ''}}" data-f="maint" bindtap="onFilter">维护中 {{stats.maintCount}}</view>
+      </view>
+    </scroll-view>
+  </view>
+
+  <!-- Error -->
+  <view wx:if="{{error}}" class="error-box">
+    <text class="error-text">{{error}}</text>
+    <view class="retry" bindtap="onRefreshWechat">重试</view>
+  </view>
+
+  <!-- Loading Skeleton -->
+  <view wx:if="{{loading && !items.length}}" class="r-skel-list">
+    <view class="card-tight r-skel-card" wx:for="{{skelItems}}" wx:key="*this">
+      <view class="r-skel-top loading-pulse"></view>
+      <view class="r-skel-mid loading-pulse"></view>
+    </view>
+  </view>
+
+  <!-- Empty -->
+  <view wx:elif="{{!filteredItems.length}}" class="state-box">
+    <view class="state-title">当前筛选下暂无游戏</view>
+    <view class="state-sub">切换筛选条件或点击顶部「同步微信」刷新状态</view>
+  </view>
+
+  <!-- TestFlight-Grade Game Release Cards -->
+  <view wx:else class="r-list">
+    <view class="card-tight r-card" wx:for="{{filteredItems}}" wx:key="game_key">
+      <view class="r-card-head" hover-class="tap-fade" data-key="{{item.game_key}}" bindtap="openDetail">
+        <image wx:if="{{item.icon}}" class="r-icon" src="{{item.icon}}" mode="aspectFill" />
+        <view wx:else class="r-icon mono">{{item.mark}}</view>
+        <view class="r-info">
+          <view class="r-name-row">
+            <text class="r-name">{{item.display_name}}</text>
+            <text class="pill pill-{{item.stageTone}}">{{item.stageText}}</text>
+          </view>
+          <view class="r-meta">
+            <text>{{item.game_key}}</text>
+            <text wx:if="{{item.experiencerCount != null}}"> · 体验员 {{item.experiencerCount}} 人</text>
+            <text wx:if="{{item.thirdPartyAuth}}" class="r-auth-ok"> · 第三方直发</text>
+          </view>
+        </view>
+        <text class="r-chevron">›</text>
+      </view>
+
+      <!-- Dual Version Slot Bento -->
+      <view class="r-slots" hover-class="tap-fade" data-key="{{item.game_key}}" bindtap="openDetail">
+        <view class="r-slot">
+          <text class="r-slot-k">外网状态</text>
+          <text class="r-slot-v num {{item.hasOnline ? '' : 'muted'}}">{{item.onlinePrimary}}</text>
+          <text class="r-slot-sub">{{item.onlineSub}}</text>
+        </view>
+        <view class="r-slot-rule"></view>
+        <view class="r-slot">
+          <text class="r-slot-k">体验版本</text>
+          <text class="r-slot-v num {{item.hasTrial ? 'blue' : 'muted'}}">{{item.trialPrimary}}</text>
+          <text class="r-slot-sub">{{item.trialSub}}</text>
+        </view>
+      </view>
+
+      <!-- Optional Active Flags -->
+      <view class="r-flags" wx:if="{{item.wxGrayPct > 0 || item.controlGrayPct > 0 || item.forceUpdate || item.maintenanceMode}}">
+        <text wx:if="{{item.wxGrayPct > 0}}" class="pill pill-purple">微信灰度 {{item.wxGrayPct}}%</text>
+        <text wx:if="{{item.controlGrayPct > 0}}" class="pill pill-purple">端内灰度 {{item.controlGrayPct}}%</text>
+        <text wx:if="{{item.forceUpdate}}" class="pill pill-amber">强更 ≥ v{{item.minVersion || '-'}}</text>
+        <text wx:if="{{item.maintenanceMode}}" class="pill pill-red">紧急维护熔断</text>
+      </view>
+
+      <!-- 3-Button Clean Action Dock -->
+      <view class="r-actions">
+        <view
+          class="r-act trial"
+          hover-class="tap-scale"
+          data-appid="{{item.wechat_app_id}}"
+          data-name="{{item.display_name}}"
+          data-env="trial"
+          bindtap="launchGame"
+        >体验服 ↗</view>
+        <view
+          class="r-act prod"
+          hover-class="tap-scale"
+          data-appid="{{item.wechat_app_id}}"
+          data-name="{{item.display_name}}"
+          data-env="release"
+          bindtap="launchGame"
+        >正式版 ↗</view>
+        <view
+          class="r-act manage"
+          hover-class="tap-scale"
+          data-key="{{item.game_key}}"
+          bindtap="openDetail"
+        >发布管理 ›</view>
+      </view>
+    </view>
+  </view>
+</view>

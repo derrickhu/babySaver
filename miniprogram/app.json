@@ -3,35 +3,42 @@
   "pages": [
     "pages/home/index",
     "pages/dashboard/index",
-    "pages/gameplay/index",
-    "pages/more/index",
-    "pages/retention/index",
-    "pages/commercial/index",
-    "pages/attribution/index",
-    "pages/snapshot/index",
-    "pages/events/index",
-    "pages/ops/index"
+    "pages/releases/index",
+    "pages/gm/index",
+    "pages/release-detail/index"
   ],
   "window": {
-    "backgroundColor": "#F3F0E8",
-    "backgroundTextStyle": "dark",
-    "navigationBarBackgroundColor": "#1F4B99",
-    "navigationBarTitleText": "经分",
-    "navigationBarTextStyle": "white"
+    "navigationBarBackgroundColor": "#0F172A",
+    "navigationBarTitleText": "幸运呱管理",
+    "navigationBarTextStyle": "white",
+    "backgroundColor": "#F3F6FB",
+    "backgroundTextStyle": "dark"
   },
   "tabBar": {
     "custom": true,
-    "color": "#6B7280",
-    "selectedColor": "#1F4B99",
-    "backgroundColor": "#ffffff",
+    "color": "#94A3B8",
+    "selectedColor": "#2563EB",
+    "backgroundColor": "#FFFFFF",
     "list": [
-      { "pagePath": "pages/home/index", "text": "总览" },
-      { "pagePath": "pages/dashboard/index", "text": "大盘" },
-      { "pagePath": "pages/gameplay/index", "text": "玩法" },
-      { "pagePath": "pages/more/index", "text": "更多" }
+      {
+        "pagePath": "pages/home/index",
+        "text": "总览"
+      },
+      {
+        "pagePath": "pages/dashboard/index",
+        "text": "大盘"
+      },
+      {
+        "pagePath": "pages/releases/index",
+        "text": "版本"
+      },
+      {
+        "pagePath": "pages/gm/index",
+        "text": "管理"
+      }
     ]
   },
-  "sitemapLocation": "sitemap.json",
   "style": "v2",
+  "sitemapLocation": "sitemap.json",
   "lazyCodeLoading": "requiredComponents"
 }

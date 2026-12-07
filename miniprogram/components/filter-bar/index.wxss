@@ -1,29 +1,97 @@
-.filter {
-  margin-bottom: 16rpx;
-  padding: 14rpx 14rpx 2rpx;
-  background: #fffdf8;
-  border-radius: 24rpx;
-  box-shadow: 0 10rpx 28rpx rgba(48, 36, 18, 0.05);
+.fbar {
+  background: #FFFFFF;
+  border-radius: 26rpx;
+  padding: 18rpx 18rpx 16rpx;
+  margin-bottom: 20rpx;
+  border: 1rpx solid rgba(15, 23, 42, 0.055);
+  box-shadow: 0 6rpx 20rpx rgba(15, 23, 42, 0.035);
 }
 
-.row {
+.fbar-games {
+  width: 100%;
   white-space: nowrap;
-  margin-bottom: 12rpx;
 }
 
-.chip {
-  display: inline-block;
-  margin-right: 10rpx;
-  padding: 16rpx 26rpx;
+.fbar-game-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 10rpx;
+  padding-right: 12rpx;
+}
+
+.gchip {
+  flex-shrink: 0;
+  padding: 11rpx 22rpx;
   border-radius: 999rpx;
-  background: #efeae2;
-  color: #6f675e;
-  font-size: 26rpx;
-  line-height: 1.2;
+  font-size: 24rpx;
+  font-weight: 600;
+  background: #F1F5F9;
+  color: #475569;
+  transition: all 120ms ease;
 }
 
-.chip.on {
-  background: #1f4b99;
-  color: #fffdf8;
-  font-weight: 650;
+.gchip.on {
+  background: #0F172A;
+  color: #FFFFFF;
+  box-shadow: 0 4rpx 12rpx rgba(15, 23, 42, 0.22);
+}
+
+.fbar-controls {
+  margin-top: 14rpx;
+  padding-top: 14rpx;
+  border-top: 1rpx solid #F1F5F9;
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+
+.fbar-seg {
+  flex-shrink: 0;
+  display: inline-flex;
+  padding: 4rpx;
+  border-radius: 14rpx;
+  background: #F1F5F9;
+}
+
+.fbar-opt {
+  padding: 8rpx 14rpx;
+  border-radius: 10rpx;
+  font-size: 21rpx;
+  font-weight: 600;
+  color: #64748B;
+}
+
+.fbar-opt.on {
+  background: #FFFFFF;
+  color: #0F172A;
+  box-shadow: 0 2rpx 6rpx rgba(15, 23, 42, 0.08);
+}
+
+.fbar-win-scroll {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.fbar-win-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+}
+
+.wchip {
+  flex-shrink: 0;
+  padding: 8rpx 16rpx;
+  border-radius: 12rpx;
+  font-size: 21rpx;
+  font-weight: 600;
+  color: #64748B;
+  background: #F8FAFC;
+  border: 1rpx solid #E2E8F0;
+}
+
+.wchip.on {
+  background: #EFF6FF;
+  color: #2563EB;
+  border-color: #BFDBFE;
 }

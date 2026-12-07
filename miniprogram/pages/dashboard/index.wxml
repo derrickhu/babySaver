@@ -1,4 +1,303 @@
 <view class="page">
-  <filter-bar bind:change="onFilter" />
-  <report loading="{{loading}}" refreshing="{{refreshing}}" error="{{error}}" sections="{{sections}}" />
+  <filter-bar bindchange="onFilterChange" />
+
+  <view wx:if="{{error}}" class="error-box">
+    <text class="error-text">{{error}}</text>
+    <view class="retry" bindtap="onRetry">重试</view>
+  </view>
+
+  <!-- 顶部游戏头卡 + 3 项北极星速览 -->
+  <view class="card d-hero-card">
+    <view class="d-game-bar">
+      <image wx:if="{{gameIcon}}" class="d-icon" src="{{gameIcon}}" mode="aspectFill" />
+      <view wx:else class="d-icon mono">{{gameMark}}</view>
+      <view class="d-game-info">
+        <view class="d-game-title-row">
+          <text class="d-game-name">{{gameName}}</text>
+          <text class="pill pill-blue">{{platformLabel}} · {{windowLabel}}</text>
+        </view>
+        <view class="d-game-sub">
+          <text wx:if="{{refreshing}}">正在刷新实时数据…</text>
+          <text wx:elif="{{computedAt}}">更新于 {{computedAt}} · {{compareLabel}}</text>
+          <text wx:else>发行与运营核心大盘</text>
+        </view>
+      </view>
+      <view class="d-rel-btn" hover-class="tap-scale" bindtap="openRelease">版本 ›</view>
+    </view>
+
+    <view wx:if="{{loading && !heroStats.length}}" class="d-skel-grid">
+      <view class="d-skel loading-pulse" wx:for="{{skelItems}}" wx:key="*this"></view>
+    </view>
+
+    <view wx:else class="d-hero-strip">
+      <view class="d-hero-stat" wx:for="{{heroStats}}" wx:key="label">
+        <view class="d-hero-top">
+          <text class="d-hero-k">{{item.label}}</text>
+          <text wx:if="{{item.delta.text}}" class="d-hero-d {{item.delta.tone}}">{{item.delta.text}}</text>
+        </view>
+        <view class="d-hero-v num">{{item.value}}</view>
+      </view>
+    </view>
+  </view>
+
+  <block wx:if="{{!loading || scaleKpis.length}}">
+    <!-- 支柱 1：运营 · 规模与参与 -->
+    <view class="card d-pillar d-pillar-scale">
+      <view class="d-pillar-head">
+        <view class="d-pillar-title-row">
+          <view class="d-dot d-dot-scale"></view>
+          <text class="d-pillar-title">运营 · 规模与参与</text>
+        </view>
+        <text wx:if="{{rangeText}}" class="d-pillar-meta num">{{rangeText}}</text>
+      </view>
+      <view class="d-kpi-grid">
+        <view class="d-kpi-tile" wx:for="{{scaleKpis}}" wx:key="label">
+          <view class="d-kpi-top">
+            <text class="d-kpi-label">{{item.label}}</text>
+            <text wx:if="{{item.pill}}" class="badge {{item.pill.tone}} d-pill-mini">{{item.pill.label}}</text>
+            <text wx:elif="{{item.delta && item.delta.text}}" class="badge {{item.delta.tone}} d-delta">{{item.delta.text}}</text>
+          </view>
+          <view class="d-kpi-val num">{{item.value}}</view>
+          <view wx:if="{{item.sub}}" class="d-kpi-sub">{{item.sub}}</view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 支柱 2：运营 · 留存与裂变 -->
+    <view class="card d-pillar d-pillar-ret">
+      <view class="d-pillar-head">
+        <view class="d-pillar-title-row">
+          <view class="d-dot d-dot-ret"></view>
+          <text class="d-pillar-title">运营 · 留存与裂变</text>
+        </view>
+        <text wx:if="{{cohortText}}" class="d-pillar-meta num">{{cohortText}}</text>
+      </view>
+      <view class="d-kpi-grid">
+        <view class="d-kpi-tile" wx:for="{{retentionKpis}}" wx:key="label">
+          <view class="d-kpi-top">
+            <text class="d-kpi-label">{{item.label}}</text>
+            <text wx:if="{{item.pill}}" class="badge {{item.pill.tone}} d-pill-mini">{{item.pill.label}}</text>
+          </view>
+          <view class="d-kpi-val num">{{item.value}}</view>
+          <view wx:if="{{item.sub}}" class="d-kpi-sub">{{item.sub}}</view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 支柱 3：商业化 · 变现效率 -->
+    <view class="card d-pillar d-pillar-mon">
+      <view class="d-pillar-head">
+        <view class="d-pillar-title-row">
+          <view class="d-dot d-dot-mon"></view>
+          <text class="d-pillar-title">商业化 · 变现效率</text>
+        </view>
+        <view class="d-head-tags">
+          <text wx:if="{{revBadge}}" class="pill pill-{{revBadge.tone}} d-tag-xs">{{revBadge.label}}</text>
+          <text wx:if="{{iapBadge}}" class="pill pill-purple d-tag-xs">{{iapBadge}}</text>
+        </view>
+      </view>
+      <view class="d-kpi-grid">
+        <view class="d-kpi-tile" wx:for="{{monKpis}}" wx:key="label">
+          <view class="d-kpi-top">
+            <text class="d-kpi-label">{{item.label}}</text>
+            <text wx:if="{{item.pill}}" class="badge {{item.pill.tone}} d-pill-mini">{{item.pill.label}}</text>
+            <text wx:elif="{{item.delta && item.delta.text}}" class="badge {{item.delta.tone}} d-delta">{{item.delta.text}}</text>
+          </view>
+          <view class="d-kpi-val num">{{item.value}}</view>
+          <view wx:if="{{item.sub}}" class="d-kpi-sub">{{item.sub}}</view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 支柱 4：发行 · 买量与回收 -->
+    <view class="card d-pillar d-pillar-pub">
+      <view class="d-pillar-head">
+        <view class="d-pillar-title-row">
+          <view class="d-dot d-dot-pub"></view>
+          <text class="d-pillar-title">发行 · 买量与回收</text>
+        </view>
+        <view wx:if="{{canUseIncentive}}" class="d-mini-seg">
+          <view class="d-mini-opt {{roasMode === 'cash' ? 'on' : ''}}" data-mode="cash" bindtap="setRoasMode">裸现金</view>
+          <view class="d-mini-opt {{roasMode === 'incentive' ? 'on' : ''}}" data-mode="incentive" bindtap="setRoasMode">含激励</view>
+        </view>
+        <text wx:else class="d-pillar-meta">现金净口径</text>
+      </view>
+      <view class="d-kpi-grid">
+        <view class="d-kpi-tile" wx:for="{{pubKpis}}" wx:key="label">
+          <view class="d-kpi-top">
+            <text class="d-kpi-label">{{item.label}}</text>
+            <text wx:if="{{item.pill}}" class="badge {{item.pill.tone}} d-pill-mini">{{item.pill.label}}</text>
+            <text wx:elif="{{item.delta && item.delta.text}}" class="badge {{item.delta.tone}} d-delta">{{item.delta.text}}</text>
+          </view>
+          <view class="d-kpi-val num {{item.valTone}}">{{item.value}}</view>
+          <view wx:if="{{item.sub}}" class="d-kpi-sub">{{item.sub}}</view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 核心经营走势（多视角 + 14/30天） -->
+    <view class="card">
+      <view class="sec-head d-trend-head">
+        <view>
+          <view class="sec-title">核心经营走势</view>
+          <view class="sec-sub">拖动曲线查看单日核心数值</view>
+        </view>
+        <view class="d-mini-seg">
+          <view class="d-mini-opt {{trendSpan === 14 ? 'on' : ''}}" data-span="14" bindtap="setTrendSpan">14天</view>
+          <view class="d-mini-opt {{trendSpan === 30 ? 'on' : ''}}" data-span="30" bindtap="setTrendSpan">30天</view>
+        </view>
+      </view>
+
+      <view class="seg d-trend-seg">
+        <view class="seg-item d-seg-sm {{trendView === 'scale' ? 'on' : ''}}" data-view="scale" bindtap="setTrendView">活跃新增</view>
+        <view class="seg-item d-seg-sm {{trendView === 'revenue' ? 'on' : ''}}" data-view="revenue" bindtap="setTrendView">日收入</view>
+        <view class="seg-item d-seg-sm {{trendView === 'retention' ? 'on' : ''}}" data-view="retention" bindtap="setTrendView">D1次留</view>
+        <view class="seg-item d-seg-sm {{trendView === 'roas' ? 'on' : ''}}" data-view="roas" bindtap="setTrendView">回收ROAS</view>
+      </view>
+
+      <trend
+        wx:if="{{trendChart}}"
+        labels="{{trendChart.labels}}"
+        series="{{trendChart.series}}"
+        axis="{{trendChart.axis}}"
+      />
+      <view wx:else class="d-empty-inline">该维度近 {{trendSpan}} 天暂无足够趋势点</view>
+    </view>
+
+    <!-- 实时在线脉搏 -->
+    <view wx:if="{{onlineCard}}" class="card">
+      <view class="sec-head">
+        <view class="d-online-head">
+          <view class="d-live-dot"></view>
+          <text class="sec-title">实时在线脉搏</text>
+        </view>
+        <view class="d-online-nums">
+          <text class="d-on-now num">{{onlineCard.nowVal}} 人</text>
+          <text wx:if="{{onlineCard.peakVal}}" class="d-on-peak">峰值 {{onlineCard.peakVal}}{{onlineCard.peakLabel ? ' (' + onlineCard.peakLabel + ')' : ''}}</text>
+        </view>
+      </view>
+      <trend wx:if="{{onlineCard.chart}}" labels="{{onlineCard.chart.labels}}" series="{{onlineCard.chart.series}}" axis="{{onlineCard.chart.axis}}" />
+      <view wx:else class="d-empty-inline">当前窗口暂无 5 分钟在线采样点</view>
+    </view>
+
+    <!-- 新增流量结构（7 大渠道组） -->
+    <view wx:if="{{trafficCard}}" class="card">
+      <view class="sec-head">
+        <view>
+          <view class="sec-title">新增流量结构</view>
+          <view class="sec-sub">{{trafficCard.rangeText}}{{trafficCard.totalText ? ' · 合计 ' + trafficCard.totalText : ''}}</view>
+        </view>
+        <text class="sec-badge">四轨归因</text>
+      </view>
+      <block wx:if="{{trafficCard.items.length}}">
+        <view class="d-mix-bar">
+          <view
+            class="d-mix-seg"
+            wx:for="{{trafficCard.items}}"
+            wx:key="channel_group"
+            style="width: {{item.widthPct}}%; background: {{item.color}};"
+          ></view>
+        </view>
+        <view class="d-mix-list">
+          <view class="d-mix-row" wx:for="{{trafficCard.items}}" wx:key="channel_group">
+            <view class="d-mix-left">
+              <view class="d-mix-dot" style="background: {{item.color}};"></view>
+              <text class="d-mix-name">{{item.label}}</text>
+            </view>
+            <view class="d-mix-right num">
+              <text class="d-mix-cnt">{{item.usersText}}</text>
+              <text class="d-mix-pct">{{item.pctText}}</text>
+            </view>
+          </view>
+        </view>
+      </block>
+      <view wx:else class="d-empty-inline">近窗暂无归因分类样本，当前按自然量统计</view>
+    </view>
+
+    <!-- 每日经营 × Cohort 留存与回本总表 -->
+    <view wx:if="{{ledger}}" class="card">
+      <view class="sec-head">
+        <view>
+          <view class="sec-title">每日经营与回本总表</view>
+          <view class="sec-sub">{{verdict ? verdict.desc : '近 ' + trendSpan + ' 日 + 今日实时'}}</view>
+        </view>
+        <text wx:if="{{verdict}}" class="pill pill-{{verdict.tone}}">{{verdict.label}}</text>
+      </view>
+
+      <view class="seg d-trend-seg">
+        <view class="seg-item d-seg-sm {{ledgerTab === 'biz' ? 'on' : ''}}" data-tab="biz" bindtap="setLedgerTab">经营变现</view>
+        <view class="seg-item d-seg-sm {{ledgerTab === 'payback' ? 'on' : ''}}" data-tab="payback" bindtap="setLedgerTab">留存与回本</view>
+      </view>
+
+      <!-- 模式 1：经营变现（日期/DAU/新增/收入/ARPDAU/eCPM） -->
+      <view wx:if="{{ledgerTab === 'biz'}}" class="d-pb-table">
+        <view class="d-pb-row d-pb-head">
+          <text class="c-date">日期</text>
+          <text class="c-num">DAU</text>
+          <text class="c-num">新增</text>
+          <text class="c-num">收入</text>
+          <text class="c-num">ARPDAU</text>
+          <text class="c-num">eCPM</text>
+        </view>
+        <view class="d-pb-row d-pb-sum">
+          <text class="c-date">汇总</text>
+          <text class="c-num num">{{ledger.summary.dauText}}</text>
+          <text class="c-num num">{{ledger.summary.newText}}</text>
+          <text class="c-num num">{{ledger.summary.revText}}</text>
+          <text class="c-num num">{{ledger.summary.arpdauText}}</text>
+          <text class="c-num num">{{ledger.summary.ecpmText}}</text>
+        </view>
+        <view
+          class="d-pb-row {{item.liveDay ? 'live' : ''}}"
+          wx:for="{{ledger.rows}}"
+          wx:key="date"
+          wx:if="{{showAllRows || index < 7}}"
+        >
+          <text class="c-date">{{item.dateShort}}</text>
+          <text class="c-num num">{{item.dauText}}</text>
+          <text class="c-num num">{{item.newText}}</text>
+          <text class="c-num num">{{item.revText}}</text>
+          <text class="c-num num">{{item.arpdauText}}</text>
+          <text class="c-num num">{{item.ecpmText}}</text>
+        </view>
+      </view>
+
+      <!-- 模式 2：留存与回本（日期/消耗/CPI/次留/7留/ROAS） -->
+      <view wx:else class="d-pb-table">
+        <view class="d-pb-row d-pb-head">
+          <text class="c-date">日期</text>
+          <text class="c-num">消耗</text>
+          <text class="c-num">CPI</text>
+          <text class="c-num">次留</text>
+          <text class="c-num">7留</text>
+          <text class="c-num">ROAS</text>
+        </view>
+        <view class="d-pb-row d-pb-sum">
+          <text class="c-date">汇总</text>
+          <text class="c-num num">{{ledger.summary.spendText}}</text>
+          <text class="c-num num">{{ledger.summary.cpiText}}</text>
+          <text class="c-num num">{{ledger.summary.d1Text}}</text>
+          <text class="c-num num">{{ledger.summary.d7Text}}</text>
+          <text class="c-num num">{{ledger.summary.roasText}}</text>
+        </view>
+        <view
+          class="d-pb-row {{item.liveDay ? 'live' : ''}}"
+          wx:for="{{ledger.rows}}"
+          wx:key="date"
+          wx:if="{{showAllRows || index < 7}}"
+        >
+          <text class="c-date">{{item.dateShort}}</text>
+          <text class="c-num num">{{item.spendText}}</text>
+          <text class="c-num num">{{item.cpiText}}</text>
+          <text class="c-num num {{item.d1Tone}}">{{item.d1Text}}</text>
+          <text class="c-num num {{item.d7Tone}}">{{item.d7Text}}</text>
+          <text class="c-num num {{item.roasTone}}">{{item.roasText}}</text>
+        </view>
+      </view>
+
+      <view wx:if="{{ledger.hasMore}}" class="d-more-toggle" bindtap="toggleRows">
+        {{showAllRows ? '收起至近 7 日 ▲' : '展开全部 ' + ledger.rows.length + ' 日明细 ▼'}}
+      </view>
+    </view>
+  </block>
 </view>

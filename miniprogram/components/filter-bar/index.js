@@ -30,7 +30,9 @@ Component({
     pick(event) {
       const field = event.currentTarget.dataset.field
       const value = event.currentTarget.dataset.value
-      const filter = filterStore.write({ [field]: value })
+      const patch = {}
+      patch[field] = value
+      const filter = filterStore.write(patch)
       this.setData({ filter })
       this.triggerEvent('change', filter)
     },

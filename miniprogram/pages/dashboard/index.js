@@ -1,30 +1,39 @@
 const api = require('../../utils/api')
 const auth = require('../../utils/auth')
 const filterStore = require('../../utils/filter')
+const icons = require('../../utils/game-icon')
 const { findGame } = require('../../utils/games')
-const { formatNum, formatYuan, formatRate, formatPctPoints, formatMinutes, formatDuration, formatTime, delta } = require('../../utils/format')
-const { windowQuery, dateRangeQuery, dateKey, addDays } = require('../../utils/window')
-const { blank, chartFrom, phrase } = require('../../utils/present')
-const { sceneName } = require('../../utils/scenes')
+const {
+  finite,
+  formatNum,
+  formatYuan,
+  formatRate,
+  formatPctPoints,
+  formatMinutes,
+  formatTime,
+} = require('../../utils/format')
+const { windowQuery } = require('../../utils/window')
+const { chartFrom } = require('../../utils/present')
 const session = require('../../utils/session')
+const diag = require('../../utils/diag')
 
-function safe(promise) {
-  return promise.catch((error) => ({ ok: false, error: error.message || String(error) }))
+const PLAT_MAP = {
+  wechat: '微信',
+  douyin: '抖音',
+  taptap: 'TapTap',
+  huawei: '华为',
+  kuaishou: '快手',
+  all: '全平台',
 }
 
-function metric(label, value, sub, subColor) {
-  return { label, value, sub: sub || '', subColor: subColor || '' }
-}
-
-function moneyNum(value) {
-  const n = Number(value)
-  return Number.isFinite(n) ? n : 0
-}
-
-function nullable(value) {
-  if (value === null || value === undefined || value === '') return null
-  const n = Number(value)
-  return Number.isFinite(n) ? n : null
+const WIN_MAP = {
+  today: '今天',
+  yesterday: '昨天',
+  60: '近1小时',
+  360: '近6小时',
+  1440: '近24小时',
+  10080: '近7天',
+  43200: '近30天',
 }
 
 function clockOf(label) {
@@ -35,522 +44,710 @@ function clockOf(label) {
 
 function shortDate(date) {
   const parts = String(date || '').split('-')
-  if (parts.length < 3) return date
-  return `${Number(parts[1])}-${Number(parts[2])}`
+  if (parts.length < 3) return date || ''
+  return `${Number(parts[1])}/${Number(parts[2])}`
 }
 
-function rankBars(rows, labelKey, valueKey) {
-  const list = (rows || []).slice(0, 8)
-  const max = Math.max(...list.map((row) => Number(row[valueKey]) || 0), 1)
-  return list.map((row) => ({
-    label: phrase(row[labelKey]).slice(0, 12),
-    pct: Math.round(((Number(row[valueKey]) || 0) / max) * 100),
-    text: formatNum(row[valueKey]),
-  }))
+function fmtMoney(value, digits) {
+  const n = finite(value)
+  if (n === null) return '—'
+  const d = digits != null ? digits : 2
+  const sign = n < 0 ? '-' : ''
+  const abs = Math.abs(n)
+  if (d <= 2 && abs >= 10000) {
+    const w = abs / 10000
+    return `${sign}¥${w >= 10 ? w.toFixed(1) : w.toFixed(2)}万`
+  }
+  return `${sign}¥${abs.toFixed(d)}`
 }
 
-function sceneBars(rows, gameKey) {
-  const list = (rows || []).slice().sort((a, b) => (
-    (Number(b.ad_show_cnt) || 0) - (Number(a.ad_show_cnt) || 0)
-  )).slice(0, 8)
-  const max = Math.max(...list.map((row) => Number(row.ad_show_cnt) || 0), 1)
-  return list.map((row) => ({
-    label: sceneName(gameKey, row.scene),
-    pct: Math.round(((Number(row.ad_show_cnt) || 0) / max) * 100),
-    text: `${formatNum(row.ad_show_cnt)} 次`,
-    wide: true,
-  }))
+function fmtDecimal(value, digits) {
+  const n = finite(value)
+  if (n === null) return '—'
+  return n.toFixed(digits != null ? digits : 2)
 }
 
-function sheetCell(text, extra) {
-  return Object.assign({ text: text == null || text === '' ? '-' : String(text), tag: '', tone: '' }, extra || {})
+function fmtPctRatio(value) {
+  const n = finite(value)
+  if (n === null) return '—'
+  return `${(n * 100).toFixed(1)}%`
 }
 
-function rateCell(ready, live, value) {
-  if (ready && value != null) return sheetCell(formatRate(value))
-  if (live && value != null) return sheetCell(formatRate(value), { tag: '实时', tone: 'live' })
-  return sheetCell('未成熟', { tone: 'muted' })
+function fmtPctVal(value) {
+  const n = finite(value)
+  if (n === null) return '—'
+  return `${n.toFixed(1)}%`
 }
 
-function statusTone(text) {
-  return text.indexOf('已回本') >= 0 || text.indexOf('能回本') >= 0 ? 'up' : 'muted'
-}
-
-function paybackSheet(rows) {
-  const columns = [
-    { label: '日期', width: 168, pin: true },
-    { label: '新增', width: 112 },
-    { label: '消耗', width: 124 },
-    { label: '回收', width: 168 },
-    { label: '当天', width: 116 },
-    { label: '次留', width: 168 },
-    { label: '3留', width: 168 },
-    { label: '7留', width: 168 },
-    { label: '回本', width: 220 },
-  ]
+function computeDelta(current, previous, reverse) {
+  const a = finite(current)
+  const b = finite(previous)
+  if (a === null || b === null) return { text: '', tone: 'neutral' }
+  if (b === 0) {
+    return {
+      text: a === 0 ? '0%' : '新增',
+      tone: a === 0 ? 'neutral' : reverse ? 'bad' : 'good',
+    }
+  }
+  const diff = ((a - b) / Math.abs(b)) * 100
+  if (Math.abs(diff) < 0.05) return { text: '0.0%', tone: 'neutral' }
+  const sign = diff > 0 ? '+' : ''
+  const isGood = reverse ? diff < 0 : diff > 0
   return {
-    width: columns.reduce((sum, col) => sum + col.width, 0),
-    columns: columns.map((col) => Object.assign({}, col, { style: `width:${col.width}rpx` })),
-    rows: rows.map((row) => {
-      const status = paybackText(row)
-      return {
-        id: row.date,
-        live: !!row.liveDay,
-        detail: [
-          `CPI ${row.spend > 0 && row.cpi != null ? formatYuan(row.cpi) : '-'}`,
-          row.revenueLive ? '今天的回收按当前曝光估算' : '',
-        ].filter(Boolean).join(' · '),
-        cells: [
-          sheetCell(shortDate(row.date), row.liveDay ? { tag: '今天' } : null),
-          sheetCell(formatNum(row.newUsers)),
-          sheetCell(formatYuan(row.spend)),
-          sheetCell(formatYuan(row.revenue), row.revenueLive ? { tag: '估算' } : null),
-          sheetCell(row.d0Roi == null ? '-' : formatRate(row.d0Roi)),
-          rateCell(row.d1Ready, row.d1Live, row.d1),
-          rateCell(row.d3Ready, row.d3Live, row.d3),
-          rateCell(row.d7Ready, row.d7Live, row.d7),
-          sheetCell(status, { tone: statusTone(status) }),
-        ],
-      }
-    }),
+    text: `${sign}${diff.toFixed(1)}%`,
+    tone: isGood ? 'good' : 'bad',
   }
 }
 
-function seriesOf(ad) {
-  if (!ad) return []
-  if (ad.series_daily && ad.series_daily.length > 1) return ad.series_daily
-  if (ad.series_hourly && ad.series_hourly.length > 1) return ad.series_hourly
-  return ad.series || []
+function healthTone(value, goodMin, warnMin) {
+  const n = finite(value)
+  if (n === null) return 'neutral'
+  if (n >= goodMin) return 'good'
+  if (n >= warnMin) return 'warn'
+  return 'bad'
 }
 
-function pointAt(cohort, age) {
-  const overall = cohort && cohort.overall
-  const points = (overall && overall.points) || []
-  return points.find((item) => item.age_day === age) || null
+function revSourceBadge(source) {
+  if (source === 'settled') return { label: '结算真值', tone: 'green' }
+  if (source === 'mixed') return { label: '结算+实时', tone: 'blue' }
+  if (source === 'real_ecpm_estimated') return { label: '真eCPM估算', tone: 'blue' }
+  return { label: '配置估算', tone: 'amber' }
 }
 
-function weighted(pairs) {
-  const weight = pairs.reduce((sum, item) => sum + item.weight, 0)
-  if (!(weight > 0)) return null
-  return pairs.reduce((sum, item) => sum + item.value * item.weight, 0) / weight
+function roasTone(val) {
+  const n = finite(val)
+  if (n === null) return ''
+  if (n >= 1) return 'good'
+  if (n >= 0.7) return 'warn'
+  return 'bad'
 }
 
-function paybackText(row) {
-  if (row.spend <= 0) return '未投放'
-  if (row.d7Roi != null && row.d7Roi >= 1) return '7日已回本'
-  if (row.d3Roi != null && row.d3Roi >= 1) return '3日已回本'
-  if (row.d0Roi != null && row.d0Roi >= 1) return '当天已回本'
-  if (row.d30Roi != null && row.d30Roi >= 1) return '预测30天能回本'
-  if (row.d3Roi == null) return '观察中'
-  return '还没回本'
+function paybackStatus(row, mult) {
+  if (!(row.spend_cny > 0)) return { label: '自然量', tone: 'muted' }
+  const d0 = row.d0_roas != null ? row.d0_roas * mult : null
+  const d3 = row.d3_roas != null ? row.d3_roas * mult : null
+  const d7 = row.d7_roas != null ? row.d7_roas * mult : null
+  const d30 = row.d30_projected_roas != null ? row.d30_projected_roas * mult : null
+  if (d0 != null && d0 >= 1) return { label: '当日回本', tone: 'green' }
+  if (d3 != null && d3 >= 1) return { label: '3日回本', tone: 'green' }
+  if (d7 != null && d7 >= 1) return { label: '7日回本', tone: 'blue' }
+  if (d30 != null && d30 >= 1) return { label: '30日可回', tone: 'blue' }
+  if (d3 == null && d30 == null) return { label: '观察中', tone: 'muted' }
+  return { label: '未回本', tone: 'red' }
 }
 
-function verdictText(spend, d0, d3Roi, d30Roi) {
-  if (!(spend > 0)) return '这段还没有投放消耗'
-  if (d0 != null && d0 >= 1) return '这段投放当天已经收回成本'
-  if (d3Roi != null && d3Roi >= 1) return '已出数的 3 日回收已经盖住获客成本'
-  if (d30Roi != null && d30Roi >= 1) return '现在还没回本，预测 30 天可以收回'
-  return '最近这段投放还没回本'
+function overallVerdict(pub, mult) {
+  if (!pub || !(pub.spend_cny > 0) && pub.d30_projected_roas == null && pub.d0_roas == null) {
+    return { label: '自然量运行', tone: 'muted', desc: '近窗无付费投放消耗，以自然与生态流量变现为主' }
+  }
+  const d30 = pub.d30_projected_roas != null ? pub.d30_projected_roas * mult : null
+  const d7 = pub.d7_roas != null ? pub.d7_roas * mult : null
+  const d0 = pub.d0_roas != null ? pub.d0_roas * mult : null
+  const target = d30 != null ? d30 : d7 != null ? d7 : d0
+  if (target == null) return { label: '样本累积中', tone: 'muted', desc: '等待成熟队列与投放回收数据沉淀' }
+  if (target >= 1) return { label: '预计回本', tone: 'green', desc: `加权预测 ROAS ${fmtPctRatio(target)}，具备扩量空间` }
+  if (target >= 0.75) return { label: '临界观察', tone: 'amber', desc: `加权 ROAS ${fmtPctRatio(target)}，紧盯次留与 eCPM` }
+  return { label: '需控成本', tone: 'red', desc: `加权 ROAS ${fmtPctRatio(target)}，低于回本安全线` }
+}
+
+function buildTrendChart(dailyRows, view, roasMult) {
+  const ordered = (dailyRows || []).slice().sort((a, b) => String(a.date_key).localeCompare(String(b.date_key)))
+  if (ordered.length < 2) return null
+
+  const rows = ordered.map((r) => ({
+    label: r.is_today ? `${shortDate(r.date_key)}今` : shortDate(r.date_key),
+    dau: r.dau,
+    new_users: r.new_users,
+    revenue_cny: r.revenue_cny,
+    d1_retention: r.d1_retention,
+    d0_roas: r.d0_roas != null ? r.d0_roas * roasMult : null,
+    d7_roas: r.d7_roas != null ? r.d7_roas * roasMult : null,
+  }))
+
+  if (view === 'revenue') {
+    return chartFrom(rows, 'label', [
+      { key: 'revenue_cny', name: '日收入(元)', color: '#D97706' },
+    ], 'yuan')
+  }
+  if (view === 'retention') {
+    return chartFrom(rows, 'label', [
+      { key: 'd1_retention', name: 'D1次留', color: '#059669' },
+    ], 'rate')
+  }
+  if (view === 'roas') {
+    return chartFrom(rows, 'label', [
+      { key: 'd0_roas', name: 'D0 ROAS', color: '#2563EB' },
+      { key: 'd7_roas', name: 'D7 ROAS', color: '#7C3AED' },
+    ], 'rate')
+  }
+  return chartFrom(rows, 'label', [
+    { key: 'dau', name: 'DAU活跃', color: '#2563EB' },
+    { key: 'new_users', name: 'DNU新增', color: '#059669' },
+  ], 'count')
+}
+
+function buildOnlineCard(curve) {
+  if (!curve) return null
+  const points = curve.points || []
+  const nowVal = formatNum(curve.current)
+  const peakVal = formatNum(curve.peak)
+  const peakLabel = curve.peak_label ? clockOf(curve.peak_label) : ''
+  if (points.length < 2) {
+    return {
+      nowLabel: curve.live ? '此刻在线' : '窗口末在线',
+      nowVal,
+      peakVal,
+      peakLabel,
+      chart: null,
+    }
+  }
+  const hasPrev = points.some((p) => p.prev_online != null)
+  const rows = points.map((p) => ({
+    label: p.label,
+    online: p.online,
+    prev_online: hasPrev ? p.prev_online : null,
+  }))
+  const metrics = [{ key: 'online', name: '在线', color: '#2563EB' }]
+  if (hasPrev) metrics.push({ key: 'prev_online', name: '昨日同时', color: '#D97706' })
+  return {
+    nowLabel: curve.live ? '此刻在线' : '结束时在线',
+    nowVal,
+    peakVal,
+    peakLabel,
+    chart: chartFrom(rows, 'label', metrics, 'count'),
+  }
+}
+
+function buildLedger(dailyRows, roasMult) {
+  const list = dailyRows || []
+  if (!list.length) return null
+
+  let sumDau = 0
+  let sumNew = 0
+  let sumSpend = 0
+  let sumRev = 0
+  let sumShows = 0
+  let d1Num = 0
+  let d1Den = 0
+  let d7Num = 0
+  let d7Den = 0
+  let d30Num = 0
+  let d30Den = 0
+
+  const rows = list.map((r) => {
+    sumDau += Number(r.dau) || 0
+    sumNew += Number(r.new_users) || 0
+    sumSpend += Number(r.spend_cny) || 0
+    sumRev += Number(r.revenue_cny) || 0
+    sumShows += Number(r.ad_show_cnt) || 0
+    if (r.d1_ready && r.d1_retention != null && r.new_users > 0) {
+      d1Num += r.d1_retention * r.new_users
+      d1Den += r.new_users
+    }
+    if (r.d7_ready && r.d7_retention != null && r.new_users > 0) {
+      d7Num += r.d7_retention * r.new_users
+      d7Den += r.new_users
+    }
+    if (r.d30_projected_roas != null && r.spend_cny > 0) {
+      d30Num += r.d30_projected_roas * r.spend_cny
+      d30Den += r.spend_cny
+    }
+
+    const d0Val = r.d0_roas != null ? r.d0_roas * roasMult : null
+    const d30Val = r.d30_projected_roas != null ? r.d30_projected_roas * roasMult : null
+    const status = paybackStatus(r, roasMult)
+
+    return {
+      date: r.date_key,
+      dateShort: r.is_today ? '今日' : shortDate(r.date_key),
+      liveDay: Boolean(r.is_today),
+      dauText: formatNum(r.dau),
+      newText: formatNum(r.new_users),
+      revText: fmtMoney(r.revenue_cny, 2),
+      arpdauText: r.arpdau_cny != null ? fmtMoney(r.arpdau_cny, 3) : '—',
+      ecpmText: r.ecpm_cny != null ? fmtDecimal(r.ecpm_cny, 1) : '—',
+      spendText: r.spend_cny > 0 ? fmtMoney(r.spend_cny, 2) : '—',
+      cpiText: r.cpi_cny != null ? fmtMoney(r.cpi_cny, 2) : '—',
+      d1Text: r.d1_retention != null ? `${fmtPctRatio(r.d1_retention)}${r.d1_live ? '实' : ''}` : '—',
+      d1Tone: r.d1_retention != null ? healthTone(r.d1_retention, 0.22, 0.14) : '',
+      d7Text: r.d7_retention != null ? `${fmtPctRatio(r.d7_retention)}${r.d7_live ? '实' : ''}` : '—',
+      d7Tone: r.d7_retention != null ? healthTone(r.d7_retention, 0.08, 0.04) : '',
+      roasText: d30Val != null ? fmtPctRatio(d30Val) : d0Val != null ? fmtPctRatio(d0Val) : status.label,
+      roasTone: d30Val != null ? roasTone(d30Val) : d0Val != null ? roasTone(d0Val) : '',
+    }
+  })
+
+  const avgDau = list.length ? sumDau / list.length : 0
+  const avgArpdau = sumDau > 0 ? sumRev / sumDau : null
+  const avgEcpm = sumShows > 0 ? (sumRev / sumShows) * 1000 : null
+  const avgCpi = sumSpend > 0 && sumNew > 0 ? sumSpend / sumNew : null
+  const wD1 = d1Den > 0 ? d1Num / d1Den : null
+  const wD7 = d7Den > 0 ? d7Num / d7Den : null
+  const wD0Roas = sumSpend > 0 ? (sumRev / sumSpend) * roasMult : null
+  const wD30Roas = d30Den > 0 ? (d30Num / d30Den) * roasMult : null
+
+  return {
+    summary: {
+      dauText: formatNum(avgDau),
+      newText: formatNum(sumNew),
+      revText: fmtMoney(sumRev, 2),
+      arpdauText: avgArpdau != null ? fmtMoney(avgArpdau, 3) : '—',
+      ecpmText: avgEcpm != null ? fmtDecimal(avgEcpm, 1) : '—',
+      spendText: sumSpend > 0 ? fmtMoney(sumSpend, 2) : '—',
+      cpiText: avgCpi != null ? fmtMoney(avgCpi, 2) : '—',
+      d1Text: fmtPctRatio(wD1),
+      d7Text: fmtPctRatio(wD7),
+      roasText: wD30Roas != null ? fmtPctRatio(wD30Roas) : wD0Roas != null ? fmtPctRatio(wD0Roas) : '—',
+    },
+    rows,
+    hasMore: rows.length > 7,
+  }
+}
+
+function buildViewModel(raw, trendView, roasMode) {
+  if (!raw || raw.ok === false) return null
+  const scale = raw.scale || {}
+  const ret = raw.retention || {}
+  const mon = raw.monetization || {}
+  const pub = raw.publishing || {}
+  const query = raw.query || {}
+  const canUseIncentive = (pub.wechat_incentive_multiplier || 1) > 1
+  const roasMult = canUseIncentive && roasMode === 'incentive' ? pub.wechat_incentive_multiplier : 1
+
+  const revBadge = revSourceBadge(mon.revenue_source)
+  const zeroAdPct = mon.ad_penetration_rate != null ? Math.max(0, 100 - mon.ad_penetration_rate) : null
+  const pubExpRate = finite(mon.publisher_exposure_rate)
+  const primaryD1 = ret.d1_weighted != null ? ret.d1_weighted : ret.d1_latest
+
+  const d0RoasVal = pub.d0_roas != null ? pub.d0_roas * roasMult : null
+  const prevD0RoasVal = pub.prev_d0_roas != null ? pub.prev_d0_roas * roasMult : null
+  const d3RoasVal = pub.d3_roas != null ? pub.d3_roas * roasMult : null
+  const d7RoasVal = pub.d7_roas != null ? pub.d7_roas * roasMult : null
+  const d30RoasVal = pub.d30_projected_roas != null ? pub.d30_projected_roas * roasMult : null
+  const hasUaFunnel = (pub.ad_impressions || 0) > 0 || (pub.ad_clicks || 0) > 0
+
+  const heroStats = [
+    {
+      label: 'DAU 活跃',
+      value: formatNum(scale.dau),
+      delta: computeDelta(scale.dau, scale.prev_dau),
+    },
+    {
+      label: '窗口收入',
+      value: fmtMoney(mon.revenue_cny, 2),
+      delta: computeDelta(mon.revenue_cny, mon.prev_revenue_cny),
+    },
+    {
+      label: 'ARPDAU',
+      value: fmtMoney(mon.arpdau_cny, 3),
+      delta: computeDelta(mon.arpdau_cny, mon.prev_arpdau_cny),
+    },
+  ]
+
+  // 四大行业核心支柱（与 Web 核心大盘 1:1 对齐）
+  const scaleKpis = [
+    {
+      label: '活跃 DAU',
+      value: formatNum(scale.dau),
+      delta: computeDelta(scale.dau, scale.prev_dau),
+      sub: `老客回流 ${formatNum(scale.returning_users)}`,
+    },
+    {
+      label: '新增 DNU',
+      value: formatNum(scale.new_users),
+      delta: computeDelta(scale.new_users, scale.prev_new_users),
+      sub: `新客占比 ${fmtPctRatio(scale.new_user_ratio)}`,
+    },
+    {
+      label: '粘性 DAU/MAU',
+      value: fmtPctRatio(scale.stickiness_dau_mau),
+      pill: scale.stickiness_dau_mau != null
+        ? {
+            label: scale.stickiness_dau_mau >= 0.2 ? '强粘性' : scale.stickiness_dau_mau >= 0.12 ? '健康' : '偏弱',
+            tone: healthTone(scale.stickiness_dau_mau, 0.2, 0.12),
+          }
+        : null,
+      sub: `WAU ${formatNum(scale.wau)} · MAU ${formatNum(scale.mau)}`,
+    },
+    {
+      label: '日均时长',
+      value: formatMinutes(scale.minutes_per_user),
+      delta: computeDelta(scale.minutes_per_user, scale.prev_minutes_per_user),
+      sub: scale.median_session_minutes > 0 ? `中位 ${fmtDecimal(scale.median_session_minutes, 1)}分` : '有效会话口径',
+    },
+    {
+      label: '人均启动',
+      value: scale.sessions_per_dau != null ? `${fmtDecimal(scale.sessions_per_dau, 2)}次` : '—',
+      delta: computeDelta(scale.sessions_per_dau, scale.prev_sessions_per_dau),
+      sub: `DAU/WAU ${fmtPctRatio(scale.stickiness_dau_wau)}`,
+    },
+    {
+      label: '实时在线 CCU',
+      value: formatNum(scale.online_current),
+      sub: `峰值 ${formatNum(scale.online_peak)} · 1h ${formatNum(scale.active_users_1h)}`,
+    },
+  ]
+
+  const retentionKpis = [
+    {
+      label: 'D1 次留',
+      value: fmtPctRatio(primaryD1),
+      pill: primaryD1 != null
+        ? {
+            label: primaryD1 >= 0.25 ? '优秀' : primaryD1 >= 0.17 ? '达标' : '预警',
+            tone: healthTone(primaryD1, 0.25, 0.17),
+          }
+        : null,
+      sub: ret.d1_cohort_size
+        ? `加权N=${formatNum(ret.d1_cohort_size)}${ret.d1_latest != null ? ` · 锚点${fmtPctRatio(ret.d1_latest)}` : ''}`
+        : '暂无成熟样本',
+    },
+    {
+      label: 'D3 三留',
+      value: fmtPctRatio(ret.d3_weighted),
+      pill: ret.d3_weighted != null
+        ? {
+            label: ret.d3_weighted >= 0.12 ? '优秀' : ret.d3_weighted >= 0.08 ? '达标' : '偏低',
+            tone: healthTone(ret.d3_weighted, 0.12, 0.08),
+          }
+        : null,
+      sub: ret.d3_cohort_size ? `成熟样本 N=${formatNum(ret.d3_cohort_size)}` : '等待满3天',
+    },
+    {
+      label: 'D7 七留',
+      value: fmtPctRatio(ret.d7_weighted),
+      pill: ret.d7_weighted != null
+        ? {
+            label: ret.d7_weighted >= 0.08 ? '优秀' : ret.d7_weighted >= 0.05 ? '达标' : '偏低',
+            tone: healthTone(ret.d7_weighted, 0.08, 0.05),
+          }
+        : null,
+      sub: ret.d7_cohort_size ? `成熟样本 N=${formatNum(ret.d7_cohort_size)}` : '等待满7天',
+    },
+    {
+      label: 'D14 十四留',
+      value: fmtPctRatio(ret.d14_weighted),
+      sub: ret.d14_cohort_size ? `成熟样本 N=${formatNum(ret.d14_cohort_size)}` : '等待满14天',
+    },
+    {
+      label: 'D30 三十留',
+      value: fmtPctRatio(ret.d30_weighted),
+      sub: ret.d30_cohort_size ? `成熟样本 N=${formatNum(ret.d30_cohort_size)}` : '等待满30天',
+    },
+    {
+      label: '分享渗透率',
+      value: fmtPctVal(ret.share_penetration_rate),
+      sub: `${formatNum(ret.share_users)}人 · ${formatNum(ret.share_count)}次`,
+    },
+  ]
+
+  const monKpis = [
+    {
+      label: '窗口总收入',
+      value: fmtMoney(mon.revenue_cny, 2),
+      delta: computeDelta(mon.revenue_cny, mon.prev_revenue_cny),
+      sub: (mon.iap_revenue_cny || 0) > 0
+        ? `含IAP ${fmtMoney(mon.iap_revenue_cny, 2)}`
+        : `总曝光 ${formatNum(mon.ad_show_cnt)}`,
+    },
+    {
+      label: 'ARPDAU',
+      value: fmtMoney(mon.arpdau_cny, 3),
+      delta: computeDelta(mon.arpdau_cny, mon.prev_arpdau_cny),
+      sub: `ARPU ${fmtMoney(mon.arpu_cny, 3)}`,
+    },
+    {
+      label: '真实 eCPM',
+      value: fmtMoney(mon.ecpm_cny, 2),
+      delta: computeDelta(mon.ecpm_cny, mon.prev_ecpm_cny),
+      sub: mon.ecpm_source === 'publisher_settled'
+        ? '流量主结算'
+        : mon.ecpm_source === 'recent_real_ecpm'
+          ? '近14日校准'
+          : '配置估算',
+    },
+    {
+      label: '广告渗透率',
+      value: fmtPctVal(mon.ad_penetration_rate),
+      pill: {
+        label: mon.ad_penetration_rate >= 65 ? '优秀' : mon.ad_penetration_rate >= 45 ? '达标' : '零广偏多',
+        tone: healthTone(mon.ad_penetration_rate, 65, 45),
+      },
+      sub: zeroAdPct != null ? `零广占比 ${zeroAdPct.toFixed(1)}%` : '',
+    },
+    {
+      label: 'DAU 人均展示',
+      value: `${fmtDecimal(mon.imps_per_dau, 2)}次`,
+      delta: computeDelta(mon.imps_per_dau, mon.prev_imps_per_dau),
+      sub: `看广人均 ${fmtDecimal(mon.imps_per_ad_user, 2)}次`,
+    },
+    {
+      label: '完播 / 曝光率',
+      value: `${fmtPctVal(mon.completion_rate)} / ${fmtPctVal(pubExpRate != null ? pubExpRate : mon.client_fill_rate)}`,
+      pill: pubExpRate != null && pubExpRate < 65
+        ? { label: '双加载预警', tone: 'bad' }
+        : mon.completion_rate > 0 && mon.completion_rate < 85
+          ? { label: '完播偏低', tone: 'warn' }
+          : null,
+      sub: pubExpRate != null
+        ? `流量主 ${pubExpRate.toFixed(1)}% · 端填充 ${fmtPctVal(mon.client_fill_rate)}`
+        : `端填充 ${fmtPctVal(mon.client_fill_rate)}`,
+    },
+  ]
+
+  const pubKpis = [
+    {
+      label: '投放总消耗',
+      value: fmtMoney(pub.spend_cny, 2),
+      delta: computeDelta(pub.spend_cny, pub.prev_spend_cny),
+      sub: `净毛利 ${(pub.net_margin_cny || 0) >= 0 ? '+' : ''}${fmtMoney(pub.net_margin_cny, 2)}`,
+    },
+    {
+      label: '综合 CPI',
+      value: pub.blended_cpi_cny != null ? fmtMoney(pub.blended_cpi_cny, 2) : '—',
+      delta: computeDelta(pub.blended_cpi_cny, pub.prev_blended_cpi_cny, true),
+      sub: pub.break_even_cpi_cny != null
+        ? `打平 CPI ${fmtMoney(pub.break_even_cpi_cny * roasMult, 2)}`
+        : '暂无消耗',
+    },
+    {
+      label: 'D0 ROAS',
+      value: fmtPctRatio(d0RoasVal),
+      delta: computeDelta(d0RoasVal, prevD0RoasVal),
+      valTone: roasTone(d0RoasVal),
+      sub: `D0 LTV ${fmtMoney(pub.ltv_d0, 3)}`,
+    },
+    {
+      label: 'D7 ROAS',
+      value: fmtPctRatio(d7RoasVal),
+      valTone: roasTone(d7RoasVal),
+      sub: `D7 LTV ${fmtMoney(pub.ltv_d7, 3)}${d3RoasVal != null ? ` · D3 ${fmtPctRatio(d3RoasVal)}` : ''}`,
+    },
+    {
+      label: 'D30 预测 ROAS',
+      value: fmtPctRatio(d30RoasVal),
+      valTone: roasTone(d30RoasVal),
+      pill: d30RoasVal != null
+        ? {
+            label: d30RoasVal >= 1 ? '可回本' : d30RoasVal >= 0.75 ? '临界' : '亏损',
+            tone: healthTone(d30RoasVal, 1.0, 0.75),
+          }
+        : null,
+      sub: `D30预估LTV ${fmtMoney(pub.ltv_d30_projected, 3)}`,
+    },
+    hasUaFunnel
+      ? {
+          label: '买量 CTR / CPC',
+          value: `${fmtPctRatio(pub.ua_ctr)} / ${pub.ua_cpc_cny != null ? fmtMoney(pub.ua_cpc_cny, 2) : '—'}`,
+          sub: `CPM ${fmtMoney(pub.ua_cpm_cny, 1)} · 点转新 ${fmtPctRatio(pub.click_to_new_rate)}`,
+        }
+      : {
+          label: 'LTV 周期阶梯',
+          value: pub.ltv_d7 != null
+            ? `D7 ${fmtMoney(pub.ltv_d7, 2)}`
+            : pub.ltv_d3 != null
+              ? `D3 ${fmtMoney(pub.ltv_d3, 2)}`
+              : fmtMoney(pub.ltv_d0, 2),
+          sub: `D0 ${fmtMoney(pub.ltv_d0, 2)} · D3 ${fmtMoney(pub.ltv_d3, 2)} · D14 ${fmtMoney(pub.ltv_d14, 2)}`,
+        },
+  ]
+
+  const trafficRaw = raw.traffic_mix || {}
+  const trafficItems = (trafficRaw.items || []).map((item) => ({
+    channel_group: item.channel_group,
+    label: item.label,
+    color: item.color,
+    usersText: formatNum(item.users),
+    pctText: fmtPctRatio(item.share),
+    widthPct: Math.max(3, Math.round((item.share || 0) * 1000) / 10),
+  }))
+
+  return {
+    computedAt: raw.computed_at ? formatTime(raw.computed_at) : '',
+    rangeText: query.from_date ? `${shortDate(query.from_date)}~${shortDate(query.to_date)}` : '',
+    cohortText: ret.cohort_from_date ? `队列 ${shortDate(ret.cohort_from_date)}~${shortDate(ret.cohort_to_date)}` : '',
+    compareLabel: query.compare_label || '较昨日',
+    canUseIncentive,
+    revBadge,
+    iapBadge: (mon.iap_revenue_cny || 0) > 0
+      ? `IAP ${fmtMoney(mon.iap_revenue_cny, 2)} · ${fmtPctRatio(mon.pay_rate)}`
+      : '',
+    heroStats,
+    scaleKpis,
+    retentionKpis,
+    monKpis,
+    pubKpis,
+    trendChart: buildTrendChart(raw.daily_rows, trendView, roasMult),
+    onlineCard: buildOnlineCard(raw.online_curve),
+    trafficCard: {
+      totalText: trafficRaw.total_users ? `${formatNum(trafficRaw.total_users)} 人` : '',
+      rangeText: trafficRaw.from_date ? `${shortDate(trafficRaw.from_date)}~${shortDate(trafficRaw.to_date)}` : '',
+      items: trafficItems,
+    },
+    verdict: overallVerdict(pub, roasMult),
+    ledger: buildLedger(raw.daily_rows, roasMult),
+  }
 }
 
 Page({
-  data: { loading: true, refreshing: false, error: '', sections: [] },
+  data: {
+    loading: true,
+    refreshing: false,
+    error: '',
+    gameKey: 'hotpot',
+    gameName: '',
+    gameMark: '游',
+    gameIcon: '',
+    platformLabel: '微信',
+    windowLabel: '今天',
+    computedAt: '',
+    rangeText: '',
+    cohortText: '',
+    compareLabel: '较昨日',
+    canUseIncentive: false,
+    roasMode: 'cash',
+    trendView: 'scale',
+    trendSpan: 14,
+    ledgerTab: 'biz',
+    showAllRows: false,
+    skelItems: [1, 2, 3, 4, 5, 6],
+    revBadge: null,
+    iapBadge: '',
+    heroStats: [],
+    scaleKpis: [],
+    retentionKpis: [],
+    monKpis: [],
+    pubKpis: [],
+    trendChart: null,
+    onlineCard: null,
+    trafficCard: null,
+    verdict: null,
+    ledger: null,
+  },
 
   onShow() {
+    diag.log('dashboard-core-onShow')
     auth.selectTab(this, 1)
-    this.load()
+    this.load(filterStore.read())
+  },
+
+  onReady() {
+    diag.log('dashboard-core-onReady')
   },
 
   onPullDownRefresh() {
-    this.load().finally(() => wx.stopPullDownRefresh())
+    this.load(filterStore.read()).finally(() => wx.stopPullDownRefresh())
   },
 
-  onFilter() {
-    this.load()
+  onFilterChange(event) {
+    this.load(event.detail)
   },
 
-  load() {
+  onRetry() {
+    this.load(filterStore.read())
+  },
+
+  openRelease() {
+    const { gameKey } = this.data
+    if (!gameKey) return
+    wx.navigateTo({ url: `/pages/release-detail/index?gameKey=${encodeURIComponent(gameKey)}` })
+  },
+
+  setRoasMode(event) {
+    const mode = event.currentTarget.dataset.mode
+    if (!mode || mode === this.data.roasMode) return
+    this.setData({ roasMode: mode })
+    if (this._raw) this.applyViewModel(this._raw, this.data.trendView, mode)
+  },
+
+  setTrendView(event) {
+    const view = event.currentTarget.dataset.view
+    if (!view || view === this.data.trendView) return
+    this.setData({ trendView: view })
+    if (this._raw) this.applyViewModel(this._raw, view, this.data.roasMode)
+  },
+
+  setTrendSpan(event) {
+    const span = Number(event.currentTarget.dataset.span) === 30 ? 30 : 14
+    if (span === this.data.trendSpan) return
+    this.setData({ trendSpan: span })
+    this.load(filterStore.read(), span)
+  },
+
+  setLedgerTab(event) {
+    const tab = event.currentTarget.dataset.tab
+    if (!tab || tab === this.data.ledgerTab) return
+    this.setData({ ledgerTab: tab })
+  },
+
+  toggleRows() {
+    this.setData({ showAllRows: !this.data.showAllRows })
+  },
+
+  applyViewModel(raw, trendView, roasMode) {
+    const vm = buildViewModel(raw, trendView, roasMode)
+    if (!vm) return
+    this.setData(Object.assign({ loading: false }, vm))
+  },
+
+  load(filter, spanOverride) {
+    const current = filter || filterStore.read()
+    const span = spanOverride || this.data.trendSpan || 14
+    const game = findGame(current.gameKey) || { gameKey: current.gameKey, displayName: current.gameKey }
+    const query = Object.assign(
+      { game: current.gameKey, platform: current.platform, trend_days: span },
+      windowQuery(current.windowKey),
+    )
+
     const seq = (this._seq || 0) + 1
     this._seq = seq
-    const current = filterStore.read()
-    const game = findGame(current.gameKey)
-    const key = ['dash', current.gameKey, current.platform, current.windowKey].join(':')
-    this._key = key
-    this._slot = {}
-    this._pack = {}
-    this._warn = ''
-    session.showCached(this, key, ['sections'])
-    const base = { game: current.gameKey, platform: current.platform }
-    const query = Object.assign({}, base, windowQuery(current.windowKey))
-    const compare = Object.assign({}, base, windowQuery(current.windowKey, -86400000))
-    const dates = Object.assign({}, base, dateRangeQuery(current.windowKey))
-    const prevDates = Object.assign({}, base, dateRangeQuery(current.windowKey, -86400000))
-    const yesterday = addDays(dateKey(Date.now()), -1)
-    const fromDate = addDays(yesterday, -13)
-    const name = game.displayName
-    const put = (id, section) => {
-      if (seq !== this._seq || !section) return
-      this._slot[id] = section
-      this.flush(seq, false)
+    const cacheKey = `dash_core_v3:${current.gameKey}:${current.platform}:${current.windowKey}:${span}`
+    const cachedRaw = session.take(cacheKey)
+
+    const basePatch = {
+      gameKey: current.gameKey,
+      gameName: game.displayName,
+      gameMark: String(game.displayName || '游').slice(0, 1),
+      gameIcon: icons.displaySrc(current.gameKey),
+      platformLabel: PLAT_MAP[current.platform] || current.platform,
+      windowLabel: WIN_MAP[String(current.windowKey)] || '今天',
+      refreshing: true,
+      error: '',
     }
-    const remember = (part, value) => {
-      if (seq !== this._seq) return
-      this._pack[part] = value
-      if (this._pack.overview && this._pack.ad && this._pack.cost) put('market', this.sectionMarket())
+
+    if (cachedRaw) {
+      this._raw = cachedRaw
+      const vm = buildViewModel(cachedRaw, this.data.trendView, this.data.roasMode)
+      this.setData(Object.assign(basePatch, { loading: false }, vm || {}))
+    } else {
+      this._raw = null
+      this.setData(Object.assign(basePatch, { loading: true }))
     }
-    const jobs = [
-      Promise.all([
-        api.get('/api/realtime/overview', query),
-        safe(api.get('/api/realtime/overview', compare)),
-      ]).then(([overview, compareOv]) => {
+
+    return api.get('/api/realtime/core-dashboard', query)
+      .then((res) => {
         if (seq !== this._seq) return
-        if (!overview || overview.ok === false) {
-          this._warn = (overview && overview.error) || '大盘加载失败'
-          this.flush(seq, false)
-          remember('overview', { ok: false })
-          remember('compareOverview', compareOv)
+        if (!res || res.ok === false) {
+          this.setData({
+            loading: false,
+            refreshing: false,
+            error: (res && (res.error || res.code)) || '核心大盘加载失败',
+          })
           return
         }
-        this._warn = ''
-        put('active', this.sectionActive(name, overview, compareOv, current.windowKey))
-        put('duration', this.sectionDuration(overview))
-        remember('overview', overview)
-        remember('compareOverview', compareOv)
-      }),
-      Promise.all([
-        safe(api.get('/api/realtime/ad-revenue', query)),
-        safe(api.get('/api/realtime/ad-revenue', compare)),
-      ]).then(([ad, compareAd]) => {
-        put('ad', this.sectionAd(ad, current.gameKey))
-        remember('ad', ad)
-        remember('compareAd', compareAd)
-      }),
-      Promise.all([
-        safe(api.get('/api/realtime/acquisition-cost', dates)),
-        safe(api.get('/api/realtime/acquisition-cost', prevDates)),
-      ]).then(([cost, compareCost]) => {
-        remember('cost', cost)
-        remember('compareCost', compareCost)
-      }),
-      Promise.all([
-        safe(api.get('/api/realtime/online-curve', query)),
-        safe(api.get('/api/realtime/online-curve', compare)),
-      ]).then(([curve, compareCurve]) => put('online', this.sectionOnline(curve, compareCurve))),
-      Promise.all([
-        safe(api.get('/api/realtime/business-inputs', Object.assign({}, base, { from_date: fromDate, to_date: yesterday }))),
-        safe(api.get('/api/realtime/retention-cohorts', Object.assign({}, base, { from_date: fromDate, to_date: yesterday, max_age: 7 }))),
-        safe(api.get('/api/realtime/payback-today', base)),
-      ]).then(([roi, retention, live]) => put('payback', this.sectionPayback(roi, retention, live))),
-      safe(api.get('/api/realtime/share', query)).then((share) => put('share', this.sectionShare(share))),
-      safe(api.get('/api/realtime/ad-errors', Object.assign({ limit: 8 }, query)))
-        .then((errors) => put('errors', this.sectionErrors(errors, current.gameKey))),
-    ]
-    return Promise.all(jobs).then(() => {
-      if (seq !== this._seq) return
-      this.flush(seq, true)
-    }).catch((error) => {
-      if (seq !== this._seq) return
-      session.fail(this, error)
-    })
-  },
-
-  flush(seq, done) {
-    if (seq !== this._seq) return
-    const sections = ['active', 'market', 'online', 'duration', 'payback', 'ad', 'share', 'errors']
-      .map((id) => this._slot[id])
-      .filter(Boolean)
-    this.setData({ sections, loading: false, refreshing: !done, error: this._warn || '' })
-    if (done) session.save(this._key, { sections })
-  },
-
-  sectionActive(name, overview, compareOv, windowKey) {
-    const kpi = overview.kpi || {}
-    const prev = (compareOv && compareOv.ok !== false && compareOv.kpi) || {}
-    const day = windowKey === 'today' || windowKey === 'yesterday'
-    const dauDelta = delta(kpi.dau, prev.dau)
-    const hourDelta = delta(kpi.active_users_1h, prev.active_users_1h)
-    const newDelta = delta(kpi.new_users_today, prev.new_users_today)
-    return blank(`${name} · 活跃`, {
-      kpis: [
-        metric(day ? '日活' : '窗口活跃', formatNum(kpi.dau), dauDelta.text, dauDelta.color),
-        metric('人均时长', formatMinutes(kpi.minutes_per_user), kpi.avg_session_ms ? `单次 ${formatDuration(kpi.avg_session_ms)}` : ''),
-        metric('近1小时', formatNum(kpi.active_users_1h), hourDelta.text, hourDelta.color),
-        metric('新增', formatNum(kpi.new_users_today), newDelta.text, newDelta.color),
-        metric('次留', formatRate(kpi.retention_d1_rate), kpi.retention_d1_cohort ? `${formatNum(kpi.retention_d1_returned)}/${formatNum(kpi.retention_d1_cohort)}` : ''),
-        metric('7留', formatRate(kpi.retention_d7_rate), kpi.retention_d7_cohort ? `${formatNum(kpi.retention_d7_returned)}/${formatNum(kpi.retention_d7_cohort)}` : ''),
-        metric('计算时刻', formatTime(kpi.computed_at)),
-      ],
-      chart: chartFrom(overview.series || [], 'bucket', [
-        { key: 'active_users', name: '活跃' },
-        { key: 'new_users', name: '新增' },
-      ], 'count'),
-    })
-  },
-
-  sectionMarket() {
-    const pack = this._pack || {}
-    const overview = pack.overview && pack.overview.ok !== false ? pack.overview : null
-    const compareOv = pack.compareOverview && pack.compareOverview.ok !== false ? pack.compareOverview : null
-    const ad = pack.ad && pack.ad.ok !== false ? pack.ad : null
-    const compareAd = pack.compareAd && pack.compareAd.ok !== false ? pack.compareAd : null
-    const cost = pack.cost
-    const compareCost = pack.compareCost
-    const kpi = (overview && overview.kpi) || {}
-    const prevKpi = (compareOv && compareOv.kpi) || {}
-    const adSum = (ad && ad.summary) || null
-    const prevAd = (compareAd && compareAd.summary) || {}
-    const spendOk = !!(cost && cost.ok !== false && cost.total_spend_cny != null)
-    const prevSpendOk = !!(compareCost && compareCost.ok !== false && compareCost.total_spend_cny != null)
-    const spend = spendOk ? Number(cost.total_spend_cny) : null
-    const prevSpend = prevSpendOk ? Number(compareCost.total_spend_cny) : null
-    const spendDelta = delta(spend, prevSpend)
-    const newUsers = Number(kpi.new_users_today) || 0
-    const prevNew = Number(prevKpi.new_users_today) || 0
-    const cpi = spend != null && newUsers > 0 ? spend / newUsers : null
-    const prevCpi = prevSpend != null && prevNew > 0 ? prevSpend / prevNew : null
-    const cpiDelta = delta(cpi, prevCpi, true)
-    const kpis = []
-    if (spendOk) {
-      kpis.push(metric('投放消耗', formatYuan(spend), spendDelta.text, spendDelta.color))
-      kpis.push(metric('投放 CPI', cpi == null ? '-' : formatYuan(cpi), cpiDelta.text, cpiDelta.color))
-    } else {
-      const reason = (cost && (cost.error || cost.code)) || '消耗没读到'
-      kpis.push(metric('投放消耗', '-', String(reason).slice(0, 24)))
-      kpis.push(metric('投放 CPI', '-'))
-    }
-    if (adSum) {
-      const pen = delta(adSum.ad_penetration_rate, prevAd.ad_penetration_rate)
-      const per = delta(adSum.ad_show_per_uu, prevAd.ad_show_per_uu)
-      const fill = delta(adSum.fill_rate, prevAd.fill_rate)
-      const done = delta(adSum.completion_rate, prevAd.completion_rate)
-      const rev = delta(adSum.total_revenue_estimated_cny, prevAd.total_revenue_estimated_cny)
-      kpis.push(
-        metric('广告渗透', formatPctPoints(adSum.ad_penetration_rate), pen.text, pen.color),
-        metric('人均广告展示', adSum.ad_show_per_uu == null ? '-' : `${Number(adSum.ad_show_per_uu).toFixed(2)} 次`, per.text, per.color),
-        metric('填充率', formatPctPoints(adSum.fill_rate), fill.text, fill.color),
-        metric('完播率', formatPctPoints(adSum.completion_rate), done.text, done.color),
-        metric('广告收益', formatYuan(adSum.total_revenue_estimated_cny), rev.text, rev.color),
-      )
-    } else if (pack.ad && pack.ad.ok === false) {
-      kpis.push(metric('广告收益', '-', String(pack.ad.error || '广告没读到').slice(0, 24)))
-    }
-    if (!kpis.length) return null
-    return blank('投放与商业化', {
-      notice: '和昨日同一时段比。完播率是完播次数除以曝光次数',
-      kpis,
-    })
-  },
-
-  sectionOnline(curve, compare) {
-    if (!curve || curve.ok === false) {
-      return blank('实时在线', { error: (curve && (curve.error || curve.code)) || '在线曲线没读到' })
-    }
-    const points = curve.points || []
-    if (points.length < 2) return blank('实时在线', { notice: '这个时间段还没有在线点' })
-    const clocks = points.map((point) => clockOf(point.label))
-    const unique = clocks.length === new Set(clocks).size
-    const overlay = curve.bucket_minutes === 5
-      && unique
-      && compare
-      && compare.ok !== false
-      && compare.bucket_minutes === 5
-    const byClock = {}
-    if (overlay) {
-      (compare.points || []).forEach((point) => { byClock[clockOf(point.label)] = point.online })
-    }
-    const rows = points.map((point) => ({
-      label: point.label,
-      online: point.online,
-      yesterday: overlay && byClock[clockOf(point.label)] != null ? byClock[clockOf(point.label)] : null,
-    }))
-    const metrics = [{ key: 'online', name: '在线', color: '#1F4B99' }]
-    if (overlay) metrics.push({ key: 'yesterday', name: '昨日同时', color: '#B45309' })
-    const nowText = curve.live ? '当前' : '结束时'
-    const grain = curve.bucket_minutes === 5 ? '每个点是最近 5 分钟有操作的人' : '跨度超过两天，按小时统计'
-    return blank('实时在线', {
-      notice: `${grain}。按住曲线看某一时刻`,
-      kpis: [
-        metric(nowText, formatNum(curve.current)),
-        metric('峰值', formatNum(curve.peak), curve.peak_label || ''),
-      ],
-      chart: chartFrom(rows, 'label', metrics, 'count'),
-    })
-  },
-
-  sectionDuration(overview) {
-    const bins = (overview && overview.duration_histogram) || []
-    if (!bins.length) return null
-    const labels = bins.map((bin) => String(bin.label))
-    const values = bins.map((bin) => Number(bin.users) || 0)
-    const people = values.reduce((sum, value) => sum + value, 0)
-    return blank('在线时长分布', {
-      notice: `共 ${formatNum(people)} 人。按住图表左右拖；上面的档位点一下直接跳过去`,
-      columns: {
-        labels,
-        values,
-        unit: '分钟',
-        valueUnit: '人',
-      },
-    })
-  },
-
-  sectionPayback(roi, retention, live) {
-    const roiRows = (roi && roi.ok !== false && roi.rows) || []
-    const cohorts = (retention && retention.ok !== false && retention.cohorts) || []
-    const roiByDate = {}
-    roiRows.forEach((row) => { roiByDate[row.date_key] = row })
-    const cohortByDate = {}
-    cohorts.forEach((row) => { cohortByDate[row.cohort_date] = row })
-    const dates = Object.keys(Object.assign({}, roiByDate, cohortByDate)).sort().reverse()
-    const rows = dates.map((date) => {
-      const money = roiByDate[date] || {}
-      const cohort = cohortByDate[date]
-      const d1 = pointAt(cohort, 1)
-      const d3 = pointAt(cohort, 3)
-      const d7 = pointAt(cohort, 7)
-      const overall = cohort && cohort.overall
-      return {
-        date,
-        newUsers: money.game_new_users || (overall && overall.cohort_size) || 0,
-        spend: moneyNum(money.spend_cny),
-        revenue: moneyNum(money.wechat_ad_revenue_cny),
-        revenueLive: false,
-        liveDay: false,
-        d0Roi: nullable(money.d0_roi),
-        d1: d1 && d1.is_complete_day ? nullable(d1.retention_rate) : null,
-        d1Ready: Boolean(d1 && d1.is_complete_day),
-        d1Live: false,
-        d3: d3 && d3.is_complete_day ? nullable(d3.retention_rate) : null,
-        d3Ready: Boolean(d3 && d3.is_complete_day),
-        d3Live: false,
-        d3Roi: nullable(money.d3_roi),
-        d7: d7 && d7.is_complete_day ? nullable(d7.retention_rate) : null,
-        d7Ready: Boolean(d7 && d7.is_complete_day),
-        d7Live: false,
-        d7Roi: nullable(money.d7_roi),
-        d30Roi: nullable(money.d30_projected_roi),
-        cpi: nullable(money.cpi_cny),
-      }
-    })
-    let liveError = ''
-    if (live && live.ok && live.date_key) {
-      (live.partials || []).forEach((partial) => {
-        const row = rows.find((item) => item.date === partial.cohort_date)
-        if (!row || partial.retention_rate == null) return
-        if (partial.age_day === 1 && !row.d1Ready) {
-          row.d1 = nullable(partial.retention_rate)
-          row.d1Live = row.d1 != null
-        } else if (partial.age_day === 3 && !row.d3Ready) {
-          row.d3 = nullable(partial.retention_rate)
-          row.d3Live = row.d3 != null
-        } else if (partial.age_day === 7 && !row.d7Ready) {
-          row.d7 = nullable(partial.retention_rate)
-          row.d7Live = row.d7 != null
-        }
+        this._raw = res
+        session.save(cacheKey, res)
+        const vm = buildViewModel(res, this.data.trendView, this.data.roasMode)
+        this.setData(Object.assign({ loading: false, refreshing: false, error: '' }, vm || {}))
+        diag.log(`dashboard-core-ok game=${current.gameKey} dau=${res.scale && res.scale.dau}`)
       })
-      rows.unshift({
-        date: live.date_key,
-        newUsers: live.new_users || 0,
-        spend: moneyNum(live.spend_cny),
-        revenue: moneyNum(live.revenue_cny),
-        revenueLive: live.revenue_source !== 'publisher',
-        liveDay: true,
-        d0Roi: nullable(live.d0_roi),
-        d1: null,
-        d1Ready: false,
-        d1Live: false,
-        d3: null,
-        d3Ready: false,
-        d3Live: false,
-        d3Roi: null,
-        d7: null,
-        d7Ready: false,
-        d7Live: false,
-        d7Roi: null,
-        d30Roi: null,
-        cpi: nullable(live.cpi_cny),
+      .catch((err) => {
+        if (seq !== this._seq) return
+        this.setData({
+          loading: false,
+          refreshing: false,
+          error: (err && err.message) || '核心大盘加载异常',
+        })
       })
-    } else {
-      const raw = String((live && (live.error || live.code)) || '')
-      liveError = /not found/i.test(raw)
-        ? '今天的实时留存还没发到线上，下面先显示已经过完的日期'
-        : (raw || '今天的留存和回本没有算出来')
-    }
-    if (!rows.length) {
-      return blank('留存与回本', { error: liveError || '近两周还没有回本数据' })
-    }
-    const spend = rows.reduce((sum, row) => sum + row.spend, 0)
-    const revenue = rows.reduce((sum, row) => sum + row.revenue, 0)
-    const d0 = spend > 0 ? revenue / spend : null
-    const d1 = weighted(rows.filter((row) => row.d1Ready && row.d1 != null).map((row) => ({ value: row.d1, weight: row.newUsers })))
-    const d3Roi = weighted(rows.filter((row) => row.d3Roi != null && row.spend > 0).map((row) => ({ value: row.d3Roi, weight: row.spend })))
-    const d30Roi = weighted(rows.filter((row) => row.d30Roi != null && row.spend > 0).map((row) => ({ value: row.d30Roi, weight: row.spend })))
-    const today = rows.find((row) => row.liveDay)
-    const chartRows = rows.slice().sort((a, b) => a.date.localeCompare(b.date)).map((row) => ({
-      date: row.date,
-      d1: row.d1 == null ? null : row.d1 * 100,
-      d0: row.d0Roi == null ? null : row.d0Roi * 100,
-      d3: row.d3Roi == null ? null : row.d3Roi * 100,
-    }))
-    return blank('留存与回本', {
-      notice: `近 14 天加上今天。${verdictText(spend, d0, d3Roi, d30Roi)}`,
-      error: liveError,
-      kpis: [
-        metric('消耗', formatYuan(spend)),
-        metric('收入', formatYuan(revenue), today && today.revenueLive ? '含今天估算' : '含今天'),
-        metric('当天收回', d0 == null ? '-' : formatRate(d0)),
-        metric('加权次留', d1 == null ? '-' : formatRate(d1), '不含未定格'),
-        metric('3日回收', d3Roi == null ? '-' : formatRate(d3Roi)),
-      ],
-      chart: chartFrom(chartRows, 'date', [
-        { key: 'd1', name: '次留', color: '#1F4B99' },
-        { key: 'd0', name: '当天回收', color: '#078A4D' },
-        { key: 'd3', name: '3日回收', color: '#B45309' },
-      ], 'pct'),
-      sheet: paybackSheet(rows),
-    })
-  },
-
-  sectionAd(ad, gameKey) {
-    if (!ad || ad.ok === false) return null
-    const adSum = ad.summary || {}
-    const chart = chartFrom(seriesOf(ad), 'minute', [{ key: 'ad_revenue_estimated_cny', name: '估算收入' }], 'yuan')
-    const bars = sceneBars(ad.breakdown_by_scene, gameKey)
-    if (!chart && !bars.length) return null
-    const rawNotice = ad.notice || ''
-    return blank('广告走势', {
-      notice: /尚未结算/.test(rawNotice) ? '今天还没结算，收益按近 14 天真实千次曝光收入估算' : rawNotice,
-      kpis: [
-        metric('曝光', formatNum(adSum.total_show)),
-        metric('千次曝光收入', formatYuan(adSum.avg_ecpm_cny)),
-      ],
-      chart,
-      bars,
-    })
-  },
-
-  sectionShare(share) {
-    if (!share || share.ok === false || !share.kpi) return null
-    const sk = share.kpi
-    return blank('分享', {
-      kpis: [
-        metric('次数', formatNum(sk.share_count)),
-        metric('人数', formatNum(sk.share_users)),
-        metric('渗透', formatPctPoints(sk.share_penetration_rate)),
-        metric('人均', sk.share_per_user == null ? '-' : Number(sk.share_per_user).toFixed(2)),
-      ],
-      chart: chartFrom(share.series_hourly || [], 'hour', [
-        { key: 'share_count', name: '次数' },
-        { key: 'share_users', name: '人数' },
-      ], 'count'),
-      bars: rankBars(share.breakdown_by_entry || [], 'entry_point', 'share_count'),
-    })
-  },
-
-  sectionErrors(errors, gameKey) {
-    if (!errors || errors.ok === false || !errors.errors || !errors.errors.length) return null
-    return blank(`广告错误 ${formatNum(errors.total_errors)}`, {
-      lines: errors.errors.slice(0, 8).map((row) => `${sceneName(gameKey, row.scene)} · ${row.err_code || '-'} · ${formatNum(row.count)} · ${row.err_msg || ''}`),
-    })
   },
 })

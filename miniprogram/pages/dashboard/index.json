@@ -1,8 +1,8 @@
 {
-  "navigationBarTitleText": "大盘",
+  "navigationBarTitleText": "核心大盘",
   "enablePullDownRefresh": true,
   "usingComponents": {
     "filter-bar": "/components/filter-bar/index",
-    "report": "/components/report/index"
+    "trend": "/components/trend/index"
   }
 }

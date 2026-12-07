@@ -1,0 +1,363 @@
+<view class="page">
+  <!-- Executive Management Hub Hero -->
+  <view class="hero-dark mg-hero">
+    <view class="mg-hero-top">
+      <view>
+        <view class="mg-hero-title">工作室管理中心</view>
+        <view class="mg-hero-sub">GM 全局权限 · 全游体验成员一键同步</view>
+      </view>
+      <view class="mg-ref-btn" hover-class="tap-scale" bindtap="load">刷新</view>
+    </view>
+
+    <view class="mg-stats">
+      <view class="mg-stat" data-t="gm" bindtap="switchModule">
+        <text class="mg-stat-v num purple">{{stats.gmTotal}}</text>
+        <text class="mg-stat-k">GM 账号</text>
+      </view>
+      <view class="mg-stat" data-t="testers" bindtap="switchModule">
+        <text class="mg-stat-v num green">{{stats.testerCount}}</text>
+        <text class="mg-stat-k">体验成员</text>
+      </view>
+      <view class="mg-stat" data-s="claim" bindtap="openSheet">
+        <text class="mg-stat-v num {{stats.pendingCount > 0 ? 'warn' : ''}}">{{stats.pendingCount}}</text>
+        <text class="mg-stat-k">待审认领</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- Clean 2-Pillar Module Switcher -->
+  <view class="seg">
+    <view class="seg-item {{moduleTab === 'gm' ? 'on' : ''}}" data-t="gm" bindtap="switchModule">
+      <text>GM 账号</text>
+      <text wx:if="{{stats.pendingCount > 0}}" class="seg-dot">{{stats.pendingCount}}</text>
+    </view>
+    <view class="seg-item {{moduleTab === 'testers' ? 'on' : ''}}" data-t="testers" bindtap="switchModule">
+      <text>体验成员</text>
+      <text wx:if="{{stats.testerCount > 0}}" class="mg-tab-cnt">{{stats.testerCount}}</text>
+    </view>
+  </view>
+
+  <view wx:if="{{error}}" class="error-box">
+    <text class="error-text">{{error}}</text>
+    <view class="retry" bindtap="load">重试</view>
+  </view>
+
+  <!-- ================================================================ -->
+  <!-- MODULE 1: GM 账号管理                                             -->
+  <!-- ================================================================ -->
+  <block wx:if="{{moduleTab === 'gm'}}">
+    <view class="mg-bar-acts">
+      <view class="btn btn-sm btn-primary mg-grow" hover-class="tap-scale" data-s="addGm" bindtap="openSheet">+ 添加 GM 账号</view>
+      <view class="btn btn-sm btn-purple-soft mg-grow" hover-class="tap-scale" data-s="claim" bindtap="openSheet">
+        6位认领码审批{{stats.pendingCount > 0 ? ' (' + stats.pendingCount + ')' : ''}}
+      </view>
+    </view>
+
+    <!-- Auto-surfaced pending live devices -->
+    <view wx:if="{{claimCodes.length}}" class="card mg-claim-banner">
+      <view class="sec-head">
+        <view>
+          <view class="sec-title">待审批真机（5 分钟内有效）</view>
+          <view class="sec-sub">手机已点 5 次版本号上报，一键授权立即生效</view>
+        </view>
+        <text class="pill pill-amber">{{claimCodes.length}} 台</text>
+      </view>
+
+      <view class="mg-claim-row" wx:for="{{claimCodes}}" wx:key="code">
+        <view class="mg-claim-head">
+          <text class="mg-claim-code num">{{item.code}}</text>
+          <text class="pill pill-blue">{{item.gameName}}</text>
+          <text wx:if="{{item.union_id}}" class="pill pill-purple">含 UnionID</text>
+        </view>
+        <view class="mg-claim-sub">{{item.deviceText}}</view>
+        <view class="mg-claim-acts">
+          <view
+            class="btn btn-sm btn-purple mg-grow"
+            hover-class="tap-scale"
+            data-code="{{item.code}}"
+            data-mode="unionid_global"
+            bindtap="approveItem"
+          >授全局 UnionID</view>
+          <view
+            class="btn btn-sm btn-ghost"
+            hover-class="tap-scale"
+            data-code="{{item.code}}"
+            data-mode="game_openid"
+            bindtap="approveItem"
+          >仅本游</view>
+        </view>
+      </view>
+    </view>
+
+    <view wx:if="{{loading && !unionAccounts.length && !openAccounts.length}}" class="state-box">
+      <view class="state-title">正在读取 GM 名单…</view>
+    </view>
+
+    <block wx:else>
+      <view class="sec-head mg-sec">
+        <text class="sec-title">UnionID 全游核心 GM</text>
+        <text class="pill pill-purple">{{unionAccounts.length}} 个 · 全游通行</text>
+      </view>
+
+      <view wx:if="{{!unionAccounts.length}}" class="card-tight mg-empty-card">
+        <text class="mg-empty-t">暂未录入全局 UnionID GM，可点上方「+ 添加 GM 账号」或将下方 OpenID 一键转换。</text>
+      </view>
+
+      <view wx:else class="mg-list">
+        <view class="card-tight mg-acc union" wx:for="{{unionAccounts}}" wx:key="id">
+          <view class="mg-acc-top">
+            <view class="mg-acc-head">
+              <text class="mg-acc-label">{{item.label || '核心 GM'}}</text>
+              <text class="pill pill-purple">UnionID · 全游戏</text>
+            </view>
+            <switch checked="{{item.enabled}}" color="#7C3AED" data-id="{{item.id}}" bindchange="toggleAccount" />
+          </view>
+
+          <view class="mg-id-box" hover-class="tap-fade" data-text="{{item.account_id}}" bindtap="copyId">
+            <text class="mg-id-val">{{item.account_id}}</text>
+            <text class="mg-copy-tag">复制</text>
+          </view>
+
+          <view class="mg-acc-foot">
+            <text class="mg-meta">命中 {{item.hit_count || 0}} 次 · {{item.scopeText}}</text>
+            <text class="mg-del" data-id="{{item.id}}" data-label="{{item.label || item.account_id}}" bindtap="deleteAccount">移除</text>
+          </view>
+        </view>
+      </view>
+
+      <view class="sec-head mg-sec">
+        <text class="sec-title">单游 OpenID GM</text>
+        <text class="sec-badge">{{openAccounts.length}} 个</text>
+      </view>
+
+      <view wx:if="{{!openAccounts.length}}" class="card-tight mg-empty-card">
+        <text class="mg-empty-t">暂无单游戏 OpenID GM 账号</text>
+      </view>
+
+      <view wx:else class="mg-list">
+        <view class="card-tight mg-acc" wx:for="{{openAccounts}}" wx:key="id">
+          <view class="mg-acc-top">
+            <view class="mg-acc-head">
+              <text class="mg-acc-label">{{item.label || item.scopeText}}</text>
+              <text class="pill pill-blue">{{item.scopeText}}</text>
+            </view>
+            <switch checked="{{item.enabled}}" color="#2563EB" data-id="{{item.id}}" bindchange="toggleAccount" />
+          </view>
+
+          <view class="mg-id-box" hover-class="tap-fade" data-text="{{item.account_id}}" bindtap="copyId">
+            <text class="mg-id-val">{{item.account_id}}</text>
+            <text class="mg-copy-tag">复制</text>
+          </view>
+
+          <view wx:if="{{item.resolved_union_id}}" class="mg-resolved">
+            <text class="mg-res-k">已关联 UnionID：</text>
+            <text class="mg-res-v">{{item.resolved_union_id}}</text>
+          </view>
+
+          <view class="mg-acc-foot">
+            <text class="mg-meta">命中 {{item.hit_count || 0}} 次</text>
+            <view class="mg-foot-acts">
+              <view
+                class="btn btn-sm btn-purple-soft"
+                hover-class="tap-scale"
+                data-id="{{item.id}}"
+                bindtap="convertToUnionId"
+              >一键转 UnionID</view>
+              <text class="mg-del" data-id="{{item.id}}" data-label="{{item.label || item.account_id}}" bindtap="deleteAccount">移除</text>
+            </view>
+          </view>
+        </view>
+      </view>
+    </block>
+  </block>
+
+  <!-- ================================================================ -->
+  <!-- MODULE 2: 体验成员矩阵（填一次微信号，全游生效）                      -->
+  <!-- ================================================================ -->
+  <block wx:else>
+    <view class="mg-notice {{stats.authCount > 0 ? 'ok' : ''}}">
+      <view class="mg-notice-title">
+        {{stats.authCount > 0 ? '已直连 ' + stats.authCount + '/' + stats.totalGames + ' 款小游戏 · 添加即自动同步微信' : '第三方平台审核中（直连 0/' + stats.totalGames + ' 款）· 支持先预录名单'}}
+      </view>
+      <view class="mg-notice-sub">
+        {{stats.authCount > 0 ? '添加一次微信号自动调用各小游戏 /wxa/bind_tester，移出时自动全游解绑。' : '现在即可录入同事/合作方微信号；开放平台过审授权后，系统将自动或一键同步至全部小游戏体验服。'}}
+      </view>
+    </view>
+
+    <view class="mg-bar-acts">
+      <view class="btn btn-sm btn-primary mg-grow" hover-class="tap-scale" data-s="addTester" bindtap="openSheet">+ 添加体验成员（全游）</view>
+      <view class="btn btn-sm btn-ghost" hover-class="tap-scale" bindtap="syncAllTesters">全游同步</view>
+    </view>
+
+    <view wx:if="{{loading && !testers.length}}" class="state-box">
+      <view class="state-title">正在读取体验成员矩阵…</view>
+    </view>
+
+    <view wx:elif="{{!testers.length}}" class="state-box">
+      <view class="state-title">暂未录入工作室体验成员</view>
+      <view class="state-sub">
+        点上方「+ 添加体验成员（全游）」，只需填一次微信号即可覆盖全部 {{stats.totalGames}} 款小游戏，再也不用逐个后台加人。
+      </view>
+    </view>
+
+    <view wx:else class="mg-list">
+      <view class="card-tight mg-tester" wx:for="{{testers}}" wx:key="id">
+        <view class="mg-t-top">
+          <view class="mg-t-head">
+            <text class="mg-acc-label">{{item.label || item.wechat_id}}</text>
+            <text class="pill pill-{{item.roleTone}}">{{item.roleText}}</text>
+          </view>
+          <text class="pill pill-{{item.statusTone}}">{{item.statusText}}</text>
+        </view>
+
+        <view class="mg-id-box" hover-class="tap-fade" data-text="{{item.wechat_id}}" bindtap="copyId">
+          <text class="mg-id-val">微信号：{{item.wechat_id}}</text>
+          <text class="mg-copy-tag">复制</text>
+        </view>
+
+        <view class="mg-t-scope" data-id="{{item.id}}" bindtap="toggleExpandTester">
+          <text class="mg-meta">{{item.scopeText}}</text>
+          <text class="mg-expand-link">{{expandedTesterId === item.id ? '收起明细 ▲' : '查看各游戏状态 ▼'}}</text>
+        </view>
+
+        <view wx:if="{{expandedTesterId === item.id}}" class="mg-t-games">
+          <view class="mg-t-chip pill-{{b.statusTone}}" wx:for="{{item.bindings}}" wx:for-item="b" wx:key="game_key">
+            <text>{{b.display_name}} · {{b.statusTag}}</text>
+          </view>
+        </view>
+
+        <view class="mg-acc-foot">
+          <view class="btn btn-sm btn-ghost" hover-class="tap-scale" data-id="{{item.id}}" bindtap="syncOneTester">同步微信</view>
+          <view class="btn btn-sm btn-danger-soft" hover-class="tap-scale" data-id="{{item.id}}" data-label="{{item.label || item.wechat_id}}" bindtap="deleteTester">全游移出</view>
+        </view>
+      </view>
+    </view>
+  </block>
+
+  <!-- ================================================================ -->
+  <!-- BOTTOM SHEETS (Rational Modal Flows)                              -->
+  <!-- ================================================================ -->
+
+  <!-- Sheet 1: 6-Digit Claim Code -->
+  <view wx:if="{{sheet === 'claim'}}" class="sheet-mask" bindtap="closeSheet">
+    <view class="sheet-panel" catchtap="noop">
+      <view class="sheet-head">
+        <text class="sheet-title">6 位认领码审批</text>
+        <text class="sheet-close" bindtap="closeSheet">✕</text>
+      </view>
+      <view class="sheet-desc">游戏「设置页 → 连点版本号 5 次」生成 6 位认领码，5 分钟内有效</view>
+      <input
+        class="mg-code-input num"
+        type="number"
+        maxlength="6"
+        placeholder="• • • • • •"
+        placeholder-style="color:#CBD5E1"
+        value="{{manualCode}}"
+        bindinput="onManualCode"
+      />
+      <input
+        class="mg-field-input"
+        placeholder="备注（如：老板主力机）"
+        value="{{manualLabel}}"
+        bindinput="onManualLabel"
+      />
+      <view class="mg-dual-btns">
+        <view class="btn btn-purple mg-grow" hover-class="tap-scale" bindtap="approveManualUnion">授全局 UnionID</view>
+        <view class="btn btn-ghost" hover-class="tap-scale" bindtap="approveManualOpen">仅授本游</view>
+      </view>
+    </view>
+  </view>
+
+  <!-- Sheet 2: Manual Add GM -->
+  <view wx:if="{{sheet === 'addGm'}}" class="sheet-mask" bindtap="closeSheet">
+    <view class="sheet-panel" catchtap="noop">
+      <view class="sheet-head">
+        <text class="sheet-title">添加 GM 账号</text>
+        <text class="sheet-close" bindtap="closeSheet">✕</text>
+      </view>
+      <view class="mg-type-row">
+        <view class="mg-type-card {{addType === 'unionid' ? 'on purple' : ''}}" data-t="unionid" bindtap="onAddType">
+          <text class="mg-tc-title">UnionID（推荐）</text>
+          <text class="mg-tc-sub">全游戏通行</text>
+        </view>
+        <view class="mg-type-card {{addType === 'openid' ? 'on blue' : ''}}" data-t="openid" bindtap="onAddType">
+          <text class="mg-tc-title">OpenID</text>
+          <text class="mg-tc-sub">仅单游戏生效</text>
+        </view>
+      </view>
+      <picker wx:if="{{addType === 'openid'}}" mode="selector" range="{{gameNames}}" value="{{gamePickerIdx}}" bindchange="onGamePick">
+        <view class="mg-picker-row">
+          <text class="mg-picker-k">目标游戏</text>
+          <text class="mg-picker-v">{{gameNames[gamePickerIdx]}} ▾</text>
+        </view>
+      </picker>
+      <input
+        class="mg-field-input"
+        placeholder="{{addType === 'unionid' ? '粘贴微信 UnionID…' : '粘贴该游戏的 OpenID…'}}"
+        value="{{addAccountId}}"
+        bindinput="onAddAccountId"
+      />
+      <input
+        class="mg-field-input"
+        placeholder="备注（如：老板主力 iPhone）"
+        value="{{addLabel}}"
+        bindinput="onAddLabel"
+      />
+      <view class="btn btn-block btn-primary" hover-class="tap-scale" bindtap="submitAddGm">
+        {{busy ? '保存中…' : '保存并立即生效'}}
+      </view>
+    </view>
+  </view>
+
+  <!-- Sheet 3: Add Studio Experiencer -->
+  <view wx:if="{{sheet === 'addTester'}}" class="sheet-mask" bindtap="closeSheet">
+    <view class="sheet-panel" catchtap="noop">
+      <view class="sheet-head">
+        <text class="sheet-title">添加体验成员（全游生效）</text>
+        <text class="sheet-close" bindtap="closeSheet">✕</text>
+      </view>
+      <view class="sheet-desc">请填对方微信号（非昵称/手机号），且对方需在微信隐私里允许「通过微信号搜索」。</view>
+      <input
+        class="mg-field-input"
+        placeholder="输入微信号（如 wxid_xxx）"
+        value="{{testerWechatId}}"
+        bindinput="onTesterWechatId"
+      />
+      <input
+        class="mg-field-input"
+        placeholder="备注姓名（如：测试小王 / 合作方）"
+        value="{{testerLabel}}"
+        bindinput="onTesterLabel"
+      />
+      <view class="mg-role-row">
+        <view class="mg-role-chip {{testerRole === 'qa' ? 'on' : ''}}" data-r="qa" bindtap="onTesterRole">内部测试</view>
+        <view class="mg-role-chip {{testerRole === 'dev' ? 'on' : ''}}" data-r="dev" bindtap="onTesterRole">研发策划</view>
+        <view class="mg-role-chip {{testerRole === 'partner' ? 'on' : ''}}" data-r="partner" bindtap="onTesterRole">外部合作</view>
+      </view>
+      <view class="mg-type-row">
+        <view class="mg-type-card {{testerScopeMode === 'all' ? 'on blue' : ''}}" data-m="all" bindtap="onTesterScope">
+          <text class="mg-tc-title">全部小游戏（推荐）</text>
+          <text class="mg-tc-sub">一次覆盖全部 {{stats.totalGames}} 款</text>
+        </view>
+        <view class="mg-type-card {{testerScopeMode === 'selected' ? 'on blue' : ''}}" data-m="selected" bindtap="onTesterScope">
+          <text class="mg-tc-title">自选游戏</text>
+          <text class="mg-tc-sub">按需勾选指定款</text>
+        </view>
+      </view>
+      <scroll-view wx:if="{{testerScopeMode === 'selected'}}" class="mg-sel-scroll" scroll-y>
+        <view class="mg-sel-grid">
+          <view
+            wx:for="{{selectableGames}}"
+            wx:key="gameKey"
+            class="mg-sel-item {{item.checked ? 'on' : ''}}"
+            data-key="{{item.gameKey}}"
+            bindtap="toggleSelectGame"
+          >{{item.displayName}}</view>
+        </view>
+      </scroll-view>
+      <view class="btn btn-block btn-primary" hover-class="tap-scale" bindtap="submitAddTester">
+        {{busy ? '保存同步中…' : '保存并同步到微信'}}
+      </view>
+    </view>
+  </view>
+</view>

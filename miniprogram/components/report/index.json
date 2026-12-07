@@ -1,7 +1,0 @@
-{
-  "component": true,
-    "usingComponents": {
-    "trend": "/components/trend/index",
-    "columns": "/components/columns/index"
-  }
-}

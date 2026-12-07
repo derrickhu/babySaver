@@ -1,9 +1,47 @@
-<view class="tabbar">
-  <view
-    class="tab {{selected === index ? 'on' : ''}}"
-    wx:for="{{list}}"
-    wx:key="pagePath"
-    data-index="{{index}}"
-    bindtap="onTap"
-  >{{item.text}}</view>
+<view wx:if="{{!hidden}}" class="dock-wrap">
+  <view class="dock">
+    <view
+      wx:for="{{list}}"
+      wx:key="pagePath"
+      class="dock-item {{selected === index ? 'on' : ''}}"
+      hover-class="dock-hover"
+      hover-stay-time="70"
+      data-index="{{index}}"
+      bindtap="switchTab"
+    >
+      <view class="dock-pill">
+        <!-- 总览：四宫格精简图标 -->
+        <view wx:if="{{item.icon === 'home'}}" class="ico ico-home">
+          <view class="sq sq1"></view>
+          <view class="sq sq2"></view>
+          <view class="sq sq3"></view>
+          <view class="sq sq4"></view>
+        </view>
+        <!-- 大盘：三柱阶梯图表 -->
+        <view wx:elif="{{item.icon === 'dash'}}" class="ico ico-dash">
+          <view class="bar b1"></view>
+          <view class="bar b2"></view>
+          <view class="bar b3"></view>
+        </view>
+        <!-- 版本：三层叠加发版包 -->
+        <view wx:elif="{{item.icon === 'release'}}" class="ico ico-rel">
+          <view class="lay l1"></view>
+          <view class="lay l2"></view>
+          <view class="lay l3"></view>
+        </view>
+        <!-- 管理：双滑块权限控制 -->
+        <view wx:else class="ico ico-mgr">
+          <view class="sl-row">
+            <view class="sl-track"></view>
+            <view class="sl-knob k1"></view>
+          </view>
+          <view class="sl-row">
+            <view class="sl-track"></view>
+            <view class="sl-knob k2"></view>
+          </view>
+        </view>
+      </view>
+      <text class="dock-txt">{{item.text}}</text>
+    </view>
+  </view>
 </view>

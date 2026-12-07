@@ -1,0 +1,265 @@
+<view class="page sub">
+  <view wx:if="{{loading && !detail}}" class="state-box">
+    <view class="state-title">正在读取微信实时版本状态…</view>
+  </view>
+
+  <view wx:elif="{{error}}" class="error-box">
+    <text class="error-text">{{error}}</text>
+    <view class="retry" bindtap="syncWechat">重试</view>
+  </view>
+
+  <block wx:elif="{{detail}}">
+    <!-- Executive Game Hero -->
+    <view class="hero-dark rd-hero">
+      <view class="rd-hero-head">
+        <image wx:if="{{icon}}" class="rd-icon" src="{{icon}}" mode="aspectFill" />
+        <view wx:else class="rd-icon mono">{{mark}}</view>
+        <view class="rd-hero-info">
+          <view class="rd-title-row">
+            <text class="rd-name">{{detail.game.display_name}}</text>
+            <text class="rd-auth-tag {{detail.wechat_live.third_party_authorized ? 'ok' : ''}}">
+              {{detail.wechat_live.third_party_authorized ? '第三方直发' : '稳定Token'}}
+            </text>
+          </view>
+          <view class="rd-appid" hover-class="tap-fade" bindtap="copyAppId">
+            {{detail.game.wechat_app_id || '未配置 AppID'}} · 点击复制
+          </view>
+          <view class="rd-sub">
+            {{detail.game.principal || '幸运呱主体'}}
+            <text wx:if="{{detail.wechat_live.experiencer_count != null}}"> · 体验员 {{detail.wechat_live.experiencer_count}} 人</text>
+          </view>
+        </view>
+      </view>
+
+      <view class="rd-hero-btns">
+        <view class="rd-hbtn trial" hover-class="tap-scale" bindtap="launchTrial">体验服 ↗</view>
+        <view class="rd-hbtn" hover-class="tap-scale" bindtap="launchRelease">正式版 ↗</view>
+        <view class="rd-hbtn" hover-class="tap-scale" bindtap="syncWechat">{{refreshing ? '同步中…' : '同步微信'}}</view>
+      </view>
+    </view>
+
+    <!-- 3-Slot Official WeChat Status Bento -->
+    <view class="card-tight rd-slots">
+      <view class="rd-slot">
+        <text class="rd-slot-k">线上版本</text>
+        <text class="rd-slot-v num">{{slots.onlineVer}}</text>
+        <text class="rd-slot-sub">{{slots.onlineSub}}</text>
+      </view>
+      <view class="rd-slot-div"></view>
+      <view class="rd-slot">
+        <text class="rd-slot-k">审核状态</text>
+        <text class="rd-slot-v">{{slots.auditText}}</text>
+        <text class="rd-slot-sub">{{slots.auditSub}}</text>
+      </view>
+      <view class="rd-slot-div"></view>
+      <view class="rd-slot">
+        <text class="rd-slot-k">体验版本</text>
+        <text class="rd-slot-v num blue">{{slots.expVer}}</text>
+        <text class="rd-slot-sub">{{slots.expSub}}</text>
+      </view>
+    </view>
+
+    <!-- 3-Tab Segmented Workbench -->
+    <view class="seg">
+      <view class="seg-item {{activeTab === 'pipeline' ? 'on' : ''}}" data-t="pipeline" bindtap="switchTab">
+        <text>发版流水线</text>
+        <text wx:if="{{releases.length}}" class="rd-tab-cnt">{{releases.length}}</text>
+      </view>
+      <view class="seg-item {{activeTab === 'gate' ? 'on' : ''}}" data-t="gate" bindtap="switchTab">
+        <text>外网闸门</text>
+        <text wx:if="{{ctrl.maintenance_mode}}" class="seg-dot">!</text>
+      </view>
+      <view class="seg-item {{activeTab === 'history' ? 'on' : ''}}" data-t="history" bindtap="switchTab">
+        <text>历史与日志</text>
+      </view>
+    </view>
+
+    <!-- TAB 1: Trial -> External Release Pipeline -->
+    <block wx:if="{{activeTab === 'pipeline'}}">
+      <view wx:if="{{!releases.length}}" class="state-box">
+        <view class="state-title">暂无待处理体验包</view>
+        <view class="state-sub">
+          开发或 AI 执行 release_wx.mjs / upload_wx.mjs 上传体验版后，版本号与变更说明会自动同步至此，随后即可在此验收并一键发外网。
+        </view>
+      </view>
+
+      <view wx:else class="rd-rel-list">
+        <view class="card rd-rel-card" wx:for="{{releases}}" wx:key="id">
+          <view class="rd-rel-top">
+            <view class="rd-rel-ver-wrap">
+              <text class="rd-rel-ver num">v{{item.version}}</text>
+              <text class="pill pill-{{item.stageTone}}">{{item.stageText}}</text>
+            </view>
+            <text class="rd-rel-time">{{item.timeText}}</text>
+          </view>
+
+          <!-- Visual 4-Step Pipeline Stepper -->
+          <view class="stepper">
+            <view class="st-node {{item.step >= 1 ? 'done' : ''}}">
+              <view class="st-dot"></view><text>上传</text>
+            </view>
+            <view class="st-line {{item.step >= 2 ? 'done' : ''}}" />
+            <view class="st-node {{item.rejected ? 'err' : (item.step >= 2 ? 'done' : '')}}">
+              <view class="st-dot"></view><text>{{item.rejected ? '打回' : '验收'}}</text>
+            </view>
+            <view class="st-line {{item.step >= 3 && !item.rejected ? 'done' : ''}}" />
+            <view class="st-node {{item.step >= 3 && !item.rejected ? 'done' : ''}}">
+              <view class="st-dot"></view><text>提审</text>
+            </view>
+            <view class="st-line {{item.step >= 4 && !item.rejected ? 'done' : ''}}" />
+            <view class="st-node {{item.step >= 4 && !item.rejected ? 'done' : ''}}">
+              <view class="st-dot"></view><text>外网</text>
+            </view>
+          </view>
+
+          <view class="rd-rel-desc">{{item.description || '无更新说明'}}</view>
+          <view class="rd-rel-meta">
+            上传：{{item.uploader || 'AI 发版流水线'}}
+            <text wx:if="{{item.reviewer}}"> · 验收：{{item.reviewer}}</text>
+          </view>
+
+          <!-- Strictly Contextual Rational Actions -->
+          <view class="rd-rel-acts" wx:if="{{item.stage === 'trial_uploaded' || item.stage === 'rejected'}}">
+            <view class="btn btn-sm btn-emerald-solid rd-act-grow" hover-class="tap-scale" data-id="{{item.id}}" data-ver="{{item.version}}" bindtap="onApprove">✓ 体验通过</view>
+            <view class="btn btn-sm btn-danger-soft" hover-class="tap-scale" data-id="{{item.id}}" data-ver="{{item.version}}" bindtap="onReject">打回</view>
+          </view>
+
+          <view class="rd-rel-acts" wx:elif="{{item.stage === 'trial_verified'}}">
+            <view class="btn btn-sm btn-blue rd-act-grow" hover-class="tap-scale" data-id="{{item.id}}" data-ver="{{item.version}}" bindtap="onSubmitAudit">提交审核</view>
+            <view class="btn btn-sm btn-primary rd-act-grow" hover-class="tap-scale" data-id="{{item.id}}" data-ver="{{item.version}}" bindtap="onPublishFull">全量发外网</view>
+            <view class="btn btn-sm btn-purple-soft" hover-class="tap-scale" data-id="{{item.id}}" data-ver="{{item.version}}" bindtap="onPublishGray">灰度</view>
+          </view>
+
+          <view class="rd-rel-acts" wx:elif="{{item.stage === 'audit_submitted'}}">
+            <view class="btn btn-sm btn-emerald-solid rd-act-grow" hover-class="tap-scale" data-id="{{item.id}}" data-ver="{{item.version}}" bindtap="onPublishFull">过审发外网</view>
+            <view class="btn btn-sm btn-ghost" hover-class="tap-scale" data-id="{{item.id}}" data-ver="{{item.version}}" bindtap="onUndoAudit">撤回审核</view>
+          </view>
+
+          <view class="rd-rel-acts" wx:elif="{{item.stage === 'audit_approved' || item.stage === 'gray_releasing'}}">
+            <view class="btn btn-sm btn-emerald-solid rd-act-grow" hover-class="tap-scale" data-id="{{item.id}}" data-ver="{{item.version}}" bindtap="onPublishFull">全量发外网</view>
+            <view class="btn btn-sm btn-purple-soft" hover-class="tap-scale" data-id="{{item.id}}" data-ver="{{item.version}}" bindtap="onPublishGray">调整灰度</view>
+          </view>
+        </view>
+      </view>
+    </block>
+
+    <!-- TAB 2: Autonomous External Gate -->
+    <block wx:elif="{{activeTab === 'gate'}}">
+      <view class="card {{ctrl.maintenance_mode ? 'rd-danger-ring' : ''}}">
+        <view class="sec-head">
+          <view>
+            <view class="sec-title">小游戏端自主外网闸门</view>
+            <view class="sec-sub">经 /api/client/v1/game-config 秒级下发，不依赖微信审核</view>
+          </view>
+        </view>
+
+        <view class="rd-form-group">
+          <view class="rd-field-row">
+            <text class="rd-label">最新外网版</text>
+            <input class="rd-input num" placeholder="如 1.3.0" value="{{ctrl.latest_version}}" data-k="latest_version" bindinput="onCtrlInput" />
+          </view>
+          <view class="rd-field-row">
+            <text class="rd-label">最低强更版</text>
+            <input class="rd-input num" placeholder="留空不强更" value="{{ctrl.min_version}}" data-k="min_version" bindinput="onCtrlInput" />
+          </view>
+        </view>
+
+        <view class="rd-form-group">
+          <view class="rd-switch-row">
+            <view class="rd-sw-copy">
+              <text class="rd-sw-title">强制更新旧版本</text>
+              <text class="rd-sw-sub">低于最低版本号的客户端将拦截并提示更新</text>
+            </view>
+            <switch checked="{{ctrl.force_update}}" color="#2563EB" data-k="force_update" bindchange="onCtrlSwitch" />
+          </view>
+
+          <view class="rd-switch-row">
+            <view class="rd-sw-copy">
+              <text class="rd-sw-title danger">紧急维护熔断</text>
+              <text class="rd-sw-sub">开启后外网玩家立即进入维护提示（GM 账号豁免）</text>
+            </view>
+            <switch checked="{{ctrl.maintenance_mode}}" color="#E11D48" data-k="maintenance_mode" bindchange="onCtrlSwitch" />
+          </view>
+        </view>
+
+        <view class="rd-gray-box">
+          <view class="rd-gray-top">
+            <text class="rd-sw-title">端内灰度放量比例</text>
+            <text class="rd-gray-val num">{{ctrl.gray_percent}}%</text>
+          </view>
+          <slider min="0" max="100" step="5" value="{{ctrl.gray_percent}}" activeColor="#7C3AED" backgroundColor="#E2E8F0" block-size="22" bindchange="onCtrlGray" />
+          <view class="rd-gray-presets">
+            <view
+              wx:for="{{grayPresets}}"
+              wx:key="*this"
+              class="rd-preset {{ctrl.gray_percent === item ? 'on' : ''}}"
+              data-v="{{item}}"
+              bindtap="pickGrayPreset"
+            >{{item}}%</view>
+          </view>
+        </view>
+
+        <view class="rd-notice-box">
+          <text class="rd-label-block">公告 / 强更 / 维护提示文案</text>
+          <textarea class="rd-textarea" placeholder="例：正在停服维护升级，预计 10 分钟后恢复" value="{{ctrl.notice}}" data-k="notice" bindinput="onCtrlInput" auto-height />
+        </view>
+
+        <view class="btn btn-block btn-primary rd-save-btn" hover-class="tap-scale" bindtap="saveControl">
+          保存并立即下发端内闸门
+        </view>
+      </view>
+    </block>
+
+    <!-- TAB 3: Rollback History & Audit Trail -->
+    <block wx:else>
+      <view class="card">
+        <view class="sec-head">
+          <view>
+            <view class="sec-title">可回滚历史版本</view>
+            <view class="sec-sub">微信侧上一版及更早（不含当前线上版本）</view>
+          </view>
+          <text class="sec-badge">{{historyVersions.length}} 个</text>
+        </view>
+
+        <view wx:if="{{!historyVersions.length}}" class="rd-empty-sub">暂无可回滚历史版本记录</view>
+
+        <view wx:else class="rd-hist-list">
+          <view class="rd-hist-row" wx:for="{{historyVersions}}" wx:key="app_version">
+            <view class="rd-hist-info">
+              <text class="rd-hist-ver num">v{{item.user_version}}</text>
+              <text class="rd-hist-meta">{{item.timeText}}{{item.user_desc ? ' · ' + item.user_desc : ''}}</text>
+            </view>
+            <view
+              class="btn btn-sm btn-danger-soft"
+              hover-class="tap-scale"
+              data-ver="{{item.user_version}}"
+              data-appver="{{item.app_version}}"
+              bindtap="onRollback"
+            >回滚</view>
+          </view>
+        </view>
+      </view>
+
+      <view class="card">
+        <view class="sec-head">
+          <view>
+            <view class="sec-title">最近操作审计日志</view>
+            <view class="sec-sub">自动记录验收、提审、发版与闸门变更</view>
+          </view>
+        </view>
+
+        <view wx:if="{{!logs.length}}" class="rd-empty-sub">暂无发版操作记录</view>
+
+        <view wx:else class="rd-timeline">
+          <view class="rd-tl-row" wx:for="{{logs}}" wx:key="id">
+            <view class="rd-tl-dot"></view>
+            <view class="rd-tl-body">
+              <view class="rd-tl-summary">{{item.summary}}</view>
+              <view class="rd-tl-meta">{{item.actor}} · {{item.timeText}}</view>
+            </view>
+          </view>
+        </view>
+      </view>
+    </block>
+  </block>
+</view>

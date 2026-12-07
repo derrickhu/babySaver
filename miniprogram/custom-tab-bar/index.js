@@ -1,18 +1,20 @@
 Component({
   data: {
     selected: 0,
+    hidden: false,
     list: [
-      { pagePath: '/pages/home/index', text: '总览' },
-      { pagePath: '/pages/dashboard/index', text: '大盘' },
-      { pagePath: '/pages/gameplay/index', text: '玩法' },
-      { pagePath: '/pages/more/index', text: '更多' },
+      { pagePath: '/pages/home/index', text: '总览', icon: 'home' },
+      { pagePath: '/pages/dashboard/index', text: '大盘', icon: 'dash' },
+      { pagePath: '/pages/releases/index', text: '版本', icon: 'release' },
+      { pagePath: '/pages/gm/index', text: '管理', icon: 'manage' },
     ],
   },
   methods: {
-    onTap(event) {
+    switchTab(event) {
       const index = Number(event.currentTarget.dataset.index)
       const item = this.data.list[index]
-      if (!item || index === this.data.selected) return
+      if (!item) return
+      if (index === this.data.selected) return
       wx.switchTab({ url: item.pagePath })
     },
   },

@@ -28,6 +28,8 @@ Component({
 
   observers: {
     'labels, series, axis': function observe() {
+      this._active = null
+      if (this.data.tip) this.setData({ tip: '' })
       if (this._ready) this.draw()
     },
   },
@@ -50,7 +52,8 @@ Component({
         canvas.width = Math.round(info.width * dpr)
         canvas.height = Math.round(info.height * dpr)
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-        const [first, ...rest] = series
+        const first = series[0]
+        const rest = series.slice(1)
         this._cssWidth = info.width
         const axis = this.data.axis || 'count'
         const activeText = this._active == null

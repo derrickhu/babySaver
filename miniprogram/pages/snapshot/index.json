@@ -1,8 +1,0 @@
-{
-  "navigationBarTitleText": "玩家档案",
-  "enablePullDownRefresh": true,
-  "usingComponents": {
-    "filter-bar": "/components/filter-bar/index",
-    "report": "/components/report/index"
-  }
-}

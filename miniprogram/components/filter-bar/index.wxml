@@ -1,32 +1,43 @@
-<view class="filter">
-  <scroll-view scroll-x class="row" enhanced show-scrollbar="{{false}}">
-    <view
-      class="chip {{filter.gameKey === item.gameKey ? 'on' : ''}}"
-      wx:for="{{games}}"
-      wx:key="gameKey"
-      data-field="gameKey"
-      data-value="{{item.gameKey}}"
-      bindtap="pick"
-    >{{item.displayName}}</view>
+<view class="fbar">
+  <scroll-view class="fbar-games" scroll-x enable-flex show-scrollbar="{{false}}">
+    <view class="fbar-game-row">
+      <view
+        wx:for="{{games}}"
+        wx:key="gameKey"
+        class="gchip {{filter.gameKey === item.gameKey ? 'on' : ''}}"
+        hover-class="tap-fade"
+        data-field="gameKey"
+        data-value="{{item.gameKey}}"
+        bindtap="pick"
+      >
+        <text>{{item.displayName}}</text>
+      </view>
+    </view>
   </scroll-view>
-  <scroll-view wx:if="{{showPlatform}}" scroll-x class="row" enhanced show-scrollbar="{{false}}">
-    <view
-      class="chip {{filter.platform === item.key ? 'on' : ''}}"
-      wx:for="{{platforms}}"
-      wx:key="key"
-      data-field="platform"
-      data-value="{{item.key}}"
-      bindtap="pick"
-    >{{item.label}}</view>
-  </scroll-view>
-  <scroll-view wx:if="{{showWindow}}" scroll-x class="row" enhanced show-scrollbar="{{false}}">
-    <view
-      class="chip {{filter.windowKey === item.key ? 'on' : ''}}"
-      wx:for="{{windows}}"
-      wx:key="key"
-      data-field="windowKey"
-      data-value="{{item.key}}"
-      bindtap="pick"
-    >{{item.label}}</view>
-  </scroll-view>
+
+  <view wx:if="{{showPlatform || showWindow}}" class="fbar-controls">
+    <view wx:if="{{showPlatform}}" class="fbar-seg">
+      <view
+        wx:for="{{platforms}}"
+        wx:key="key"
+        class="fbar-opt {{filter.platform === item.key ? 'on' : ''}}"
+        data-field="platform"
+        data-value="{{item.key}}"
+        bindtap="pick"
+      >{{item.label}}</view>
+    </view>
+
+    <scroll-view wx:if="{{showWindow}}" class="fbar-win-scroll" scroll-x enable-flex show-scrollbar="{{false}}">
+      <view class="fbar-win-row">
+        <view
+          wx:for="{{windows}}"
+          wx:key="key"
+          class="wchip {{filter.windowKey === item.key ? 'on' : ''}}"
+          data-field="windowKey"
+          data-value="{{item.key}}"
+          bindtap="pick"
+        >{{item.label}}</view>
+      </view>
+    </scroll-view>
+  </view>
 </view>

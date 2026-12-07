@@ -619,7 +619,7 @@ function samplePoints(rows, max) {
 
 function barsFrom(rows, labelKey, valueKey, textKey) {
   const points = samplePoints(rows || [], 16)
-  const max = Math.max(...points.map((row) => Number(row[valueKey]) || 0), 1)
+  const max = points.reduce((m, row) => Math.max(m, Number(row[valueKey]) || 0), 1)
   return points.map((row) => ({
     label: shortTime(row[labelKey]),
     pct: Math.round(((Number(row[valueKey]) || 0) / max) * 100),
@@ -666,7 +666,7 @@ function arraySection(key, rows) {
         },
       })
     }
-    const max = Math.max(...rows.map((row) => Number(row[metric]) || 0), 1)
+    const max = rows.reduce((m, row) => Math.max(m, Number(row[metric]) || 0), 1)
     return blank(label(key), {
       bars: rows.map((row) => ({
         label: phrase(row[nameKey]).slice(0, 12),
@@ -711,12 +711,14 @@ function present(title, data, depth) {
         const flatKpis = []
         const flatLines = []
         Object.keys(value).forEach((child) => {
-          if (Array.isArray(value[child])) flatLines.push(...value[child].slice(0, 8).map((item) => phrase(item)))
+          if (Array.isArray(value[child])) {
+            value[child].slice(0, 8).forEach((item) => flatLines.push(phrase(item)))
+          }
           else if (isScalar(value[child])) flatKpis.push({ label: label(child), value: formatValue(child, value[child]), sub: '', subColor: '' })
         })
         sections.push(blank(label(key), { kpis: flatKpis, lines: flatLines }))
       } else if (level < 3) {
-        sections.push(...present(label(key), Object.assign({ ok: true }, value), level + 1))
+        present(label(key), Object.assign({ ok: true }, value), level + 1).forEach((sec) => sections.push(sec))
       }
     }
   })

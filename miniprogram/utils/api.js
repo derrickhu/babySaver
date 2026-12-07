@@ -38,9 +38,9 @@ function withQuery(path, query) {
   return qs ? `${path}?${qs}` : path
 }
 
-function headers() {
+function headers(method) {
   const header = {
-    'content-type': 'application/json',
+    'content-type': method === 'DELETE' ? 'text/plain' : 'application/json',
     'X-WX-SERVICE': config.service,
   }
   if (config.accessPassword) header.Authorization = `Basic ${base64(`ga:${config.accessPassword}`)}`
@@ -95,7 +95,7 @@ function raise(error) {
 
 function request(method, path, query, data) {
   const fullPath = withQuery(path, query)
-  return http(fullPath, method, data, headers()).then(unwrap).catch(raise)
+  return http(fullPath, method, data, headers(method)).then(unwrap).catch(raise)
 }
 
 function get(path, query) {

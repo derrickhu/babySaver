@@ -1,8 +1,0 @@
-{
-  "navigationBarTitleText": "留存",
-  "enablePullDownRefresh": true,
-  "usingComponents": {
-    "filter-bar": "/components/filter-bar/index",
-    "report": "/components/report/index"
-  }
-}

@@ -1,0 +1,305 @@
+.r-hero-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+
+.r-hero-title {
+  font-size: 36rpx;
+  font-weight: 700;
+  color: #FFFFFF;
+  letter-spacing: -0.4rpx;
+}
+
+.r-hero-sub {
+  margin-top: 6rpx;
+  font-size: 22rpx;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.r-sync-btn {
+  flex-shrink: 0;
+  padding: 12rpx 22rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1rpx solid rgba(255, 255, 255, 0.24);
+  color: #FFFFFF;
+  font-size: 22rpx;
+  font-weight: 600;
+}
+
+.r-stats {
+  margin-top: 24rpx;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10rpx;
+}
+
+.r-stat {
+  padding: 14rpx 10rpx;
+  border-radius: 16rpx;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1rpx solid rgba(255, 255, 255, 0.1);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.r-stat-v {
+  font-size: 34rpx;
+  font-weight: 700;
+  color: #FFFFFF;
+  line-height: 1.1;
+}
+
+.r-stat-v.warn {
+  color: #FDE68A;
+}
+
+.r-stat-den {
+  font-size: 21rpx;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.r-stat-k {
+  margin-top: 6rpx;
+  font-size: 19rpx;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+/* Toolbar */
+.r-toolbar {
+  margin-bottom: 18rpx;
+}
+
+.r-search {
+  display: flex;
+  align-items: center;
+  height: 76rpx;
+  padding: 0 22rpx;
+  border-radius: 20rpx;
+  background: #FFFFFF;
+  border: 1rpx solid rgba(15, 23, 42, 0.06);
+  box-shadow: 0 4rpx 14rpx rgba(15, 23, 42, 0.03);
+  margin-bottom: 14rpx;
+}
+
+.r-search-ico {
+  font-size: 30rpx;
+  color: #94A3B8;
+  margin-right: 12rpx;
+}
+
+.r-search-inp {
+  flex: 1;
+  font-size: 25rpx;
+  color: #0F172A;
+}
+
+.r-search-clear {
+  padding: 8rpx 12rpx;
+  font-size: 22rpx;
+  color: #94A3B8;
+}
+
+.r-chips-scroll {
+  width: 100%;
+  white-space: nowrap;
+}
+
+.r-chips {
+  display: inline-flex;
+  gap: 10rpx;
+  padding-right: 8rpx;
+}
+
+.r-chip {
+  flex-shrink: 0;
+  padding: 11rpx 22rpx;
+  border-radius: 999rpx;
+  font-size: 23rpx;
+  font-weight: 600;
+  color: #475569;
+  background: #FFFFFF;
+  border: 1rpx solid rgba(15, 23, 42, 0.06);
+}
+
+.r-chip.on {
+  background: #0F172A;
+  color: #FFFFFF;
+  border-color: #0F172A;
+}
+
+.r-chip.danger.on {
+  background: #E11D48;
+  border-color: #E11D48;
+}
+
+/* Skeleton */
+.r-skel-top {
+  height: 72rpx;
+  margin-bottom: 16rpx;
+}
+
+.r-skel-mid {
+  height: 110rpx;
+}
+
+/* Game Release Card */
+.r-card-head {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+}
+
+.r-icon {
+  width: 84rpx;
+  height: 84rpx;
+  border-radius: 20rpx;
+  background: #F1F5F9;
+  flex-shrink: 0;
+  border: 1rpx solid rgba(15, 23, 42, 0.06);
+}
+
+.r-icon.mono {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 32rpx;
+  font-weight: 700;
+  color: #2563EB;
+  background: #EFF6FF;
+}
+
+.r-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.r-name-row {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  flex-wrap: wrap;
+}
+
+.r-name {
+  font-size: 29rpx;
+  font-weight: 700;
+  color: #0F172A;
+}
+
+.r-meta {
+  margin-top: 6rpx;
+  font-size: 21rpx;
+  color: #94A3B8;
+}
+
+.r-auth-ok {
+  color: #059669;
+  font-weight: 600;
+}
+
+.r-chevron {
+  font-size: 38rpx;
+  color: #CBD5E1;
+  line-height: 1;
+  padding-left: 4rpx;
+}
+
+/* Dual Version Bento */
+.r-slots {
+  margin-top: 18rpx;
+  padding: 16rpx 18rpx;
+  border-radius: 18rpx;
+  background: #F8FAFC;
+  border: 1rpx solid #EEF2F7;
+  display: flex;
+  align-items: stretch;
+  gap: 16rpx;
+}
+
+.r-slot {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.r-slot-rule {
+  width: 1rpx;
+  background: #E2E8F0;
+}
+
+.r-slot-k {
+  font-size: 20rpx;
+  color: #94A3B8;
+}
+
+.r-slot-v {
+  margin-top: 4rpx;
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #0F172A;
+}
+
+.r-slot-v.blue {
+  color: #2563EB;
+}
+
+.r-slot-v.muted {
+  color: #94A3B8;
+  font-weight: 600;
+}
+
+.r-slot-sub {
+  margin-top: 4rpx;
+  font-size: 20rpx;
+  color: #64748B;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.r-flags {
+  margin-top: 14rpx;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8rpx;
+}
+
+/* 3-button dock */
+.r-actions {
+  margin-top: 16rpx;
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.15fr;
+  gap: 10rpx;
+}
+
+.r-act {
+  height: 68rpx;
+  border-radius: 16rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 23rpx;
+  font-weight: 600;
+}
+
+.r-act.trial {
+  background: #ECFDF5;
+  color: #047857;
+  border: 1rpx solid #A7F3D0;
+}
+
+.r-act.prod {
+  background: #F1F5F9;
+  color: #334155;
+}
+
+.r-act.manage {
+  background: #0F172A;
+  color: #FFFFFF;
+}

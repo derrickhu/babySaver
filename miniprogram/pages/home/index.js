@@ -6,10 +6,11 @@ const { drawTrend, nearestOnCurve } = require('../../utils/curve')
 const { formatNum, formatYuan } = require('../../utils/format')
 const session = require('../../utils/session')
 const scroll = require('../../utils/scroll')
+const diag = require('../../utils/diag')
 
 const COLORS = {
-  total: '#1F4B99',
-  wechat: '#078A4D',
+  total: '#2563EB',
+  wechat: '#059669',
   douyin: '#E11D48',
 }
 
@@ -365,9 +366,14 @@ Page({
   },
 
   onShow() {
+    diag.log('home-onShow')
     auth.selectTab(this, 0)
     wx.showShareMenu({ menus: ['shareAppMessage', 'shareTimeline'] })
     this.load()
+  },
+
+  onReady() {
+    diag.log('home-onReady')
   },
 
   onShareAppMessage() {
@@ -549,6 +555,12 @@ Page({
     const platform = event.currentTarget.dataset.platform
     filterStore.write({ gameKey: key, platform, windowKey: 'today' })
     wx.switchTab({ url: '/pages/dashboard/index' })
+  },
+
+  onRelease(event) {
+    const key = event.currentTarget.dataset.key
+    if (!key) return
+    wx.navigateTo({ url: `/pages/release-detail/index?gameKey=${encodeURIComponent(key)}` })
   },
 
   onIconError(event) {
@@ -900,7 +912,7 @@ Page({
         primary: bundle.primary,
         labels: bundle.labels,
         active: this._activityActive,
-        color: metric === 'ads' ? '#C2410C' : '#0F766E',
+        color: metric === 'ads' ? '#EA580C' : '#059669',
         axis: 'count',
       })
       this.rememberRect('#activity', '_activityRect')
@@ -969,7 +981,7 @@ Page({
         primary: bundle.primary,
         labels: bundle.labels,
         active: this._onlineActive,
-        color: '#1F4B99',
+        color: '#2563EB',
         axis: 'count',
       })
       this.rememberRect('#online', '_onlineRect')
@@ -1023,8 +1035,10 @@ Page({
       session.save('home', { raw: data })
       this.setData({ loading: false, refreshing: false, error: '' })
       this.refreshView()
+      diag.log(`home-load-ok games=${(data.games || []).length} boot-ok`)
     }).catch((error) => {
       if (seq !== this._seq) return
+      diag.log(`home-load-err: ${(error && error.message) || error}`)
       this.setData({ loading: false, refreshing: false, error: this._raw ? '' : (error.message || '加载失败') })
       if (this._raw) wx.showToast({ title: (error.message || '加载失败').slice(0, 18), icon: 'none' })
     })

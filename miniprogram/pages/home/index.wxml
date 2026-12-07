@@ -1,34 +1,37 @@
 <view class="home" bindtap="onBlank">
-  <view class="hero">
-    <view class="hero-top">
-      <view class="hero-label">{{heroLabel}}</view>
+  <!-- Executive Revenue Hero -->
+  <view class="hero-dark h-hero">
+    <view class="h-hero-top">
+      <view class="h-hero-label">{{heroLabel}}</view>
+      <view class="h-live-tag" wx:if="{{refreshing}}">同步中…</view>
+      <view class="h-live-tag ok" wx:else>实时在线 {{onlineNow}}</view>
     </view>
-    <view class="hero-value">¥{{heroValue}}</view>
-    <view class="hero-split">
-      <view class="split">
-        <text class="split-k">微信</text>
-        <text class="split-v">¥{{heroWx}}</text>
+    <view class="h-hero-val num">¥{{heroValue}}</view>
+    <view class="h-hero-split">
+      <view class="h-split-box">
+        <view class="h-split-k"><view class="dot dot-wx"></view>微信小游戏</view>
+        <view class="h-split-v num">¥{{heroWx}}</view>
       </view>
-      <view class="split-rule"></view>
-      <view class="split">
-        <text class="split-k">抖音</text>
-        <text class="split-v">¥{{heroDy}}</text>
+      <view class="h-split-box">
+        <view class="h-split-k"><view class="dot dot-dy"></view>抖音小游戏</view>
+        <view class="h-split-v num">¥{{heroDy}}</view>
       </view>
     </view>
   </view>
 
-  <view class="sheet">
-    <view class="sheet-head">
-      <view>
-        <view class="sheet-title">{{chartTitle}}<text wx:if="{{refreshing}}" class="live"> 更新中</text></view>
-        <view class="sheet-sum">区间合计 ¥{{rangeText}}</view>
-        <view wx:if="{{trendNote}}" class="sheet-note {{trendUp ? 'up' : 'down'}}">{{trendNote}}</view>
+  <!-- Revenue Trend Sheet -->
+  <view class="card h-sheet">
+    <view class="h-sheet-head">
+      <view class="h-sheet-meta">
+        <view class="h-sheet-title">{{chartTitle}}</view>
+        <view class="h-sheet-sub num">区间合计 ¥{{rangeText}}</view>
+        <view wx:if="{{trendNote}}" class="h-trend-pill {{trendUp ? 'up' : 'down'}}">{{trendNote}}</view>
       </view>
-      <view class="grain">
-        <view class="g {{grain === 'yesterday' ? 'on' : ''}}" data-v="yesterday" bindtap="onGrain">昨日</view>
-        <view class="g {{grain === 'mtd' ? 'on' : ''}}" data-v="mtd" bindtap="onGrain">当月</view>
-        <view class="g {{grain === 'month30' ? 'on' : ''}}" data-v="month30" bindtap="onGrain">近一月</view>
-        <view class="g {{grain === 'year' ? 'on' : ''}}" data-v="year" bindtap="onGrain">近一年</view>
+      <view class="h-grain">
+        <view class="h-g {{grain === 'yesterday' ? 'on' : ''}}" data-v="yesterday" bindtap="onGrain">昨日</view>
+        <view class="h-g {{grain === 'mtd' ? 'on' : ''}}" data-v="mtd" bindtap="onGrain">当月</view>
+        <view class="h-g {{grain === 'month30' ? 'on' : ''}}" data-v="month30" bindtap="onGrain">近月</view>
+        <view class="h-g {{grain === 'year' ? 'on' : ''}}" data-v="year" bindtap="onGrain">近一年</view>
       </view>
     </view>
 
@@ -44,7 +47,7 @@
       ></canvas>
       <view wx:if="{{tip.show}}" class="tip" style="left: {{tip.left}}px; top: {{tip.top}}px;">
         <view class="tip-date">{{tip.date}}</view>
-        <view class="tip-val">¥{{tip.value}}</view>
+        <view class="tip-val num">¥{{tip.value}}</view>
         <view wx:if="{{tip.extra}}" class="tip-sub">{{tip.extra}}</view>
       </view>
       <view wx:if="{{loading && !games.length}}" class="mask">正在读取云上数据…</view>
@@ -52,41 +55,42 @@
       <view wx:elif="{{empty}}" class="mask">这段时间还没有收入</view>
     </view>
 
-    <view class="legend" wx:if="{{!loading && !error && !empty}}">
+    <view class="h-legend" wx:if="{{!loading && !error && !empty}}">
       <block wx:if="{{channel === 'total'}}">
-        <view class="lg"><view class="swatch s-total"></view>合计</view>
-        <view class="lg"><view class="swatch s-wx"></view>微信</view>
-        <view class="lg"><view class="swatch s-dy"></view>抖音</view>
+        <view class="h-lg"><view class="swatch s-total"></view>合计</view>
+        <view class="h-lg"><view class="swatch s-wx"></view>微信</view>
+        <view class="h-lg"><view class="swatch s-dy"></view>抖音</view>
       </block>
-      <view class="lg hint">{{scrubHint}}</view>
+      <view class="h-lg h-hint">{{scrubHint}}</view>
     </view>
 
-    <view class="segbar">
-      <view class="seg {{channel === 'total' ? 'on' : ''}}" data-v="total" bindtap="onChannel">总收入</view>
-      <view class="seg {{channel === 'wechat' ? 'on' : ''}}" data-v="wechat" bindtap="onChannel">微信</view>
-      <view class="seg {{channel === 'douyin' ? 'on' : ''}}" data-v="douyin" bindtap="onChannel">抖音</view>
+    <view class="h-segbar">
+      <view class="h-seg {{channel === 'total' ? 'on' : ''}}" data-v="total" bindtap="onChannel">总收入</view>
+      <view class="h-seg {{channel === 'wechat' ? 'on' : ''}}" data-v="wechat" bindtap="onChannel">微信</view>
+      <view class="h-seg {{channel === 'douyin' ? 'on' : ''}}" data-v="douyin" bindtap="onChannel">抖音</view>
     </view>
   </view>
 
-  <view class="sheet sheet-next">
-    <view class="sheet-head">
-      <view>
-        <view class="sheet-title">全部游戏</view>
-        <view class="activity-kpis">
-          <view class="activity-kpi">
-            <text class="activity-k">{{dauKpiLabel}}</text>
-            <text class="activity-v">{{todayDau}}<text class="activity-u"> 人</text></text>
+  <!-- Studio Activity Sheet -->
+  <view class="card h-sheet">
+    <view class="h-sheet-head">
+      <view class="h-sheet-meta">
+        <view class="h-sheet-title">全游活跃与曝光</view>
+        <view class="h-kpi-row">
+          <view class="h-kpi">
+            <text class="h-kpi-k">{{dauKpiLabel}}</text>
+            <text class="h-kpi-v num">{{todayDau}}<text class="h-kpi-u"> 人</text></text>
           </view>
-          <view class="activity-kpi">
-            <text class="activity-k">{{adsKpiLabel}}</text>
-            <text class="activity-v">{{todayAds}}<text class="activity-u"> 次</text></text>
+          <view class="h-kpi">
+            <text class="h-kpi-k">{{adsKpiLabel}}</text>
+            <text class="h-kpi-v num">{{todayAds}}<text class="h-kpi-u"> 次</text></text>
           </view>
         </view>
-        <view wx:if="{{activityCurveText}}" class="sheet-sum">{{activityCurveText}}</view>
+        <view wx:if="{{activityCurveText}}" class="h-sheet-sub">{{activityCurveText}}</view>
       </view>
-      <view class="grain">
-        <view class="g {{activityMetric === 'dau' ? 'on' : ''}}" data-v="dau" bindtap="onActivity">日活</view>
-        <view class="g {{activityMetric === 'ads' ? 'on' : ''}}" data-v="ads" bindtap="onActivity">曝光</view>
+      <view class="h-grain">
+        <view class="h-g {{activityMetric === 'dau' ? 'on' : ''}}" data-v="dau" bindtap="onActivity">日活</view>
+        <view class="h-g {{activityMetric === 'ads' ? 'on' : ''}}" data-v="ads" bindtap="onActivity">曝光</view>
       </view>
     </view>
 
@@ -102,32 +106,36 @@
       ></canvas>
       <view wx:if="{{activityTip.show}}" class="tip" style="left: {{activityTip.left}}px; top: {{activityTip.top}}px;">
         <view class="tip-date">{{activityTip.date}}</view>
-        <view class="tip-val">{{activityTip.value}}</view>
+        <view class="tip-val num">{{activityTip.value}}</view>
         <view wx:if="{{activityTip.extra}}" class="tip-sub">{{activityTip.extra}}</view>
       </view>
       <view wx:if="{{activityEmpty && !loading}}" class="mask">这段时间还没有{{activityMetric === 'ads' ? '曝光' : '日活'}}</view>
     </view>
 
-    <view class="legend" wx:if="{{!activityEmpty}}">
-      <view class="lg hint">{{activityHint}}</view>
+    <view class="h-legend" wx:if="{{!activityEmpty}}">
+      <view class="h-lg h-hint">{{activityHint}}</view>
     </view>
   </view>
 
-  <view class="sheet sheet-next">
-    <view class="sheet-head">
-      <view>
-        <view class="sheet-title">当前在线<text wx:if="{{refreshing}}" class="live"> 更新中</text></view>
-        <view class="activity-kpis">
-          <view class="activity-kpi">
-            <text class="activity-k">此刻</text>
-            <text class="activity-v">{{onlineNow}}<text class="activity-u"> 人</text></text>
+  <!-- Live Online Sheet -->
+  <view class="card h-sheet">
+    <view class="h-sheet-head">
+      <view class="h-sheet-meta">
+        <view class="h-sheet-title-row">
+          <view class="live-dot"></view>
+          <text class="h-sheet-title">实时在线</text>
+        </view>
+        <view class="h-kpi-row">
+          <view class="h-kpi">
+            <text class="h-kpi-k">此刻在线</text>
+            <text class="h-kpi-v num">{{onlineNow}}<text class="h-kpi-u"> 人</text></text>
           </view>
-          <view class="activity-kpi" wx:if="{{onlinePeak}}">
-            <text class="activity-k">峰值 {{onlinePeakAt}}</text>
-            <text class="activity-v">{{onlinePeak}}<text class="activity-u"> 人</text></text>
+          <view class="h-kpi" wx:if="{{onlinePeak}}">
+            <text class="h-kpi-k">今日峰值 {{onlinePeakAt}}</text>
+            <text class="h-kpi-v num">{{onlinePeak}}<text class="h-kpi-u"> 人</text></text>
           </view>
         </view>
-        <view class="sheet-sum">全部游戏合计，近 24 小时，最右是此刻</view>
+        <view class="h-sheet-sub">近 24 小时全游合计，最右为此刻</view>
       </view>
     </view>
 
@@ -143,41 +151,43 @@
       ></canvas>
       <view wx:if="{{onlineTip.show}}" class="tip" style="left: {{onlineTip.left}}px; top: {{onlineTip.top}}px;">
         <view class="tip-date">{{onlineTip.date}}</view>
-        <view class="tip-val">{{onlineTip.value}}</view>
+        <view class="tip-val num">{{onlineTip.value}}</view>
       </view>
       <view wx:if="{{onlineEmpty && !loading}}" class="mask">近 24 小时还没有在线记录</view>
     </view>
 
-    <view class="legend" wx:if="{{!onlineEmpty}}">
-      <view class="lg hint">{{onlineHint}}</view>
+    <view class="h-legend" wx:if="{{!onlineEmpty}}">
+      <view class="h-lg h-hint">{{onlineHint}}</view>
     </view>
   </view>
 
-  <view class="games-head">
-    <text>游戏</text>
-    <text class="games-count">{{gamesNote}}</text>
+  <!-- Game Cards List -->
+  <view class="sec-head h-games-head">
+    <text class="sec-title">旗下游戏</text>
+    <text class="sec-badge">{{gamesNote}}</text>
   </view>
+
   <view
-    class="game"
+    class="card-tight h-game"
     wx:for="{{games}}"
     wx:key="key"
     style="animation-delay: {{item.delay}}"
   >
-    <view class="game-main">
-      <image wx:if="{{item.icon}}" class="icon" src="{{item.icon}}" mode="aspectFill" data-key="{{item.key}}" binderror="onIconError" />
-      <view wx:else class="icon mono">{{item.mark}}</view>
-      <view class="game-copy">
-        <view class="game-name-row">
-          <text class="game-name">{{item.name}}</text>
-          <text class="game-go" catchtap="onGame" data-key="{{item.key}}">大盘</text>
+    <view class="h-game-main">
+      <image wx:if="{{item.icon}}" class="h-icon" src="{{item.icon}}" mode="aspectFill" data-key="{{item.key}}" binderror="onIconError" />
+      <view wx:else class="h-icon mono">{{item.mark}}</view>
+      <view class="h-game-copy">
+        <view class="h-game-name-row">
+          <text class="h-game-name">{{item.name}}</text>
         </view>
-        <view class="game-meta">{{item.meta}}</view>
+        <view class="h-game-meta">{{item.meta}}</view>
       </view>
-      <view class="game-side">
-        <view class="game-rev">{{item.revenueText}}</view>
-        <view class="game-rev-k">{{item.revLabel}}</view>
+      <view class="h-game-side">
+        <view class="h-game-rev num">{{item.revenueText}}</view>
+        <view class="h-game-rev-k">{{item.revLabel}}</view>
       </view>
     </view>
+
     <view catchtap="onHold">
       <spark
         values="{{item.spark}}"
@@ -189,22 +199,28 @@
         bindscrub="onSpark"
       />
     </view>
-    <view class="plats" wx:if="{{item.platforms.length}}">
-      <view class="plat plat-head">
-        <text class="plat-name">平台</text>
+
+    <view class="h-plats" wx:if="{{item.platforms.length}}">
+      <view class="h-plat h-plat-head">
+        <text class="h-plat-name">平台</text>
         <text>今日日活</text>
         <text>今日曝光</text>
         <text>{{item.revLabel}}</text>
       </view>
-      <view class="plat plat-{{p.platform}}" wx:for="{{item.platforms}}" wx:for-item="p" wx:key="platform">
-        <view class="plat-name">
-          <view class="plat-dot"></view>
+      <view class="h-plat h-plat-{{p.platform}}" wx:for="{{item.platforms}}" wx:for-item="p" wx:key="platform">
+        <view class="h-plat-name">
+          <view class="h-plat-dot"></view>
           <text>{{p.label}}</text>
         </view>
-        <text class="plat-num">{{p.dau}}</text>
-        <text class="plat-num">{{p.ads}}</text>
-        <text class="plat-num plat-money">{{p.revenueText}}</text>
+        <text class="h-plat-num num">{{p.dau}}</text>
+        <text class="h-plat-num num">{{p.ads}}</text>
+        <text class="h-plat-num h-plat-money num">{{p.revenueText}}</text>
       </view>
+    </view>
+
+    <view class="h-game-actions">
+      <view class="h-act-btn" hover-class="tap-scale" catchtap="onGame" data-key="{{item.key}}">核心大盘 ›</view>
+      <view class="h-act-btn rel" hover-class="tap-scale" catchtap="onRelease" data-key="{{item.key}}">版本管理 ›</view>
     </view>
   </view>
 </view>

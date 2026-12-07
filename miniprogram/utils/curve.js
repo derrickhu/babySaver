@@ -41,7 +41,7 @@ function segmentsOf(values, xAt, yAt) {
 }
 
 function hexAlpha(hex, alpha) {
-  const raw = String(hex || '#1F4B99').replace('#', '')
+  const raw = String(hex || '#2563EB').replace('#', '')
   const r = parseInt(raw.slice(0, 2), 16)
   const g = parseInt(raw.slice(2, 4), 16)
   const b = parseInt(raw.slice(4, 6), 16)
@@ -76,7 +76,7 @@ function labelIndexes(count) {
 
 function dot(ctx, x, y, color, radius) {
   ctx.beginPath()
-  ctx.fillStyle = '#FFFDF8'
+  ctx.fillStyle = '#FFFFFF'
   ctx.arc(x, y, radius + 2.5, 0, Math.PI * 2)
   ctx.fill()
   ctx.beginPath()
@@ -109,7 +109,7 @@ function drawPill(ctx, x, y, text, color, width) {
   ctx.fillStyle = color
   roundRect(ctx, left, top, w, h, 8)
   ctx.fill()
-  ctx.fillStyle = '#FFFDF8'
+  ctx.fillStyle = '#FFFFFF'
   ctx.textAlign = 'left'
   ctx.textBaseline = 'middle'
   ctx.fillText(String(text), left + 8, top + h / 2 + 0.5)
@@ -121,7 +121,7 @@ function drawTrend(ctx, width, height, spec) {
   const overlays = spec.overlays || []
   const labels = spec.labels || []
   const active = spec.active
-  const color = spec.color || '#1F4B99'
+  const color = spec.color || '#2563EB'
   const axis = spec.axis || 'yuan'
   const count = Math.max(labels.length, primary.length, 1)
   ctx.clearRect(0, 0, width, height)
@@ -147,9 +147,9 @@ function drawTrend(ctx, width, height, spec) {
   }
 
   ctx.save()
-  ctx.strokeStyle = '#E7E1D6'
+  ctx.strokeStyle = '#E2E8F0'
   ctx.lineWidth = 1
-  ctx.fillStyle = '#8C8276'
+  ctx.fillStyle = '#94A3B8'
   ctx.font = '11px PingFang SC, sans-serif'
   ctx.textAlign = 'right'
   ctx.textBaseline = 'middle'
