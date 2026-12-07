@@ -1,11 +1,13 @@
 <view class="page sub">
   <view wx:if="{{loading && !detail}}" class="state-box">
-    <view class="state-title">正在读取微信实时版本状态…</view>
+    <view class="state-title">
+      {{platform === 'douyin' ? '正在读取抖音实时版本状态…' : '正在读取微信实时版本状态…'}}
+    </view>
   </view>
 
   <view wx:elif="{{error}}" class="error-box">
     <text class="error-text">{{error}}</text>
-    <view class="retry" bindtap="syncWechat">重试</view>
+    <view class="retry" bindtap="syncPlatform">重试</view>
   </view>
 
   <block wx:elif="{{detail}}">
@@ -17,31 +19,57 @@
         <view class="rd-hero-info">
           <view class="rd-title-row">
             <text class="rd-name">{{detail.game.display_name}}</text>
-            <text class="rd-auth-tag {{detail.wechat_live.third_party_authorized ? 'ok' : ''}}">
-              {{detail.wechat_live.third_party_authorized ? '第三方直发' : '稳定Token'}}
+            <text class="rd-auth-tag {{thirdPartyAuthorized ? 'ok' : ''}}">
+              {{authTagText}}
             </text>
           </view>
           <view class="rd-appid" hover-class="tap-fade" bindtap="copyAppId">
-            {{detail.game.wechat_app_id || '未配置 AppID'}} · 点击复制
+            {{activeAppId || (platform === 'douyin' ? '未配置抖音 AppID' : '未配置微信 AppID')}} · 点击复制
           </view>
           <view class="rd-sub">
-            {{detail.game.principal || '幸运呱主体'}}
-            <text wx:if="{{detail.wechat_live.experiencer_count != null}}"> · 体验员 {{detail.wechat_live.experiencer_count}} 人</text>
+            <block wx:if="{{platform === 'douyin'}}">
+              抖音小游戏通道
+              <text wx:if="{{qr.testChannel}}"> · 测试通道 {{qr.testChannel}}</text>
+            </block>
+            <block wx:else>
+              {{detail.wechat_live.principal_name || '深圳幸运呱科技有限公司'}}
+              <text wx:if="{{detail.wechat_live.experiencer_count != null}}"> · 体验员 {{detail.wechat_live.experiencer_count}} 人</text>
+            </block>
           </view>
         </view>
       </view>
 
-      <view class="rd-hero-btns">
+      <!-- In-page WeChat / Douyin Switcher -->
+      <view class="rd-plat-bar">
+        <view
+          class="rd-plat-pill {{platform === 'wechat' ? 'on' : ''}}"
+          data-p="wechat"
+          bindtap="switchPlatform"
+        >微信小游戏</view>
+        <view
+          class="rd-plat-pill {{platform === 'douyin' ? 'on' : ''}}"
+          data-p="douyin"
+          bindtap="switchPlatform"
+        >抖音小游戏</view>
+      </view>
+
+      <view class="rd-hero-btns" wx:if="{{platform === 'douyin'}}">
+        <view class="rd-hbtn trial" hover-class="tap-scale" bindtap="copyShortUrl">复制测试短链</view>
+        <view class="rd-hbtn" hover-class="tap-scale" bindtap="copyConsoleUrl">抖音后台链</view>
+        <view class="rd-hbtn" hover-class="tap-scale" bindtap="syncPlatform">{{refreshing ? '同步中…' : '同步抖音'}}</view>
+      </view>
+
+      <view class="rd-hero-btns" wx:else>
         <view class="rd-hbtn trial" hover-class="tap-scale" bindtap="launchTrial">体验服 ↗</view>
         <view class="rd-hbtn" hover-class="tap-scale" bindtap="launchRelease">正式版 ↗</view>
-        <view class="rd-hbtn" hover-class="tap-scale" bindtap="syncWechat">{{refreshing ? '同步中…' : '同步微信'}}</view>
+        <view class="rd-hbtn" hover-class="tap-scale" bindtap="syncPlatform">{{refreshing ? '同步中…' : '同步微信'}}</view>
       </view>
     </view>
 
-    <!-- 3-Slot Official WeChat Status Bento -->
+    <!-- 3-Slot Platform Version Status Bento -->
     <view class="card-tight rd-slots">
       <view class="rd-slot">
-        <text class="rd-slot-k">线上版本</text>
+        <text class="rd-slot-k">{{platform === 'douyin' ? '抖音线上' : '线上版本'}}</text>
         <text class="rd-slot-v num">{{slots.onlineVer}}</text>
         <text class="rd-slot-sub">{{slots.onlineSub}}</text>
       </view>
@@ -53,9 +81,55 @@
       </view>
       <view class="rd-slot-div"></view>
       <view class="rd-slot">
-        <text class="rd-slot-k">体验版本</text>
+        <text class="rd-slot-k">{{platform === 'douyin' ? '测试版本' : '体验版本'}}</text>
         <text class="rd-slot-v num blue">{{slots.expVer}}</text>
         <text class="rd-slot-sub">{{slots.expSub}}</text>
+      </view>
+    </view>
+
+    <!-- Douyin Live QR Code Panel (Direct Scan, Zero Local QR Files!) -->
+    <view wx:if="{{platform === 'douyin'}}" class="card rd-qr-card">
+      <view class="sec-head">
+        <view>
+          <view class="sec-title">抖音扫码直达（点击放大 / 长按保存）</view>
+          <view class="sec-sub">CLI 自动上传测试码 + AppSecret 实时拉取正式码</view>
+        </view>
+      </view>
+
+      <view wx:if="{{qr.loading}}" class="rd-empty-sub">正在加载抖音测试码与正式码…</view>
+      <view wx:else class="rd-qr-grid">
+        <view class="rd-qr-col">
+          <image
+            wx:if="{{qr.trialUrl}}"
+            class="rd-qr-img"
+            src="{{qr.trialUrl}}"
+            mode="aspectFit"
+            show-menu-by-longpress="{{true}}"
+            data-src="{{qr.trialUrl}}"
+            bindtap="previewQrImage"
+          />
+          <view wx:else class="rd-qr-empty">待 CLI 上传回传</view>
+          <view class="rd-qr-cap">
+            测试码<text wx:if="{{qr.version}}"> v{{qr.version}}</text>
+          </view>
+          <view wx:if="{{qr.testChannel || qr.expireText}}" class="rd-qr-meta {{qr.expired ? 'err' : ''}}">
+            {{qr.testChannel ? '通道 ' + qr.testChannel : ''}}{{qr.testChannel && qr.expireText ? ' · ' : ''}}{{qr.expireText ? (qr.expired ? '已过期 ' : '有效至 ') + qr.expireText : ''}}
+          </view>
+        </view>
+        <view class="rd-qr-col">
+          <image
+            wx:if="{{qr.releaseUrl}}"
+            class="rd-qr-img"
+            src="{{qr.releaseUrl}}"
+            mode="aspectFit"
+            show-menu-by-longpress="{{true}}"
+            data-src="{{qr.releaseUrl}}"
+            bindtap="previewQrImage"
+          />
+          <view wx:else class="rd-qr-empty">尚未发外网</view>
+          <view class="rd-qr-cap">正式服码</view>
+          <view class="rd-qr-meta">抖音 App 扫码进外网</view>
+        </view>
       </view>
     </view>
 
@@ -77,9 +151,11 @@
     <!-- TAB 1: Trial -> External Release Pipeline -->
     <block wx:if="{{activeTab === 'pipeline'}}">
       <view wx:if="{{!releases.length}}" class="state-box">
-        <view class="state-title">暂无待处理体验包</view>
+        <view class="state-title">
+          {{platform === 'douyin' ? '暂无待处理抖音测试包' : '暂无待处理体验包'}}
+        </view>
         <view class="state-sub">
-          开发或 AI 执行 release_wx.mjs / upload_wx.mjs 上传体验版后，版本号与变更说明会自动同步至此，随后即可在此验收并一键发外网。
+          {{platform === 'douyin' ? '执行 release_minigame.mjs --platform dy 上传抖音测试版后，版本号与测试码将自动同步至此，提审与发外网均由您手动触发。' : '开发或 AI 执行 release_wx.mjs / upload_wx.mjs 上传体验版后，版本号与变更说明会自动同步至此，随后即可在此验收并一键发外网。'}}
         </view>
       </view>
 
@@ -89,6 +165,7 @@
             <view class="rd-rel-ver-wrap">
               <text class="rd-rel-ver num">v{{item.version}}</text>
               <text class="pill pill-{{item.stageTone}}">{{item.stageText}}</text>
+              <text wx:if="{{item.test_channel}}" class="pill pill-blue">通道 {{item.test_channel}}</text>
             </view>
             <text class="rd-rel-time">{{item.timeText}}</text>
           </view>
@@ -114,13 +191,19 @@
 
           <view class="rd-rel-desc">{{item.description || '无更新说明'}}</view>
           <view class="rd-rel-meta">
-            上传：{{item.uploader || 'AI 发版流水线'}}
-            <text wx:if="{{item.reviewer}}"> · 验收：{{item.reviewer}}</text>
+            上传：{{item.uploaderText}}
+            <text wx:if="{{item.reviewerText}}"> · 验收：{{item.reviewerText}}</text>
+          </view>
+          <view wx:if="{{item.wx_audit_reason}}" class="rd-rel-err">
+            审核意见：{{item.wx_audit_reason}}
+          </view>
+          <view wx:if="{{item.qr_short_url}}" class="rd-rel-link" data-url="{{item.qr_short_url}}" bindtap="copyShortUrl">
+            复制本版抖音测试短链 ›
           </view>
 
-          <!-- Strictly Contextual Rational Actions -->
+          <!-- Strictly Contextual Owner-Controlled Actions -->
           <view class="rd-rel-acts" wx:if="{{item.stage === 'trial_uploaded' || item.stage === 'rejected'}}">
-            <view class="btn btn-sm btn-emerald-solid rd-act-grow" hover-class="tap-scale" data-id="{{item.id}}" data-ver="{{item.version}}" bindtap="onApprove">✓ 体验通过</view>
+            <view class="btn btn-sm btn-emerald-solid rd-act-grow" hover-class="tap-scale" data-id="{{item.id}}" data-ver="{{item.version}}" bindtap="onApprove">✓ 验收通过</view>
             <view class="btn btn-sm btn-danger-soft" hover-class="tap-scale" data-id="{{item.id}}" data-ver="{{item.version}}" bindtap="onReject">打回</view>
           </view>
 
@@ -149,7 +232,7 @@
         <view class="sec-head">
           <view>
             <view class="sec-title">小游戏端自主外网闸门</view>
-            <view class="sec-sub">经 /api/client/v1/game-config 秒级下发，不依赖微信审核</view>
+            <view class="sec-sub">经 /api/client/v1/game-config 秒级下发，不依赖平台审核</view>
           </view>
         </view>
 
@@ -212,7 +295,24 @@
 
     <!-- TAB 3: Rollback History & Audit Trail -->
     <block wx:else>
-      <view class="card">
+      <view class="card" wx:if="{{platform === 'douyin'}}">
+        <view class="sec-head">
+          <view>
+            <view class="sec-title">抖音线上版本回滚（N-1）</view>
+            <view class="sec-sub">直调抖音 package/rollback 一键回退至上一线上稳定版</view>
+          </view>
+        </view>
+        <view class="rd-dy-rb-row">
+          <text class="rd-dy-rb-tip">
+            {{thirdPartyAuthorized ? '已授权抖音服务商，点击即可秒级回滚。' : '未授权服务商时将先归零端内灰度并复制抖音控制台指引。'}}
+          </text>
+          <view class="btn btn-sm btn-danger-soft" hover-class="tap-scale" bindtap="onDouyinRollback">
+            回滚抖音线上版
+          </view>
+        </view>
+      </view>
+
+      <view class="card" wx:else>
         <view class="sec-head">
           <view>
             <view class="sec-title">可回滚历史版本</view>

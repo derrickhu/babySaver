@@ -4,10 +4,29 @@
     <view class="r-hero-top">
       <view>
         <view class="r-hero-title">版本与发布中心</view>
-        <view class="r-hero-sub">体验服直连验收 · 外网灰度与强更闸门</view>
+        <view class="r-hero-sub">
+          {{platform === 'douyin' ? '抖音测试码直连验收 · 提审与发外网人工可控' : '体验服直连验收 · 外网灰度与强更闸门'}}
+        </view>
       </view>
       <view class="r-sync-btn" hover-class="tap-scale" bindtap="onRefreshWechat">
-        {{refreshing ? '同步中…' : '同步微信'}}
+        {{refreshing ? '同步中…' : (platform === 'douyin' ? '同步抖音' : '同步微信')}}
+      </view>
+    </view>
+
+    <!-- WeChat / Douyin Platform Segmented Switch -->
+    <view class="r-plat-switch">
+      <view
+        class="r-plat-tab {{platform === 'wechat' ? 'on' : ''}}"
+        data-p="wechat"
+        bindtap="onSwitchPlatform"
+      >微信小游戏</view>
+      <view
+        class="r-plat-tab {{platform === 'douyin' ? 'on' : ''}}"
+        data-p="douyin"
+        bindtap="onSwitchPlatform"
+      >
+        <text>抖音小游戏 ({{douyinCount}})</text>
+        <text wx:if="{{douyinPendingTotal > 0}}" class="r-plat-badge">{{douyinPendingTotal}}</text>
       </view>
     </view>
 
@@ -18,7 +37,7 @@
       </view>
       <view class="r-stat">
         <text class="r-stat-v num">{{stats.trialCount}}</text>
-        <text class="r-stat-k">有体验版</text>
+        <text class="r-stat-k">{{platform === 'douyin' ? '有测试版' : '有体验版'}}</text>
       </view>
       <view class="r-stat">
         <text class="r-stat-v num {{stats.pendingQa > 0 ? 'warn' : ''}}">{{stats.pendingQa}}</text>
@@ -26,7 +45,7 @@
       </view>
       <view class="r-stat">
         <text class="r-stat-v num">{{stats.authCount}}</text>
-        <text class="r-stat-k">直发授权</text>
+        <text class="r-stat-k">{{platform === 'douyin' ? '服务商授权' : '直发授权'}}</text>
       </view>
     </view>
   </view>
@@ -37,7 +56,7 @@
       <text class="r-search-ico">⌕</text>
       <input
         class="r-search-inp"
-        placeholder="搜索游戏名称或 key…"
+        placeholder="搜索游戏名称、key 或 AppID…"
         placeholder-style="color:#94A3B8"
         value="{{keyword}}"
         bindinput="onSearch"
@@ -48,7 +67,9 @@
     <scroll-view class="r-chips-scroll" scroll-x enable-flex show-scrollbar="{{false}}">
       <view class="r-chips">
         <view class="r-chip {{filter === 'all' ? 'on' : ''}}" data-f="all" bindtap="onFilter">全部 {{stats.total}}</view>
-        <view class="r-chip {{filter === 'trial' ? 'on' : ''}}" data-f="trial" bindtap="onFilter">有体验版 {{stats.trialCount}}</view>
+        <view class="r-chip {{filter === 'trial' ? 'on' : ''}}" data-f="trial" bindtap="onFilter">
+          {{platform === 'douyin' ? '有测试版' : '有体验版'}} {{stats.trialCount}}
+        </view>
         <view class="r-chip {{filter === 'pending_qa' ? 'on' : ''}}" data-f="pending_qa" bindtap="onFilter">待验收 {{stats.pendingQa}}</view>
         <view class="r-chip {{filter === 'online' ? 'on' : ''}}" data-f="online" bindtap="onFilter">已上线 {{stats.onlineCount}}</view>
         <view wx:if="{{stats.maintCount > 0}}" class="r-chip danger {{filter === 'maint' ? 'on' : ''}}" data-f="maint" bindtap="onFilter">维护中 {{stats.maintCount}}</view>
@@ -73,7 +94,9 @@
   <!-- Empty -->
   <view wx:elif="{{!filteredItems.length}}" class="state-box">
     <view class="state-title">当前筛选下暂无游戏</view>
-    <view class="state-sub">切换筛选条件或点击顶部「同步微信」刷新状态</view>
+    <view class="state-sub">
+      {{platform === 'douyin' ? '切换筛选条件或点击顶部「同步抖音」刷新状态' : '切换筛选条件或点击顶部「同步微信」刷新状态'}}
+    </view>
   </view>
 
   <!-- TestFlight-Grade Game Release Cards -->
@@ -88,9 +111,9 @@
             <text class="pill pill-{{item.stageTone}}">{{item.stageText}}</text>
           </view>
           <view class="r-meta">
-            <text>{{item.game_key}}</text>
-            <text wx:if="{{item.experiencerCount != null}}"> · 体验员 {{item.experiencerCount}} 人</text>
-            <text wx:if="{{item.thirdPartyAuth}}" class="r-auth-ok"> · 第三方直发</text>
+            <text>{{platform === 'douyin' ? (item.douyin_app_id || item.game_key) : item.game_key}}</text>
+            <text wx:if="{{platform === 'wechat' && item.experiencerCount != null}}"> · 体验员 {{item.experiencerCount}} 人</text>
+            <text wx:if="{{item.authBadgeText}}" class="r-auth-ok"> · {{item.authBadgeText}}</text>
           </view>
         </view>
         <text class="r-chevron">›</text>
@@ -99,28 +122,51 @@
       <!-- Dual Version Slot Bento -->
       <view class="r-slots" hover-class="tap-fade" data-key="{{item.game_key}}" bindtap="openDetail">
         <view class="r-slot">
-          <text class="r-slot-k">外网状态</text>
+          <text class="r-slot-k">{{platform === 'douyin' ? '抖音外网' : '外网状态'}}</text>
           <text class="r-slot-v num {{item.hasOnline ? '' : 'muted'}}">{{item.onlinePrimary}}</text>
           <text class="r-slot-sub">{{item.onlineSub}}</text>
         </view>
         <view class="r-slot-rule"></view>
         <view class="r-slot">
-          <text class="r-slot-k">体验版本</text>
+          <text class="r-slot-k">{{platform === 'douyin' ? '抖音测试版' : '体验版本'}}</text>
           <text class="r-slot-v num {{item.hasTrial ? 'blue' : 'muted'}}">{{item.trialPrimary}}</text>
           <text class="r-slot-sub">{{item.trialSub}}</text>
         </view>
       </view>
 
       <!-- Optional Active Flags -->
-      <view class="r-flags" wx:if="{{item.wxGrayPct > 0 || item.controlGrayPct > 0 || item.forceUpdate || item.maintenanceMode}}">
+      <view class="r-flags" wx:if="{{item.wxGrayPct > 0 || item.controlGrayPct > 0 || item.forceUpdate || item.maintenanceMode || item.qrExpired}}">
         <text wx:if="{{item.wxGrayPct > 0}}" class="pill pill-purple">微信灰度 {{item.wxGrayPct}}%</text>
         <text wx:if="{{item.controlGrayPct > 0}}" class="pill pill-purple">端内灰度 {{item.controlGrayPct}}%</text>
         <text wx:if="{{item.forceUpdate}}" class="pill pill-amber">强更 ≥ v{{item.minVersion || '-'}}</text>
         <text wx:if="{{item.maintenanceMode}}" class="pill pill-red">紧急维护熔断</text>
+        <text wx:if="{{item.qrExpired}}" class="pill pill-amber">测试码已过期</text>
       </view>
 
       <!-- 3-Button Clean Action Dock -->
-      <view class="r-actions">
+      <view class="r-actions" wx:if="{{platform === 'douyin'}}">
+        <view
+          class="r-act trial"
+          hover-class="tap-scale"
+          data-key="{{item.game_key}}"
+          data-name="{{item.display_name}}"
+          bindtap="openDouyinQr"
+        >测试码 ⊞</view>
+        <view
+          class="r-act prod"
+          hover-class="tap-scale"
+          data-url="{{item.qrShortUrl}}"
+          bindtap="copyShortUrl"
+        >复制短链</view>
+        <view
+          class="r-act manage"
+          hover-class="tap-scale"
+          data-key="{{item.game_key}}"
+          bindtap="openDetail"
+        >发布管理 ›</view>
+      </view>
+
+      <view class="r-actions" wx:else>
         <view
           class="r-act trial"
           hover-class="tap-scale"
@@ -143,6 +189,64 @@
           data-key="{{item.game_key}}"
           bindtap="openDetail"
         >发布管理 ›</view>
+      </view>
+    </view>
+  </view>
+
+  <!-- Quick Douyin QR Modal -->
+  <view wx:if="{{qrModal.visible}}" class="r-qr-mask" bindtap="closeQrModal">
+    <view class="r-qr-sheet" catchtap="noop">
+      <view class="r-qr-head">
+        <view>
+          <view class="r-qr-title">{{qrModal.gameName}} · 抖音扫码测试</view>
+          <view class="r-qr-sub">点击二维码放大保存，使用抖音 App 扫码体验</view>
+        </view>
+        <view class="r-qr-close" bindtap="closeQrModal">✕</view>
+      </view>
+
+      <view wx:if="{{qrModal.loading}}" class="r-qr-loading">正在加载抖音测试码与正式码…</view>
+      <view wx:elif="{{qrModal.error}}" class="r-qr-err">{{qrModal.error}}</view>
+      <view wx:else class="r-qr-grid">
+        <view class="r-qr-col">
+          <image
+            wx:if="{{qrModal.trialUrl}}"
+            class="r-qr-img"
+            src="{{qrModal.trialUrl}}"
+            mode="aspectFit"
+            show-menu-by-longpress="{{true}}"
+            data-src="{{qrModal.trialUrl}}"
+            bindtap="saveQrImage"
+          />
+          <view wx:else class="r-qr-empty">暂无测试码</view>
+          <view class="r-qr-label">
+            抖音测试码
+            <text wx:if="{{qrModal.version}}"> v{{qrModal.version}}</text>
+          </view>
+          <view wx:if="{{qrModal.testChannel || qrModal.expireText}}" class="r-qr-meta {{qrModal.expired ? 'err' : ''}}">
+            {{qrModal.testChannel ? '通道 ' + qrModal.testChannel : ''}}{{qrModal.testChannel && qrModal.expireText ? ' · ' : ''}}{{qrModal.expireText ? '有效至 ' + qrModal.expireText : ''}}
+          </view>
+        </view>
+        <view class="r-qr-col">
+          <image
+            wx:if="{{qrModal.releaseUrl}}"
+            class="r-qr-img"
+            src="{{qrModal.releaseUrl}}"
+            mode="aspectFit"
+            show-menu-by-longpress="{{true}}"
+            data-src="{{qrModal.releaseUrl}}"
+            bindtap="saveQrImage"
+          />
+          <view wx:else class="r-qr-empty">尚未发外网</view>
+          <view class="r-qr-label">抖音正式码</view>
+          <view class="r-qr-meta">线上正式服入口</view>
+        </view>
+      </view>
+
+      <view class="r-qr-foot">
+        <view wx:if="{{qrModal.shortUrl}}" class="btn btn-sm btn-blue r-qr-fbtn" hover-class="tap-scale" bindtap="copyShortUrl">
+          复制测试短链
+        </view>
+        <view class="btn btn-sm btn-ghost r-qr-fbtn" hover-class="tap-scale" bindtap="closeQrModal">关闭</view>
       </view>
     </view>
   </view>

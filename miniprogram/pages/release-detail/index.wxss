@@ -505,3 +505,112 @@
   font-size: 20rpx;
   color: #94A3B8;
 }
+
+/* Platform Switch Bar inside Detail Hero */
+.rd-plat-bar {
+  margin-top: 18rpx;
+  padding: 5rpx;
+  border-radius: 16rpx;
+  background: rgba(255, 255, 255, 0.12);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8rpx;
+}
+
+.rd-plat-pill {
+  height: 54rpx;
+  border-radius: 12rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 23rpx;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.rd-plat-pill.on {
+  background: #FFFFFF;
+  color: #0F172A;
+}
+
+/* Douyin QR Card */
+.rd-qr-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18rpx;
+  margin-top: 12rpx;
+}
+
+.rd-qr-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.rd-qr-img {
+  width: 240rpx;
+  height: 240rpx;
+  border-radius: 16rpx;
+  border: 1rpx solid #E2E8F0;
+  background: #FFFFFF;
+}
+
+.rd-qr-empty {
+  width: 240rpx;
+  height: 240rpx;
+  border-radius: 16rpx;
+  border: 1rpx dashed #CBD5E1;
+  background: #F8FAFC;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 21rpx;
+  color: #94A3B8;
+}
+
+.rd-qr-cap {
+  margin-top: 10rpx;
+  font-size: 23rpx;
+  font-weight: 700;
+  color: #0F172A;
+}
+
+.rd-qr-meta {
+  margin-top: 4rpx;
+  font-size: 19rpx;
+  color: #64748B;
+}
+
+.rd-qr-meta.err {
+  color: #E11D48;
+}
+
+.rd-rel-err {
+  margin-top: 8rpx;
+  font-size: 21rpx;
+  color: #E11D48;
+  line-height: 1.4;
+}
+
+.rd-rel-link {
+  margin-top: 10rpx;
+  font-size: 22rpx;
+  font-weight: 600;
+  color: #2563EB;
+}
+
+.rd-dy-rb-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  margin-top: 8rpx;
+}
+
+.rd-dy-rb-tip {
+  flex: 1;
+  font-size: 22rpx;
+  color: #64748B;
+  line-height: 1.45;
+}

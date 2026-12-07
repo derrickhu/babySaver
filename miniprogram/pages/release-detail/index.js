@@ -13,6 +13,17 @@ const STAGE_META = {
   rolled_back: { text: '已回滚', tone: 'muted', step: 4, rejected: false },
 }
 
+function getStageMeta(stage, platform) {
+  const base = STAGE_META[stage] || { text: stage || '—', tone: 'muted', step: 1, rejected: false }
+  if (platform === 'douyin' && stage === 'audit_submitted') {
+    return Object.assign({}, base, { text: '抖音审核中' })
+  }
+  if (platform === 'douyin' && stage === 'trial_uploaded') {
+    return Object.assign({}, base, { text: '测试待验收' })
+  }
+  return base
+}
+
 const GRAY_PRESETS = [0, 10, 25, 50, 100]
 
 function fmtTime(ts) {
@@ -29,6 +40,7 @@ function fmtTime(ts) {
 Page({
   data: {
     gameKey: '',
+    platform: 'wechat',
     icon: '',
     mark: '游',
     activeTab: 'pipeline',
@@ -38,6 +50,10 @@ Page({
     busy: false,
     error: '',
     detail: null,
+    activeAppId: '',
+    thirdPartyAuthorized: false,
+    authTagText: '稳定Token',
+    consoleUrl: '',
     slots: {
       onlineVer: '未上线',
       onlineSub: '暂无外网包',
@@ -45,6 +61,16 @@ Page({
       auditSub: '可随时提审',
       expVer: '暂无体验版',
       expSub: 'AI 上传自动同步',
+    },
+    qr: {
+      loading: false,
+      trialUrl: '',
+      releaseUrl: '',
+      shortUrl: '',
+      version: '',
+      testChannel: '',
+      expireText: '',
+      expired: false,
     },
     releases: [],
     historyVersions: [],
@@ -61,8 +87,10 @@ Page({
 
   onLoad(options) {
     const gameKey = decodeURIComponent((options && options.gameKey) || 'biehuang')
-    diag.log(`release-detail-onLoad key=${gameKey}`)
-    this.setData({ gameKey, icon: icons.displaySrc(gameKey) })
+    const rawPlat = String((options && options.platform) || 'wechat').toLowerCase()
+    const platform = rawPlat === 'douyin' || rawPlat === 'dy' ? 'douyin' : 'wechat'
+    diag.log(`release-detail-onLoad key=${gameKey} platform=${platform}`)
+    this.setData({ gameKey, platform, icon: icons.displaySrc(gameKey) })
     this.load(false)
   },
 
@@ -74,85 +102,238 @@ Page({
     this.load(true).finally(() => wx.stopPullDownRefresh())
   },
 
+  switchPlatform(e) {
+    const next = e.currentTarget.dataset.p || 'wechat'
+    if (next === this.data.platform) return
+    this.setData({ platform: next, loading: true })
+    this.load(false)
+  },
+
   switchTab(e) {
     const tab = e.currentTarget.dataset.t || 'pipeline'
     this.setData({ activeTab: tab })
   },
 
   copyAppId() {
-    const appId = this.data.detail && this.data.detail.game && this.data.detail.game.wechat_app_id
+    const appId = this.data.activeAppId
     if (!appId) return
-    wx.setClipboardData({ data: appId })
+    wx.setClipboardData({
+      data: appId,
+      success: () => wx.showToast({ title: '已复制 AppID', icon: 'success' }),
+    })
   },
 
-  load(refreshWechat) {
-    const { gameKey } = this.data
+  copyConsoleUrl() {
+    const url = this.data.consoleUrl
+    if (!url) return
+    wx.setClipboardData({
+      data: url,
+      success: () => wx.showToast({ title: '已复制抖音后台链接', icon: 'success' }),
+    })
+  },
+
+  copyShortUrl(e) {
+    const url =
+      (e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.url) ||
+      this.data.qr.shortUrl
+    if (!url) {
+      wx.showToast({ title: '暂无测试短链，请使用下方二维码', icon: 'none' })
+      return
+    }
+    wx.setClipboardData({
+      data: url,
+      success: () => wx.showToast({ title: '已复制抖音测试短链', icon: 'success' }),
+    })
+  },
+
+  previewQrImage(e) {
+    const dataUrl = (e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.src) || ''
+    if (!dataUrl || dataUrl.indexOf('base64,') < 0) return
+    const base64Body = dataUrl.split('base64,')[1]
+    const filePath = `${wx.env.USER_DATA_PATH}/dy_detail_qr_${Date.now()}.png`
+    wx.getFileSystemManager().writeFile({
+      filePath,
+      data: base64Body,
+      encoding: 'base64',
+      success: () => {
+        wx.previewImage({ urls: [filePath], current: filePath })
+      },
+      fail: () => {
+        wx.showToast({ title: '请直接长按二维码保存/识别', icon: 'none' })
+      },
+    })
+  },
+
+  loadQrCodes(gameKey, platform) {
     if (!gameKey) return Promise.resolve()
+    this.setData({ 'qr.loading': true })
+    return Promise.all([
+      api
+        .get(`/api/manage/releases/${encodeURIComponent(gameKey)}/qrcode`, {
+          platform,
+          env: 'trial',
+          format: 'base64',
+        })
+        .catch(() => ({ ok: false })),
+      api
+        .get(`/api/manage/releases/${encodeURIComponent(gameKey)}/qrcode`, {
+          platform,
+          env: 'release',
+          format: 'base64',
+        })
+        .catch(() => ({ ok: false })),
+    ]).then((pair) => {
+      const trial = pair[0]
+      const rel = pair[1]
+      if (this.data.platform !== platform || this.data.gameKey !== gameKey) return
+      const expireAt = trial && trial.expire_at ? Number(trial.expire_at) : null
+      this.setData({
+        qr: {
+          loading: false,
+          trialUrl: (trial && trial.ok && trial.data_url) || '',
+          releaseUrl: (rel && rel.ok && rel.data_url) || '',
+          shortUrl: (trial && trial.short_url) || '',
+          version: (trial && trial.version) || '',
+          testChannel: (trial && trial.test_channel) || '',
+          expireText: expireAt ? fmtTime(expireAt) : '',
+          expired: Boolean(expireAt && expireAt < Date.now()),
+        },
+      })
+    })
+  },
+
+  load(refreshRemote) {
+    const { gameKey, platform } = this.data
+    if (!gameKey) return Promise.resolve()
+    const seq = (this._seq || 0) + 1
+    this._seq = seq
     this.setData({ refreshing: true, error: '' })
+    const query = { platform }
+    if (refreshRemote) query.refresh = '1'
     return api
-      .get(`/api/manage/releases/${encodeURIComponent(gameKey)}`, refreshWechat ? { refresh: '1' } : undefined)
+      .get(`/api/manage/releases/${encodeURIComponent(gameKey)}`, query)
       .then((res) => {
+        if (seq !== this._seq) return
         if (!res || res.ok === false) throw new Error((res && res.error) || '加载失败')
         const displayName = (res.game && res.game.display_name) || gameKey
-        wx.setNavigationBarTitle({ title: displayName })
+        const isDy = platform === 'douyin'
+        wx.setNavigationBarTitle({ title: `${displayName}${isDy ? ' · 抖音' : ''}` })
 
         const wl = res.wechat_live || {}
+        const dl = res.douyin_live || {}
         const releases = (res.releases || []).map((item) => {
-          const st = STAGE_META[item.stage] || { text: item.stage, tone: 'muted', step: 1, rejected: false }
+          const st = getStageMeta(item.stage, platform)
           return Object.assign({}, item, {
             stageText: st.text,
             stageTone: st.tone,
             step: st.step,
             rejected: st.rejected,
             timeText: fmtTime(item.updated_at),
+            uploaderText: item.uploaded_by || item.uploader || 'AI 发版流水线',
+            reviewerText: item.qa_reviewer || item.reviewer || '',
           })
         })
         const historyVersions = (wl.history_versions || []).map((h) =>
           Object.assign({}, h, { timeText: fmtTime(h.commit_time) }),
         )
-        const logs = (res.logs || []).slice(0, 20).map((l) =>
-          Object.assign({}, l, { timeText: fmtTime(l.created_at) }),
-        )
+        const logs = (res.logs || []).slice(0, 20).map((l) => {
+          const summary =
+            l.summary ||
+            [l.action, l.version ? `v${l.version}` : '', l.detail].filter(Boolean).join(' · ')
+          return Object.assign({}, l, {
+            summary,
+            timeText: fmtTime(l.created_at),
+          })
+        })
 
         const firstRel = releases[0] || null
-        const expVer = wl.exp_version || (firstRel && firstRel.version) || ''
-        const slots = {
-          onlineVer: wl.online_version
-            ? `v${wl.online_version}`
-            : wl.last_rollback_version
-              ? '已上线'
-              : '未上线',
-          onlineSub: wl.online_version
-            ? fmtTime(wl.online_commit_time)
-            : wl.last_rollback_version
-              ? `上一版 v${wl.last_rollback_version}`
-              : '尚无外网包',
-          auditText: wl.audit_status ? (wl.audit_status.status_label || '审核中') : '无在审',
-          auditSub: wl.audit_status && wl.audit_status.reason
-            ? wl.audit_status.reason
-            : wl.third_party_authorized
-              ? '第三方直连已通'
-              : '待第三方授权同步',
-          expVer: expVer ? `v${expVer}` : '待上传',
-          expSub: firstRel
-            ? `${firstRel.stageText} · ${firstRel.timeText}`
-            : wl.exp_commit_time
-              ? fmtTime(wl.exp_commit_time)
-              : 'AI 上传自动登记',
+        let slots
+        let activeAppId
+        let thirdPartyAuthorized
+        let authTagText
+        let consoleUrl = ''
+
+        if (isDy) {
+          const expVer = dl.exp_version || (firstRel && firstRel.version) || ''
+          const expChan = dl.exp_channel || (firstRel && firstRel.test_channel) || ''
+          activeAppId = (res.game && res.game.douyin_app_id) || dl.app_id || ''
+          thirdPartyAuthorized = Boolean(dl.third_party_authorized)
+          authTagText = thirdPartyAuthorized ? '服务商直发' : dl.configured ? '直连+CLI' : '未配密钥'
+          consoleUrl = dl.console_url || ''
+          slots = {
+            onlineVer: dl.online_version
+              ? `v${dl.online_version}`
+              : firstRel && firstRel.stage === 'released'
+                ? `v${firstRel.version}`
+                : '未上线',
+            onlineSub: dl.online_version
+              ? fmtTime(dl.online_commit_time)
+              : thirdPartyAuthorized
+                ? '尚无外网包'
+                : '待服务商授权拉取',
+            auditText: dl.audit_status ? dl.audit_status.status_label || '审核中' : '无在审',
+            auditSub:
+              dl.audit_status && dl.audit_status.reason
+                ? dl.audit_status.reason
+                : thirdPartyAuthorized
+                  ? '服务商直连已通'
+                  : '待服务商授权同步',
+            expVer: expVer ? `v${expVer}` : '待上传',
+            expSub: firstRel
+              ? [expChan ? `通道${expChan}` : '', firstRel.stageText].filter(Boolean).join(' · ')
+              : dl.exp_commit_time
+                ? fmtTime(dl.exp_commit_time)
+                : 'CLI 上传自动回传',
+          }
+        } else {
+          const expVer = wl.exp_version || (firstRel && firstRel.version) || ''
+          activeAppId = (res.game && res.game.wechat_app_id) || wl.app_id || ''
+          thirdPartyAuthorized = Boolean(wl.third_party_authorized)
+          authTagText = thirdPartyAuthorized ? '第三方直发' : '稳定Token'
+          slots = {
+            onlineVer: wl.online_version
+              ? `v${wl.online_version}`
+              : wl.last_rollback_version
+                ? '已上线'
+                : '未上线',
+            onlineSub: wl.online_version
+              ? fmtTime(wl.online_commit_time)
+              : wl.last_rollback_version
+                ? `上一版 v${wl.last_rollback_version}`
+                : '尚无外网包',
+            auditText: wl.audit_status ? wl.audit_status.status_label || '审核中' : '无在审',
+            auditSub:
+              wl.audit_status && wl.audit_status.reason
+                ? wl.audit_status.reason
+                : thirdPartyAuthorized
+                  ? '第三方直连已通'
+                  : '待第三方授权同步',
+            expVer: expVer ? `v${expVer}` : '待上传',
+            expSub: firstRel
+              ? `${firstRel.stageText} · ${firstRel.timeText}`
+              : wl.exp_commit_time
+                ? fmtTime(wl.exp_commit_time)
+                : 'AI 上传自动登记',
+          }
         }
 
         const c = res.control || {}
+        const liveOnline = isDy ? dl.online_version : wl.online_version
         this.setData({
           loading: false,
           refreshing: false,
           mark: String(displayName).slice(0, 1),
           detail: res,
+          activeAppId,
+          thirdPartyAuthorized,
+          authTagText,
+          consoleUrl,
           slots,
           releases,
           historyVersions,
           logs,
           ctrl: {
-            latest_version: c.latest_version || wl.online_version || '',
+            latest_version: c.latest_version || liveOnline || '',
             min_version: c.min_version || '',
             force_update: Boolean(c.force_update),
             maintenance_mode: Boolean(c.maintenance_mode),
@@ -160,9 +341,13 @@ Page({
             notice: c.notice || '',
           },
         })
-        diag.log(`release-detail-load-ok rels=${releases.length} hist=${historyVersions.length}`)
+        if (isDy) {
+          this.loadQrCodes(gameKey, 'douyin')
+        }
+        diag.log(`release-detail-load-ok platform=${platform} rels=${releases.length}`)
       })
       .catch((err) => {
+        if (seq !== this._seq) return
         this.setData({
           loading: false,
           refreshing: false,
@@ -171,7 +356,7 @@ Page({
       })
   },
 
-  syncWechat() {
+  syncPlatform() {
     this.load(true)
   },
 
@@ -218,15 +403,17 @@ Page({
           if (extraOnGuided) {
             extraOnGuided(res)
           } else {
+            const copyVal = res.copy_text || res.mp_url || ''
+            const platName = this.data.platform === 'douyin' ? '抖音开放平台' : '微信侧'
             wx.showModal({
               title: '自主台账已同步',
-              content: res.message || '已完成记录，请按引导在微信侧确认',
-              confirmText: res.copy_text ? '复制说明' : '知道了',
+              content: res.message || `已完成记录，请按引导在${platName}确认`,
+              confirmText: res.copy_text ? '复制说明' : res.mp_url ? '复制后台链' : '知道了',
               cancelText: '关闭',
-              showCancel: Boolean(res.copy_text),
+              showCancel: Boolean(copyVal),
               success: (m) => {
-                if (m.confirm && res.copy_text) {
-                  wx.setClipboardData({ data: res.copy_text })
+                if (m.confirm && copyVal) {
+                  wx.setClipboardData({ data: copyVal })
                 }
               },
             })
@@ -254,16 +441,17 @@ Page({
   onApprove(e) {
     const id = e.currentTarget.dataset.id
     const ver = e.currentTarget.dataset.ver
+    const envName = this.data.platform === 'douyin' ? '抖音测试版' : '体验服'
     wx.showModal({
       title: `验收通过 v${ver}？`,
-      content: '确认已在体验服验证玩法、广告与存档正常，通过后将解锁提审与外网发布。',
+      content: `确认已在${envName}验证玩法、广告与存档正常，通过后将解锁提审与外网发布。`,
       success: (m) => {
         if (!m.confirm) return
         this.runAction('验收中…', () =>
           api.post(`/api/manage/releases/${id}/review`, {
             decision: 'approved',
             reviewer: '胡毅(小程序)',
-            notes: '经分小程序体验验收通过',
+            notes: `经分小程序${envName}验收通过`,
             source: 'miniprogram',
           }),
         )
@@ -274,9 +462,10 @@ Page({
   onReject(e) {
     const id = e.currentTarget.dataset.id
     const ver = e.currentTarget.dataset.ver
+    const envName = this.data.platform === 'douyin' ? '抖音测试版' : '体验版'
     wx.showModal({
-      title: `打回体验版 v${ver}？`,
-      content: '打回后将标记为未通过，需重新上传体验包再验收。',
+      title: `打回${envName} v${ver}？`,
+      content: '打回后将标记为未通过，需重新上传测试包再验收。',
       confirmColor: '#E11D48',
       success: (m) => {
         if (!m.confirm) return
@@ -284,7 +473,7 @@ Page({
           api.post(`/api/manage/releases/${id}/review`, {
             decision: 'rejected',
             reviewer: '胡毅(小程序)',
-            notes: '体验服验收未通过，打回修复',
+            notes: `${envName}验收未通过，打回修复`,
             source: 'miniprogram',
           }),
         )
@@ -295,9 +484,12 @@ Page({
   onSubmitAudit(e) {
     const id = e.currentTarget.dataset.id
     const ver = e.currentTarget.dataset.ver
+    const isDy = this.data.platform === 'douyin'
     wx.showModal({
-      title: `提交审核 v${ver}？`,
-      content: '已授权第三方平台将直接提审微信；未授权则同步台账并复制提审摘要。',
+      title: `提交${isDy ? '抖音' : '微信'}审核 v${ver}？`,
+      content: isDy
+        ? '已授权抖音第三方服务商将直接调 OpenAPI 提审；未授权则同步台账并复制提审摘要。'
+        : '已授权第三方平台将直接提审微信；未授权则同步台账并复制提审摘要。',
       success: (m) => {
         if (!m.confirm) return
         this.runAction('提审中…', () =>
@@ -315,7 +507,7 @@ Page({
     const ver = e.currentTarget.dataset.ver
     wx.showModal({
       title: `撤回 v${ver} 审核？`,
-      content: '撤回后版本将退回「体验已验收」状态。',
+      content: '撤回后版本将退回「已验收」状态。',
       success: (m) => {
         if (!m.confirm) return
         this.runAction('撤回中…', () =>
@@ -331,12 +523,17 @@ Page({
   onPublishFull(e) {
     const id = e.currentTarget.dataset.id
     const ver = e.currentTarget.dataset.ver
-    const isTp = Boolean(this.data.detail && this.data.detail.wechat_live && this.data.detail.wechat_live.third_party_authorized)
+    const isDy = this.data.platform === 'douyin'
+    const isTp = Boolean(this.data.thirdPartyAuthorized)
     wx.showModal({
       title: `全量发外网 v${ver}？`,
       content: isTp
-        ? '将直调微信 /wxa/release 全量发外网，并同步更新小游戏端最新版本闸门。'
-        : '将立即更新小游戏端最新版本号；若已在微信 MP 点发布，可紧接着确认闭环。',
+        ? isDy
+          ? '将直调抖音 /openapi/v1/microapp/package/release 全量发外网，并同步更新小游戏端最新版本闸门。'
+          : '将直调微信 /wxa/release 全量发外网，并同步更新小游戏端最新版本闸门。'
+        : isDy
+          ? '将立即更新小游戏端最新版本号；若已在抖音开放平台点发布，可紧接着确认闭环。'
+          : '将立即更新小游戏端最新版本号；若已在微信 MP 点发布，可紧接着确认闭环。',
       success: (m) => {
         if (!m.confirm) return
         this.runAction(
@@ -352,7 +549,7 @@ Page({
             wx.showModal({
               title: '端内闸门已生效',
               content: res.message,
-              confirmText: '确认MP已发',
+              confirmText: isDy ? '确认抖音已发' : '确认MP已发',
               cancelText: '稍后确认',
               success: (m2) => {
                 if (!m2.confirm) return
@@ -445,9 +642,29 @@ Page({
         if (!m.confirm) return
         this.runAction('回滚中…', () =>
           api.post(`/api/manage/releases/${encodeURIComponent(this.data.gameKey)}/rollback`, {
+            platform: 'wechat',
             target_version: ver,
             target_app_version: appVer,
             reason: `经分小程序回滚至 v${ver}`,
+            actor: '胡毅(小程序)',
+            source: 'miniprogram',
+          }),
+        )
+      },
+    })
+  },
+
+  onDouyinRollback() {
+    wx.showModal({
+      title: '回滚抖音线上版？',
+      content: '将把小游戏端灰度归零，并在抖音第三方服务商授权模式下直调 package/rollback 回退至上一线上稳定版本（N-1）。',
+      confirmColor: '#E11D48',
+      success: (m) => {
+        if (!m.confirm) return
+        this.runAction('抖音回滚中…', () =>
+          api.post(`/api/manage/releases/${encodeURIComponent(this.data.gameKey)}/rollback`, {
+            platform: 'douyin',
+            reason: '经分小程序触发抖音线上版本回滚至上一稳定版',
             actor: '胡毅(小程序)',
             source: 'miniprogram',
           }),

@@ -7,12 +7,22 @@ const diag = require('../../utils/diag')
 const STAGE_LABEL = {
   trial_uploaded: { text: '体验待验收', tone: 'amber' },
   trial_verified: { text: '已验收可发', tone: 'blue' },
-  audit_submitted: { text: '微信审核中', tone: 'blue' },
+  audit_submitted: { text: '审核中', tone: 'blue' },
   audit_approved: { text: '过审待发外网', tone: 'purple' },
   gray_releasing: { text: '外网灰度中', tone: 'purple' },
   released: { text: '已发外网', tone: 'green' },
   rejected: { text: '已打回', tone: 'red' },
   rolled_back: { text: '已回滚', tone: 'muted' },
+}
+
+function stageLabel(stage, platform) {
+  if (stage === 'audit_submitted') {
+    return { text: platform === 'douyin' ? '抖音审核中' : '微信审核中', tone: 'blue' }
+  }
+  if (stage === 'trial_uploaded' && platform === 'douyin') {
+    return { text: '测试待验收', tone: 'amber' }
+  }
+  return STAGE_LABEL[stage] || { text: stage || '—', tone: 'muted' }
 }
 
 function shortDate(ts) {
@@ -26,7 +36,7 @@ function shortDate(ts) {
   return `${m}-${day} ${h}:${min}`
 }
 
-function mapGameRow(row) {
+function mapWechatRow(row) {
   const wl = row.wechat_live || {}
   const rel = row.latest_release || null
   const ctrl = row.control || {}
@@ -46,14 +56,15 @@ function mapGameRow(row) {
   } else if (wl.audit_status) {
     stageText = wl.audit_status.status_label || '微信审核中'
     stageTone = wl.audit_status.status === 0 ? 'blue' : wl.audit_status.status === 1 ? 'red' : 'purple'
-  } else if (rel && STAGE_LABEL[rel.stage]) {
-    stageText = STAGE_LABEL[rel.stage].text
-    stageTone = STAGE_LABEL[rel.stage].tone
+  } else if (rel) {
+    const st = stageLabel(rel.stage, 'wechat')
+    stageText = st.text
+    stageTone = st.tone
   }
 
   const wxGrayPct = wl.gray_plan && wl.gray_plan.status === 1 ? Number(wl.gray_plan.gray_percentage || 0) : 0
   const expVer = wl.exp_version || (rel && rel.version) || ''
-  const expStage = rel && STAGE_LABEL[rel.stage] ? STAGE_LABEL[rel.stage].text : ''
+  const expStage = rel ? stageLabel(rel.stage, 'wechat').text : ''
   const expTime = shortDate((rel && rel.updated_at) || wl.exp_commit_time)
 
   let onlinePrimary = '未发外网'
@@ -71,6 +82,7 @@ function mapGameRow(row) {
     display_name: displayName,
     mark: String(displayName || '?').slice(0, 1),
     wechat_app_id: row.wechat_app_id || wl.app_id || (local && local.wechatAppId) || '',
+    douyin_app_id: row.douyin_app_id || (local && local.douyinAppId) || '',
     icon: icons.displaySrc(row.game_key),
     hasOnline,
     hasTrial: Boolean(expVer),
@@ -80,6 +92,10 @@ function mapGameRow(row) {
     trialSub: expVer ? [expStage, expTime].filter(Boolean).join(' · ') : 'AI 上传后自动同步',
     experiencerCount: wl.experiencer_count,
     thirdPartyAuth: Boolean(wl.third_party_authorized),
+    authBadgeText: wl.third_party_authorized ? '第三方直发' : '',
+    testChannel: '',
+    qrShortUrl: '',
+    qrExpired: false,
     stageText,
     stageTone,
     wxGrayPct,
@@ -92,13 +108,98 @@ function mapGameRow(row) {
   }
 }
 
+function mapDouyinRow(row) {
+  const dl = row.douyin_live || {}
+  const rel = row.latest_douyin_release || null
+  const ctrl = row.control || {}
+  const local = findGame(row.game_key)
+  const displayName = row.display_name || (local && local.displayName) || row.game_key
+  const douyinAppId = row.douyin_app_id || dl.app_id || (local && local.douyinAppId) || ''
+  const hasOnline = Boolean(dl.online_version || (rel && rel.stage === 'released'))
+
+  let stageText = dl.online_version
+    ? `外网 v${dl.online_version}`
+    : rel && rel.stage === 'released'
+      ? `外网 v${rel.version}`
+      : '待上传测试'
+  let stageTone = hasOnline ? 'green' : 'muted'
+
+  if (ctrl.maintenance_mode) {
+    stageText = '维护熔断中'
+    stageTone = 'red'
+  } else if (dl.audit_status) {
+    stageText = dl.audit_status.status_label || '抖音审核中'
+    stageTone = dl.audit_status.status === 0 ? 'blue' : dl.audit_status.status === 1 ? 'red' : 'purple'
+  } else if (rel) {
+    const st = stageLabel(rel.stage, 'douyin')
+    stageText = st.text
+    stageTone = st.tone
+  }
+
+  const expVer = dl.exp_version || (rel && rel.version) || ''
+  const expChannel = dl.exp_channel || (rel && rel.test_channel) || ''
+  const expStage = rel ? stageLabel(rel.stage, 'douyin').text : ''
+  const expTime = shortDate((rel && rel.updated_at) || dl.exp_commit_time)
+  const qrShortUrl = dl.exp_qr_short_url || (rel && rel.qr_short_url) || ''
+  const qrExpireAt = dl.exp_qr_expire_at || (rel && rel.qr_expire_at) || null
+  const qrExpired = Boolean(qrExpireAt && Number(qrExpireAt) < Date.now())
+
+  let onlinePrimary = '未发外网'
+  let onlineSub = dl.third_party_authorized ? '尚无外网版本' : '待服务商授权拉取'
+  if (dl.online_version) {
+    onlinePrimary = `v${dl.online_version}`
+    onlineSub = shortDate(dl.online_commit_time) || '服务商直连同步'
+  } else if (rel && rel.stage === 'released') {
+    onlinePrimary = `v${rel.version}`
+    onlineSub = shortDate(rel.released_at) || '台账已发布'
+  }
+
+  return {
+    game_key: row.game_key,
+    display_name: displayName,
+    mark: String(displayName || '?').slice(0, 1),
+    wechat_app_id: row.wechat_app_id || '',
+    douyin_app_id: douyinAppId,
+    icon: icons.displaySrc(row.game_key),
+    hasOnline,
+    hasTrial: Boolean(expVer),
+    onlinePrimary,
+    onlineSub,
+    trialPrimary: expVer ? `v${expVer}` : '待自动上传',
+    trialSub: expVer
+      ? [expChannel ? `通道${expChannel}` : '', expStage, expTime].filter(Boolean).join(' · ')
+      : 'CLI 上传后自动回传码',
+    experiencerCount: null,
+    thirdPartyAuth: Boolean(dl.third_party_authorized),
+    authBadgeText: dl.third_party_authorized ? '服务商直发' : dl.configured ? '直连+CLI' : '',
+    testChannel: expChannel,
+    qrShortUrl,
+    qrExpired,
+    stageText,
+    stageTone,
+    wxGrayPct: 0,
+    controlGrayPct: Number(ctrl.gray_percent || 0),
+    minVersion: ctrl.min_version || '',
+    forceUpdate: Boolean(ctrl.force_update),
+    maintenanceMode: Boolean(ctrl.maintenance_mode),
+    pendingQa: Number(row.douyin_pending_qa_count || 0),
+    readyRelease: Number(row.douyin_ready_to_release_count || 0),
+  }
+}
+
 Page({
   data: {
+    platform: 'wechat',
     loading: true,
     refreshing: false,
     error: '',
     filter: 'all',
     keyword: '',
+    rawGames: [],
+    openPlatform: {},
+    douyinOpenPlatform: {},
+    douyinCount: 0,
+    douyinPendingTotal: 0,
     items: [],
     skelItems: [1, 2, 3, 4],
     filteredItems: [],
@@ -109,6 +210,20 @@ Page({
       pendingQa: 0,
       authCount: 0,
       maintCount: 0,
+    },
+    qrModal: {
+      visible: false,
+      loading: false,
+      gameName: '',
+      platform: 'douyin',
+      trialUrl: '',
+      releaseUrl: '',
+      shortUrl: '',
+      version: '',
+      testChannel: '',
+      expireText: '',
+      expired: false,
+      error: '',
     },
   },
 
@@ -136,39 +251,67 @@ Page({
       if (kw) {
         const hitName = String(x.display_name || '').toLowerCase().indexOf(kw) >= 0
         const hitKey = String(x.game_key || '').toLowerCase().indexOf(kw) >= 0
-        if (!hitName && !hitKey) return false
+        const hitId = String(x.douyin_app_id || x.wechat_app_id || '').toLowerCase().indexOf(kw) >= 0
+        if (!hitName && !hitKey && !hitId) return false
       }
       return true
     })
   },
 
-  load(refreshWechat) {
+  rebuildView(platform, rawGames, openPlatform, douyinOpenPlatform, filter, keyword) {
+    const isDy = platform === 'douyin'
+    const dyRaw = (rawGames || []).filter((r) => Boolean(r.douyin_app_id || r.latest_douyin_release))
+    const items = isDy ? dyRaw.map(mapDouyinRow) : (rawGames || []).map(mapWechatRow)
+    const authCount = isDy
+      ? Number((douyinOpenPlatform && douyinOpenPlatform.authorized_count) || 0)
+      : Number((openPlatform && openPlatform.authorized_count) || 0)
+
+    const stats = {
+      total: items.length,
+      onlineCount: items.filter((x) => x.hasOnline).length,
+      trialCount: items.filter((x) => x.hasTrial).length,
+      pendingQa: items.reduce((s, x) => s + x.pendingQa, 0),
+      authCount,
+      maintCount: items.filter((x) => x.maintenanceMode).length,
+    }
+    const douyinPendingTotal = (rawGames || []).reduce(
+      (s, r) => s + Number(r.douyin_pending_qa_count || 0),
+      0,
+    )
+
+    this.setData({
+      platform,
+      loading: false,
+      refreshing: false,
+      rawGames,
+      openPlatform: openPlatform || {},
+      douyinOpenPlatform: douyinOpenPlatform || {},
+      douyinCount: dyRaw.length,
+      douyinPendingTotal,
+      items,
+      stats,
+      filteredItems: this.applyFilter(items, filter, keyword),
+    })
+  },
+
+  load(refreshRemote) {
     const seq = (this._seq || 0) + 1
     this._seq = seq
     this.setData({ refreshing: true, error: '' })
     return api
-      .get('/api/manage/releases/overview', refreshWechat ? { refresh: '1' } : undefined)
+      .get('/api/manage/releases/overview', refreshRemote ? { refresh: '1' } : undefined)
       .then((res) => {
         if (seq !== this._seq) return
         if (!res || res.ok === false) throw new Error((res && res.error) || '版本数据加载失败')
-        const items = (res.games || []).map(mapGameRow)
-        const open = res.open_platform || {}
-        const stats = {
-          total: items.length,
-          onlineCount: items.filter((x) => x.hasOnline).length,
-          trialCount: items.filter((x) => x.hasTrial).length,
-          pendingQa: items.reduce((s, x) => s + x.pendingQa, 0),
-          authCount: Number(open.authorized_count || 0),
-          maintCount: items.filter((x) => x.maintenanceMode).length,
-        }
-        this.setData({
-          loading: false,
-          refreshing: false,
-          items,
-          stats,
-          filteredItems: this.applyFilter(items, this.data.filter, this.data.keyword),
-        })
-        diag.log(`releases-load-ok items=${items.length}`)
+        this.rebuildView(
+          this.data.platform,
+          res.games || [],
+          res.open_platform || {},
+          res.douyin_open_platform || {},
+          this.data.filter,
+          this.data.keyword,
+        )
+        diag.log(`releases-load-ok items=${(res.games || []).length} platform=${this.data.platform}`)
       })
       .catch((err) => {
         if (seq !== this._seq) return
@@ -178,6 +321,20 @@ Page({
           error: (err && err.message) || '网络异常',
         })
       })
+  },
+
+  onSwitchPlatform(event) {
+    const next = event.currentTarget.dataset.p || 'wechat'
+    if (next === this.data.platform) return
+    this.rebuildView(
+      next,
+      this.data.rawGames,
+      this.data.openPlatform,
+      this.data.douyinOpenPlatform,
+      'all',
+      this.data.keyword,
+    )
+    this.setData({ filter: 'all' })
   },
 
   onRefreshWechat() {
@@ -231,9 +388,105 @@ Page({
     })
   },
 
+  openDouyinQr(event) {
+    const gameKey = event.currentTarget.dataset.key
+    const name = event.currentTarget.dataset.name || gameKey
+    if (!gameKey) return
+    this.setData({
+      qrModal: {
+        visible: true,
+        loading: true,
+        gameName: name,
+        platform: 'douyin',
+        trialUrl: '',
+        releaseUrl: '',
+        shortUrl: '',
+        version: '',
+        testChannel: '',
+        expireText: '',
+        expired: false,
+        error: '',
+      },
+    })
+    Promise.all([
+      api
+        .get(`/api/manage/releases/${encodeURIComponent(gameKey)}/qrcode`, {
+          platform: 'douyin',
+          env: 'trial',
+          format: 'base64',
+        })
+        .catch(() => ({ ok: false })),
+      api
+        .get(`/api/manage/releases/${encodeURIComponent(gameKey)}/qrcode`, {
+          platform: 'douyin',
+          env: 'release',
+          format: 'base64',
+        })
+        .catch(() => ({ ok: false })),
+    ]).then((pair) => {
+      const trial = pair[0]
+      const rel = pair[1]
+      const expireAt = trial && trial.expire_at ? Number(trial.expire_at) : null
+      this.setData({
+        'qrModal.loading': false,
+        'qrModal.trialUrl': (trial && trial.ok && trial.data_url) || '',
+        'qrModal.releaseUrl': (rel && rel.ok && rel.data_url) || '',
+        'qrModal.shortUrl': (trial && trial.short_url) || '',
+        'qrModal.version': (trial && trial.version) || '',
+        'qrModal.testChannel': (trial && trial.test_channel) || '',
+        'qrModal.expireText': expireAt ? shortDate(expireAt) : '',
+        'qrModal.expired': Boolean(expireAt && expireAt < Date.now()),
+        'qrModal.error':
+          !(trial && trial.ok) && !(rel && rel.ok)
+            ? '暂无抖音测试码与正式码（请先执行 release_minigame.mjs --platform dy 上传）'
+            : '',
+      })
+    })
+  },
+
+  closeQrModal() {
+    this.setData({ 'qrModal.visible': false })
+  },
+
+  noop() {},
+
+  copyShortUrl(event) {
+    const url = (event && event.currentTarget && event.currentTarget.dataset && event.currentTarget.dataset.url) || this.data.qrModal.shortUrl
+    if (!url) {
+      wx.showToast({ title: '暂无测试短链，请点击测试码查看', icon: 'none' })
+      return
+    }
+    wx.setClipboardData({
+      data: url,
+      success: () => wx.showToast({ title: '已复制抖音测试短链', icon: 'success' }),
+    })
+  },
+
+  saveQrImage(event) {
+    const dataUrl = event.currentTarget.dataset.src || ''
+    if (!dataUrl || dataUrl.indexOf('base64,') < 0) return
+    const base64Body = dataUrl.split('base64,')[1]
+    const filePath = `${wx.env.USER_DATA_PATH}/dy_qr_${Date.now()}.png`
+    const fs = wx.getFileSystemManager()
+    fs.writeFile({
+      filePath,
+      data: base64Body,
+      encoding: 'base64',
+      success: () => {
+        wx.previewImage({ urls: [filePath], current: filePath })
+      },
+      fail: () => {
+        wx.showToast({ title: '图片生成失败，请直接长按识别', icon: 'none' })
+      },
+    })
+  },
+
   openDetail(event) {
     const gameKey = event.currentTarget.dataset.key
     if (!gameKey) return
-    wx.navigateTo({ url: `/pages/release-detail/index?gameKey=${encodeURIComponent(gameKey)}` })
+    const platform = this.data.platform || 'wechat'
+    wx.navigateTo({
+      url: `/pages/release-detail/index?gameKey=${encodeURIComponent(gameKey)}&platform=${platform}`,
+    })
   },
 })
