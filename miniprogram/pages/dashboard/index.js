@@ -107,11 +107,17 @@ function healthTone(value, goodMin, warnMin) {
   return 'bad'
 }
 
-function revSourceBadge(source) {
-  if (source === 'settled') return { label: '结算真值', tone: 'green' }
-  if (source === 'mixed') return { label: '结算+实时', tone: 'blue' }
-  if (source === 'real_ecpm_estimated') return { label: '真eCPM估算', tone: 'blue' }
-  return { label: '配置估算', tone: 'amber' }
+function revSourceBadge(mon) {
+  const source = mon && mon.revenue_source
+  if (source === 'settled') return { label: '官方结算真值', tone: 'green' }
+  if (source === 'partial_settled') {
+    const s = Number(mon.settled_days || 0)
+    const total = s + Number(mon.unsettled_days || 0)
+    return { label: total > 0 ? `已结${s}/${total}天` : '部分已结', tone: 'blue' }
+  }
+  if (source === 'iap_only') return { label: '仅内购', tone: 'purple' }
+  if (source === 'pending') return { label: 'T+1 未出账', tone: 'muted' }
+  return { label: '无官方账单', tone: 'muted' }
 }
 
 function roasTone(val) {
@@ -166,7 +172,7 @@ function buildTrendChart(dailyRows, view, roasMult) {
 
   if (view === 'revenue') {
     return chartFrom(rows, 'label', [
-      { key: 'revenue_cny', name: '日收入(元)', color: '#D97706' },
+      { key: 'revenue_cny', name: '结算日收入(元)', color: '#D97706' },
     ], 'yuan')
   }
   if (view === 'retention') {
@@ -226,7 +232,10 @@ function buildLedger(dailyRows, roasMult) {
   let sumNew = 0
   let sumSpend = 0
   let sumRev = 0
-  let sumShows = 0
+  let settledCount = 0
+  let settledDau = 0
+  let settledShows = 0
+  let settledSpend = 0
   let d1Num = 0
   let d1Den = 0
   let d7Num = 0
@@ -235,11 +244,20 @@ function buildLedger(dailyRows, roasMult) {
   let d30Den = 0
 
   const rows = list.map((r) => {
-    sumDau += Number(r.dau) || 0
+    const dauNum = Number(r.dau) || 0
+    const spendNum = Number(r.spend_cny) || 0
+    const showNum = Number(r.ad_show_cnt) || 0
+    const hasRev = r.revenue_cny !== null && r.revenue_cny !== undefined
+    sumDau += dauNum
     sumNew += Number(r.new_users) || 0
-    sumSpend += Number(r.spend_cny) || 0
-    sumRev += Number(r.revenue_cny) || 0
-    sumShows += Number(r.ad_show_cnt) || 0
+    sumSpend += spendNum
+    if (hasRev) {
+      settledCount += 1
+      sumRev += Number(r.revenue_cny) || 0
+      settledDau += dauNum
+      settledShows += showNum
+      settledSpend += spendNum
+    }
     if (r.d1_ready && r.d1_retention != null && r.new_users > 0) {
       d1Num += r.d1_retention * r.new_users
       d1Den += r.new_users
@@ -256,6 +274,9 @@ function buildLedger(dailyRows, roasMult) {
     const d0Val = r.d0_roas != null ? r.d0_roas * roasMult : null
     const d30Val = r.d30_projected_roas != null ? r.d30_projected_roas * roasMult : null
     const status = paybackStatus(r, roasMult)
+    const revText = hasRev
+      ? (r.revenue_source === 'iap_only' ? `${fmtMoney(r.revenue_cny, 2)}内购` : fmtMoney(r.revenue_cny, 2))
+      : (r.revenue_source === 'unsupported' ? '—' : '未出账')
 
     return {
       date: r.date_key,
@@ -263,7 +284,7 @@ function buildLedger(dailyRows, roasMult) {
       liveDay: Boolean(r.is_today),
       dauText: formatNum(r.dau),
       newText: formatNum(r.new_users),
-      revText: fmtMoney(r.revenue_cny, 2),
+      revText,
       arpdauText: r.arpdau_cny != null ? fmtMoney(r.arpdau_cny, 3) : '—',
       ecpmText: r.ecpm_cny != null ? fmtDecimal(r.ecpm_cny, 1) : '—',
       spendText: r.spend_cny > 0 ? fmtMoney(r.spend_cny, 2) : '—',
@@ -278,19 +299,19 @@ function buildLedger(dailyRows, roasMult) {
   })
 
   const avgDau = list.length ? sumDau / list.length : 0
-  const avgArpdau = sumDau > 0 ? sumRev / sumDau : null
-  const avgEcpm = sumShows > 0 ? (sumRev / sumShows) * 1000 : null
+  const avgArpdau = settledCount > 0 && settledDau > 0 ? sumRev / settledDau : null
+  const avgEcpm = settledCount > 0 && settledShows > 0 ? (sumRev / settledShows) * 1000 : null
   const avgCpi = sumSpend > 0 && sumNew > 0 ? sumSpend / sumNew : null
   const wD1 = d1Den > 0 ? d1Num / d1Den : null
   const wD7 = d7Den > 0 ? d7Num / d7Den : null
-  const wD0Roas = sumSpend > 0 ? (sumRev / sumSpend) * roasMult : null
+  const wD0Roas = settledCount > 0 && settledSpend > 0 ? (sumRev / settledSpend) * roasMult : null
   const wD30Roas = d30Den > 0 ? (d30Num / d30Den) * roasMult : null
 
   return {
     summary: {
       dauText: formatNum(avgDau),
       newText: formatNum(sumNew),
-      revText: fmtMoney(sumRev, 2),
+      revText: settledCount > 0 ? fmtMoney(sumRev, 2) : '未出账',
       arpdauText: avgArpdau != null ? fmtMoney(avgArpdau, 3) : '—',
       ecpmText: avgEcpm != null ? fmtDecimal(avgEcpm, 1) : '—',
       spendText: sumSpend > 0 ? fmtMoney(sumSpend, 2) : '—',
@@ -314,7 +335,16 @@ function buildViewModel(raw, trendView, roasMode) {
   const canUseIncentive = (pub.wechat_incentive_multiplier || 1) > 1
   const roasMult = canUseIncentive && roasMode === 'incentive' ? pub.wechat_incentive_multiplier : 1
 
-  const revBadge = revSourceBadge(mon.revenue_source)
+  const revBadge = revSourceBadge(mon)
+  const revPending = mon.revenue_source === 'pending'
+  const revUnsupported = mon.revenue_source === 'unsupported'
+  const revDisplay = mon.revenue_cny != null
+    ? fmtMoney(mon.revenue_cny, 2)
+    : revPending
+      ? '未出账'
+      : revUnsupported
+        ? '无账单'
+        : '—'
   const zeroAdPct = mon.ad_penetration_rate != null ? Math.max(0, 100 - mon.ad_penetration_rate) : null
   const pubExpRate = finite(mon.publisher_exposure_rate)
   const primaryD1 = ret.d1_weighted != null ? ret.d1_weighted : ret.d1_latest
@@ -333,14 +363,14 @@ function buildViewModel(raw, trendView, roasMode) {
       delta: computeDelta(scale.dau, scale.prev_dau),
     },
     {
-      label: '窗口收入',
-      value: fmtMoney(mon.revenue_cny, 2),
-      delta: computeDelta(mon.revenue_cny, mon.prev_revenue_cny),
+      label: '结算收入',
+      value: revDisplay,
+      delta: mon.revenue_cny != null ? computeDelta(mon.revenue_cny, mon.prev_revenue_cny) : { text: '', tone: 'neutral' },
     },
     {
       label: 'ARPDAU',
-      value: fmtMoney(mon.arpdau_cny, 3),
-      delta: computeDelta(mon.arpdau_cny, mon.prev_arpdau_cny),
+      value: mon.arpdau_cny != null ? fmtMoney(mon.arpdau_cny, 3) : '—',
+      delta: mon.arpdau_cny != null ? computeDelta(mon.arpdau_cny, mon.prev_arpdau_cny) : { text: '', tone: 'neutral' },
     },
   ]
 
@@ -441,30 +471,46 @@ function buildViewModel(raw, trendView, roasMode) {
     },
   ]
 
+  const monRevSub = revPending
+    ? (mon.latest_settled_date
+      ? `最新 ${shortDate(mon.latest_settled_date)} ${fmtMoney(mon.latest_settled_revenue_cny, 2)} · 曝光${formatNum(mon.ad_show_cnt)}`
+      : `T+1 出账 · 今日曝光 ${formatNum(mon.ad_show_cnt)}`)
+    : revUnsupported
+      ? `无官方账单 · 曝光 ${formatNum(mon.ad_show_cnt)}`
+      : mon.revenue_source === 'partial_settled'
+        ? `截至 ${shortDate(mon.settled_through_date)} 真值 · 曝光 ${formatNum(mon.ad_show_cnt)}`
+        : (mon.iap_revenue_cny || 0) > 0
+          ? `含IAP ${fmtMoney(mon.iap_revenue_cny, 2)}`
+          : `官方真值 · 曝光 ${formatNum(mon.ad_show_cnt)}`
+
   const monKpis = [
     {
-      label: '窗口总收入',
-      value: fmtMoney(mon.revenue_cny, 2),
-      delta: computeDelta(mon.revenue_cny, mon.prev_revenue_cny),
-      sub: (mon.iap_revenue_cny || 0) > 0
-        ? `含IAP ${fmtMoney(mon.iap_revenue_cny, 2)}`
-        : `总曝光 ${formatNum(mon.ad_show_cnt)}`,
+      label: '结算总收入',
+      value: revDisplay,
+      delta: mon.revenue_cny != null ? computeDelta(mon.revenue_cny, mon.prev_revenue_cny) : { text: '', tone: 'neutral' },
+      sub: monRevSub,
     },
     {
       label: 'ARPDAU',
-      value: fmtMoney(mon.arpdau_cny, 3),
-      delta: computeDelta(mon.arpdau_cny, mon.prev_arpdau_cny),
-      sub: `ARPU ${fmtMoney(mon.arpu_cny, 3)}`,
+      value: mon.arpdau_cny != null ? fmtMoney(mon.arpdau_cny, 3) : '—',
+      delta: mon.arpdau_cny != null ? computeDelta(mon.arpdau_cny, mon.prev_arpdau_cny) : { text: '', tone: 'neutral' },
+      sub: revPending
+        ? '等待流量主 T+1 出账'
+        : revUnsupported
+          ? '渠道无官方账单'
+          : `ARPU ${fmtMoney(mon.arpu_cny, 3)}`,
     },
     {
       label: '真实 eCPM',
-      value: fmtMoney(mon.ecpm_cny, 2),
-      delta: computeDelta(mon.ecpm_cny, mon.prev_ecpm_cny),
+      value: mon.ecpm_cny != null ? fmtMoney(mon.ecpm_cny, 2) : '—',
+      delta: mon.ecpm_cny != null ? computeDelta(mon.ecpm_cny, mon.prev_ecpm_cny) : { text: '', tone: 'neutral' },
       sub: mon.ecpm_source === 'publisher_settled'
-        ? '流量主结算'
-        : mon.ecpm_source === 'recent_real_ecpm'
-          ? '近14日校准'
-          : '配置估算',
+        ? '流量主结算真值'
+        : mon.ecpm_source === 'pending'
+          ? (mon.recent_real_ecpm_cny != null ? `近14日均 ${fmtMoney(mon.recent_real_ecpm_cny, 2)}` : '待 T+1 出账')
+          : mon.ecpm_source === 'no_impressions'
+            ? '当期无结算曝光'
+            : '渠道无官方账单',
     },
     {
       label: '广告渗透率',
@@ -500,7 +546,11 @@ function buildViewModel(raw, trendView, roasMode) {
       label: '投放总消耗',
       value: fmtMoney(pub.spend_cny, 2),
       delta: computeDelta(pub.spend_cny, pub.prev_spend_cny),
-      sub: `净毛利 ${(pub.net_margin_cny || 0) >= 0 ? '+' : ''}${fmtMoney(pub.net_margin_cny, 2)}`,
+      sub: pub.net_margin_cny != null
+        ? `净毛利 ${pub.net_margin_cny >= 0 ? '+' : ''}${fmtMoney(pub.net_margin_cny, 2)}`
+        : revPending
+          ? '净毛利 待出账'
+          : '净毛利 —',
     },
     {
       label: '综合 CPI',
@@ -701,7 +751,7 @@ Page({
 
     const seq = (this._seq || 0) + 1
     this._seq = seq
-    const cacheKey = `dash_core_v3:${current.gameKey}:${current.platform}:${current.windowKey}:${span}`
+    const cacheKey = `dash_core_v4:${current.gameKey}:${current.platform}:${current.windowKey}:${span}`
     const cachedRaw = session.take(cacheKey)
 
     const basePatch = {
