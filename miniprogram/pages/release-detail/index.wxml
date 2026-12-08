@@ -497,9 +497,19 @@
         <view wx:if="{{jobModal.proofImageUrl}}" class="rd-job-qr-tip">官方后台实时回执截图（点击查看大图）</view>
       </view>
 
-      <!-- Failed / Cancelled -->
-      <view wx:elif="{{jobModal.errorMessage}}" class="rd-job-err">
-        {{jobModal.errorMessage}}
+      <!-- Failed / Cancelled (also display Chrome live diagnostic screenshot if present) -->
+      <view wx:elif="{{jobModal.errorMessage}}" class="rd-job-err-wrap">
+        <view class="rd-job-err">{{jobModal.errorMessage}}</view>
+        <image
+          wx:if="{{jobModal.proofImageUrl}}"
+          class="rd-job-proof"
+          src="{{jobModal.proofImageUrl}}"
+          mode="widthFix"
+          show-menu-by-longpress="{{true}}"
+          data-src="{{jobModal.proofImageUrl}}"
+          bindtap="previewQrImage"
+        />
+        <view wx:if="{{jobModal.proofImageUrl}}" class="rd-job-qr-tip">官方后台当时现场截图（点击查看大图）</view>
       </view>
 
       <view class="rd-job-foot">

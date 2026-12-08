@@ -1034,8 +1034,14 @@
   border: 1rpx solid #E2E8F0;
 }
 
-.rd-job-err {
+.rd-job-err-wrap {
   margin-top: 18rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 14rpx;
+}
+
+.rd-job-err {
   padding: 18rpx 20rpx;
   border-radius: 16rpx;
   background: #FFF1F2;

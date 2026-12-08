@@ -378,7 +378,8 @@ Page({
     const dataUrl = (e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.src) || ''
     if (!dataUrl || dataUrl.indexOf('base64,') < 0) return
     const base64Body = dataUrl.split('base64,')[1]
-    const filePath = `${wx.env.USER_DATA_PATH}/dy_detail_qr_${Date.now()}.png`
+    const ext = dataUrl.indexOf('image/jpeg') >= 0 || dataUrl.indexOf('image/jpg') >= 0 ? 'jpg' : 'png'
+    const filePath = `${wx.env.USER_DATA_PATH}/dy_detail_qr_${Date.now()}.${ext}`
     wx.getFileSystemManager().writeFile({
       filePath,
       data: base64Body,
