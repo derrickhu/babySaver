@@ -147,22 +147,27 @@
           </view>
 
           <!-- Case 3: Approved & Ready for Manual Publish (WeChat, or Douyin manual mode) -->
-          <view class="rd-rel-acts" wx:elif="{{item.canPublish}}">
-            <view
-              class="btn btn-sm btn-emerald-solid rd-act-grow"
-              hover-class="tap-scale"
-              data-id="{{item.id}}"
-              data-ver="{{item.version}}"
-              bindtap="onPublishFull"
-            >发布上线</view>
-            <view
-              wx:if="{{platform === 'wechat'}}"
-              class="btn btn-sm btn-purple-soft"
-              hover-class="tap-scale"
-              data-id="{{item.id}}"
-              data-ver="{{item.version}}"
-              bindtap="onPublishGray"
-            >灰度</view>
+          <view class="rd-audit-box" wx:elif="{{item.canPublish}}">
+            <view class="rd-rel-acts">
+              <view
+                class="btn btn-sm btn-emerald-solid rd-act-grow"
+                hover-class="tap-scale"
+                data-id="{{item.id}}"
+                data-ver="{{item.version}}"
+                bindtap="onPublishFull"
+              >发布上线</view>
+              <view
+                wx:if="{{platform === 'wechat'}}"
+                class="btn btn-sm btn-purple-soft"
+                hover-class="tap-scale"
+                data-id="{{item.id}}"
+                data-ver="{{item.version}}"
+                bindtap="onPublishGray"
+              >灰度</view>
+            </view>
+            <view wx:if="{{platform === 'wechat'}}" class="rd-audit-note">
+              出门单手机免扫码发外网：微信搜索官方「小程序助手 / 开发者助手」→ 切换本游戏直接点发布
+            </view>
           </view>
 
           <!-- Case 4: Already Live -->
@@ -340,7 +345,7 @@
             提交{{platform === 'douyin' ? '抖音' : '微信'}}审核 · v{{auditModal.version}}
           </view>
           <view class="rd-modal-sub">
-            {{platform === 'douyin' ? '开启过审自动发外网后，抖音审核通过即自动上线' : '微信审核通过后，请回到本页点「发布上线」'}}
+            {{platform === 'douyin' ? '开启过审自动发外网后，抖音审核通过即自动上线' : '已绑定腾讯官方助手的游戏将免扫码直提审核；过审后可在官方「小程序助手」单手机发布上线'}}
           </view>
         </view>
         <view class="rd-modal-close" bindtap="closeAuditModal">✕</view>
