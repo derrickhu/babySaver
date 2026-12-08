@@ -1,15 +1,15 @@
 <view class="page">
-  <!-- Executive Version Header -->
+  <!-- Minimalist Release Header -->
   <view class="hero-dark r-hero">
     <view class="r-hero-top">
       <view>
-        <view class="r-hero-title">版本与发布中心</view>
+        <view class="r-hero-title">版本发布</view>
         <view class="r-hero-sub">
-          {{platform === 'douyin' ? '抖音测试码直连验收 · 提审与发外网人工可控' : '发版执行器直连 · 手机一键提审、撤审、灰度与发外网'}}
+          {{platform === 'douyin' ? '抖音提审与发布外网' : '微信免扫码提审（查审/上线用微信「小程序助手」）'}}
         </view>
       </view>
-      <view class="r-sync-btn" hover-class="tap-scale" bindtap="onRefreshWechat">
-        {{refreshing ? '同步中…' : (platform === 'douyin' ? '同步抖音' : '同步微信')}}
+      <view class="r-sync-btn" hover-class="tap-scale" bindtap="onRefresh">
+        {{refreshing ? '刷新中…' : '刷新'}}
       </view>
     </view>
 
@@ -19,107 +19,42 @@
         class="r-plat-tab {{platform === 'wechat' ? 'on' : ''}}"
         data-p="wechat"
         bindtap="onSwitchPlatform"
-      >微信小游戏</view>
+      >微信小游戏 ({{wechatCount}})</view>
       <view
         class="r-plat-tab {{platform === 'douyin' ? 'on' : ''}}"
         data-p="douyin"
         bindtap="onSwitchPlatform"
-      >
-        <text>抖音小游戏 ({{douyinCount}})</text>
-        <text wx:if="{{douyinPendingTotal > 0}}" class="r-plat-badge">{{douyinPendingTotal}}</text>
-      </view>
+      >抖音小游戏 ({{douyinCount}})</view>
     </view>
 
-    <!-- Live Studio Dual-Platform Release Runner Status Strip -->
+    <!-- Runner Connection Pill -->
     <view class="r-runner-bar {{runnerActiveForPlatform ? 'on' : ''}}">
       <view class="r-runner-dot {{runnerActiveForPlatform ? 'on' : ''}}"></view>
       <text class="r-runner-txt">
-        {{runnerActiveForPlatform ? ('双端发版执行器已连线' + (runnerStatus.hostName ? ' (' + runnerStatus.hostName + ')' : '') + ' · 手机一键提审/发外网') : '发版执行器未连线 · 启动本机 runner 后可手机一键双端提审发版'}}
+        {{runnerActiveForPlatform ? (platform === 'wechat' ? '免扫码提审通道在线 · 16 款游戏全就绪' : '抖音自动发版执行器在线') : '本机发版执行器离线 · 请检查 Mac 守护进程'}}
       </text>
     </view>
-
-    <view class="r-stats">
-      <view class="r-stat">
-        <text class="r-stat-v num">{{stats.onlineCount}}<text class="r-stat-den">/{{stats.total}}</text></text>
-        <text class="r-stat-k">已上线</text>
-      </view>
-      <view class="r-stat">
-        <text class="r-stat-v num">{{stats.trialCount}}</text>
-        <text class="r-stat-k">{{platform === 'douyin' ? '有测试版' : '有体验版'}}</text>
-      </view>
-      <view class="r-stat">
-        <text class="r-stat-v num {{stats.pendingQa > 0 ? 'warn' : ''}}">{{stats.pendingQa}}</text>
-        <text class="r-stat-k">待验收</text>
-      </view>
-      <view class="r-stat r-stat-tap" hover-class="tap-scale" bindtap="openWxPlatformSheet">
-        <text class="r-stat-v num {{(runnerActiveForPlatform || stats.authCount > 0) ? 'ok' : 'warn'}}">
-          {{runnerActiveForPlatform ? '在线' : stats.authCount}}
-        </text>
-        <text class="r-stat-k">{{runnerActiveForPlatform ? '发版通道' : (platform === 'douyin' ? '服务商授权' : '直发授权 ›')}}</text>
-      </view>
-    </view>
   </view>
 
-  <!-- WeChat Third-Party Open Platform Strip (仅在执行器离线时展示备用指引；微信官方暂不支持小游戏授权第三方平台) -->
-  <view
-    wx:if="{{platform === 'wechat' && !runnerActiveForPlatform}}"
-    class="r-tp-banner {{openPlatform.has_verify_ticket ? (openPlatform.authorized_count > 0 ? 'ready' : 'ticket') : 'wait'}}"
-    hover-class="tap-fade"
-    bindtap="openWxPlatformSheet"
-  >
-    <view class="r-tp-copy">
-      <view class="r-tp-title">
-        <block wx:if="{{openPlatform.has_verify_ticket && openPlatform.authorized_count > 0}}">
-          ✓ 微信第三方直发已就绪（{{openPlatform.authorized_count}}/{{openPlatform.total_wechat_games || 15}} 款已授权）
-        </block>
-        <block wx:elif="{{openPlatform.has_verify_ticket}}">
-          ✓ 第三方平台已连通（{{openPlatform.component_app_id}}）· 点此一键授权小游戏
-        </block>
-        <block wx:elif="{{openPlatform.configured}}">
-          ⏳ 第三方平台已接入（{{openPlatform.component_app_id}}）· 点此触发推 Ticket 与授权
-        </block>
-        <block wx:else>
-          微信第三方直发平台 · 点此查看配置与授权
-        </block>
-      </view>
-      <view class="r-tp-sub">
-        {{openPlatform.has_verify_ticket ? '已授权小游戏可直接在本小程序提交微信审核、撤审、灰度与全量发外网' : '点此检查白名单 IP、触发微信推送 Ticket 并生成微信内一键授权链接'}}
-      </view>
-    </view>
-    <view class="r-tp-cta">授权管理 ›</view>
-  </view>
-
-  <!-- Search + Filter Strip -->
+  <!-- Simple Search -->
   <view class="r-toolbar">
     <view class="r-search">
       <text class="r-search-ico">⌕</text>
       <input
         class="r-search-inp"
-        placeholder="搜索游戏名称、key 或 AppID…"
+        placeholder="搜索游戏名称或 AppID…"
         placeholder-style="color:#64748B"
         value="{{keyword}}"
         bindinput="onSearch"
       />
       <text wx:if="{{keyword}}" class="r-search-clear" bindtap="clearSearch">✕</text>
     </view>
-
-    <scroll-view class="r-chips-scroll" scroll-x enable-flex show-scrollbar="{{false}}">
-      <view class="r-chips">
-        <view class="r-chip {{filter === 'all' ? 'on' : ''}}" data-f="all" bindtap="onFilter">全部 {{stats.total}}</view>
-        <view class="r-chip {{filter === 'trial' ? 'on' : ''}}" data-f="trial" bindtap="onFilter">
-          {{platform === 'douyin' ? '有测试版' : '有体验版'}} {{stats.trialCount}}
-        </view>
-        <view class="r-chip {{filter === 'pending_qa' ? 'on' : ''}}" data-f="pending_qa" bindtap="onFilter">待验收 {{stats.pendingQa}}</view>
-        <view class="r-chip {{filter === 'online' ? 'on' : ''}}" data-f="online" bindtap="onFilter">已上线 {{stats.onlineCount}}</view>
-        <view wx:if="{{stats.maintCount > 0}}" class="r-chip danger {{filter === 'maint' ? 'on' : ''}}" data-f="maint" bindtap="onFilter">维护中 {{stats.maintCount}}</view>
-      </view>
-    </scroll-view>
   </view>
 
   <!-- Error -->
   <view wx:if="{{error}}" class="error-box">
     <text class="error-text">{{error}}</text>
-    <view class="retry" bindtap="onRefreshWechat">重试</view>
+    <view class="retry" bindtap="onRefresh">重试</view>
   </view>
 
   <!-- Loading Skeleton -->
@@ -132,13 +67,10 @@
 
   <!-- Empty -->
   <view wx:elif="{{!filteredItems.length}}" class="state-box">
-    <view class="state-title">当前筛选下暂无游戏</view>
-    <view class="state-sub">
-      {{platform === 'douyin' ? '切换筛选条件或点击顶部「同步抖音」刷新状态' : '切换筛选条件或点击顶部「同步微信」刷新状态'}}
-    </view>
+    <view class="state-title">没有匹配的游戏</view>
   </view>
 
-  <!-- TestFlight-Grade Game Release Cards -->
+  <!-- Clean Game Release Cards -->
   <view wx:else class="r-list">
     <view class="card-tight r-card" wx:for="{{filteredItems}}" wx:key="game_key">
       <view class="r-card-head" hover-class="tap-fade" data-key="{{item.game_key}}" bindtap="openDetail">
@@ -147,42 +79,16 @@
         <view class="r-info">
           <view class="r-name-row">
             <text class="r-name">{{item.display_name}}</text>
-            <text class="pill pill-{{item.stageTone}}">{{item.stageText}}</text>
+            <text wx:if="{{item.badgeText}}" class="pill pill-{{item.badgeTone}}">{{item.badgeText}}</text>
           </view>
           <view class="r-meta">
-            <text>{{platform === 'douyin' ? (item.douyin_app_id || item.game_key) : item.game_key}}</text>
-            <text wx:if="{{platform === 'wechat' && item.experiencerCount != null}}"> · 体验员 {{item.experiencerCount}} 人</text>
-            <text wx:if="{{item.authBadgeText}}" class="r-auth-ok"> · {{item.authBadgeText}}</text>
+            <text>{{item.subText}}</text>
           </view>
         </view>
         <text class="r-chevron">›</text>
       </view>
 
-      <!-- Dual Version Slot Bento -->
-      <view class="r-slots" hover-class="tap-fade" data-key="{{item.game_key}}" bindtap="openDetail">
-        <view class="r-slot">
-          <text class="r-slot-k">{{platform === 'douyin' ? '抖音外网' : '外网状态'}}</text>
-          <text class="r-slot-v num {{item.hasOnline ? '' : 'muted'}}">{{item.onlinePrimary}}</text>
-          <text class="r-slot-sub">{{item.onlineSub}}</text>
-        </view>
-        <view class="r-slot-rule"></view>
-        <view class="r-slot">
-          <text class="r-slot-k">{{platform === 'douyin' ? '抖音测试版' : '体验版本'}}</text>
-          <text class="r-slot-v num {{item.hasTrial ? 'blue' : 'muted'}}">{{item.trialPrimary}}</text>
-          <text class="r-slot-sub">{{item.trialSub}}</text>
-        </view>
-      </view>
-
-      <!-- Optional Active Flags -->
-      <view class="r-flags" wx:if="{{item.wxGrayPct > 0 || item.controlGrayPct > 0 || item.forceUpdate || item.maintenanceMode || item.qrExpired}}">
-        <text wx:if="{{item.wxGrayPct > 0}}" class="pill pill-purple">微信灰度 {{item.wxGrayPct}}%</text>
-        <text wx:if="{{item.controlGrayPct > 0}}" class="pill pill-purple">端内灰度 {{item.controlGrayPct}}%</text>
-        <text wx:if="{{item.forceUpdate}}" class="pill pill-amber">强更 ≥ v{{item.minVersion || '-'}}</text>
-        <text wx:if="{{item.maintenanceMode}}" class="pill pill-red">紧急维护熔断</text>
-        <text wx:if="{{item.qrExpired}}" class="pill pill-amber">测试码已过期</text>
-      </view>
-
-      <!-- 3-Button Clean Action Dock -->
+      <!-- Action Row -->
       <view class="r-actions" wx:if="{{platform === 'douyin'}}">
         <view
           class="r-act trial"
@@ -202,7 +108,7 @@
           hover-class="tap-scale"
           data-key="{{item.game_key}}"
           bindtap="openDetail"
-        >发布管理 ›</view>
+        >提审/发布 ›</view>
       </view>
 
       <view class="r-actions" wx:else>
@@ -227,159 +133,7 @@
           hover-class="tap-scale"
           data-key="{{item.game_key}}"
           bindtap="openDetail"
-        >提审与发布 ›</view>
-      </view>
-    </view>
-  </view>
-
-  <!-- WeChat Third-Party Open Platform Auth Center Sheet -->
-  <view wx:if="{{wxOpenModal.visible}}" class="r-sheet-mask" bindtap="closeWxPlatformSheet">
-    <view class="r-sheet-panel" catchtap="noop">
-      <view class="r-qr-head">
-        <view>
-          <view class="r-qr-title">微信第三方平台直发中心</view>
-          <view class="r-qr-sub">AppID: {{openPlatform.component_app_id || '未配置'}}</view>
-        </view>
-        <view class="r-qr-close" bindtap="closeWxPlatformSheet">✕</view>
-      </view>
-
-      <view class="r-tp-status-box">
-        <view class="r-tp-kv">
-          <text class="r-tp-k">Ticket 票据</text>
-          <text class="r-tp-v {{openPlatform.has_verify_ticket ? 'ok' : 'warn'}}">
-            {{openPlatform.has_verify_ticket ? '✓ 已就绪 (' + (wxOpenModal.ticketTimeText || '刚刚') + ')' : '⏳ 等待微信推送'}}
-          </text>
-        </view>
-        <view class="r-tp-kv">
-          <text class="r-tp-k">已授权小游戏</text>
-          <text class="r-tp-v num">{{openPlatform.authorized_count || 0}} / {{openPlatform.total_wechat_games || 15}} 款</text>
-        </view>
-        <view wx:if="{{wxOpenModal.lastCbText}}" class="r-tp-kv">
-          <text class="r-tp-k">最近回调</text>
-          <text class="r-tp-v">{{wxOpenModal.lastCbText}}</text>
-        </view>
-        <view wx:if="{{wxOpenModal.lastCbError}}" class="r-tp-err">
-          回调异常：{{wxOpenModal.lastCbError}}
-        </view>
-      </view>
-
-      <!-- Primary Auth Actions -->
-      <view class="r-tp-btn-stack">
-        <view
-          wx:if="{{openPlatform.has_verify_ticket}}"
-          class="btn btn-block btn-emerald-solid"
-          hover-class="tap-scale"
-          data-mode="mobile"
-          bindtap="generateWxAuthUrl"
-        >一键复制「微信内授权链接」（手机直接授权）</view>
-
-        <view class="r-tp-btn-row">
-          <view
-            class="btn btn-sm btn-blue r-tp-grow"
-            hover-class="tap-scale"
-            bindtap="triggerWxTicket"
-          >触发推 Ticket / 测 IP</view>
-          <view
-            wx:if="{{openPlatform.has_verify_ticket}}"
-            class="btn btn-sm btn-ghost r-tp-grow"
-            hover-class="tap-scale"
-            data-mode="pc"
-            bindtap="generateWxAuthUrl"
-          >复制 PC 扫码链</view>
-          <view
-            class="btn btn-sm btn-ghost"
-            hover-class="tap-scale"
-            bindtap="onRefreshWechat"
-          >刷新</view>
-        </view>
-      </view>
-
-      <view wx:if="{{wxOpenModal.triggerMsg}}" class="r-tp-diag">
-        <view class="r-tp-diag-txt">{{wxOpenModal.triggerMsg}}</view>
-        <view
-          wx:if="{{wxOpenModal.triggerIp}}"
-          class="btn btn-sm btn-primary"
-          style="margin-top: 12rpx;"
-          data-val="{{wxOpenModal.triggerIp}}"
-          data-label="白名单 IP"
-          bindtap="copyTextData"
-        >复制服务器白名单 IP: {{wxOpenModal.triggerIp}}</view>
-      </view>
-
-      <!-- Authorized Games Badges -->
-      <view wx:if="{{openPlatform.authorized_games && openPlatform.authorized_games.length}}" class="r-tp-sec">
-        <view class="r-tp-sec-t">已授权小游戏（可直接提审与发外网）</view>
-        <view class="r-tp-tags">
-          <text class="pill pill-green" wx:for="{{openPlatform.authorized_games}}" wx:key="authorizer_appid">
-            ✓ {{item.display_name}}
-          </text>
-        </view>
-      </view>
-
-      <!-- Quick Copy Parameters for open.weixin.qq.com -->
-      <view class="r-tp-sec">
-        <view class="r-tp-sec-head">
-          <text class="r-tp-sec-t">开放平台开发资料速填</text>
-          <text class="r-tp-edit-link" bindtap="toggleWxOpenEdit">
-            {{wxOpenModal.editing ? '收起修改' : '修改 Token / Key'}}
-          </text>
-        </view>
-
-        <view wx:if="{{wxOpenModal.editing}}" class="r-tp-edit-box">
-          <input
-            class="r-tp-inp"
-            placeholder="消息校验 Token（须与开放平台一致）"
-            placeholder-style="color:#64748B"
-            value="{{wxOpenModal.editToken}}"
-            data-k="editToken"
-            bindinput="onWxOpenInput"
-          />
-          <input
-            class="r-tp-inp"
-            placeholder="43 位消息加解密 Key（EncodingAESKey）"
-            placeholder-style="color:#64748B"
-            value="{{wxOpenModal.editAesKey}}"
-            data-k="editAesKey"
-            bindinput="onWxOpenInput"
-          />
-          <view class="btn btn-sm btn-primary" hover-class="tap-scale" bindtap="saveWxOpenConfig">
-            保存并立即生效（免重启）
-          </view>
-        </view>
-
-        <view class="r-tp-copy-grid">
-          <view
-            class="r-tp-copy-btn"
-            hover-class="tap-scale"
-            data-val="{{openPlatform.callback_url}}"
-            data-label="授权事件 URL"
-            bindtap="copyTextData"
-          >复制授权事件 URL</view>
-          <view
-            class="r-tp-copy-btn"
-            hover-class="tap-scale"
-            data-val="{{openPlatform.event_url_template}}"
-            data-label="消息事件 URL"
-            bindtap="copyTextData"
-          >复制消息事件 URL</view>
-          <view
-            class="r-tp-copy-btn"
-            hover-class="tap-scale"
-            data-val="{{openPlatform.token}}"
-            data-label="Token"
-            bindtap="copyTextData"
-          >复制 Token</view>
-          <view
-            class="r-tp-copy-btn"
-            hover-class="tap-scale"
-            data-val="{{openPlatform.encoding_aes_key}}"
-            data-label="43位加解密 Key"
-            bindtap="copyTextData"
-          >复制 43位 Key</view>
-        </view>
-        <view class="r-tp-copy-all" hover-class="tap-scale" bindtap="copyAllWechatAppIds">
-          一键复制 15 款小游戏测试授权 AppID（填入开放平台测试授权列表）
-        </view>
+        >去提审 ›</view>
       </view>
     </view>
   </view>
@@ -395,7 +149,7 @@
         <view class="r-qr-close" bindtap="closeQrModal">✕</view>
       </view>
 
-      <view wx:if="{{qrModal.loading}}" class="r-qr-loading">正在加载抖音测试码与正式码…</view>
+      <view wx:if="{{qrModal.loading}}" class="r-qr-loading">正在加载二维码…</view>
       <view wx:elif="{{qrModal.error}}" class="r-qr-err">{{qrModal.error}}</view>
       <view wx:else class="r-qr-grid">
         <view class="r-qr-col">
@@ -409,13 +163,7 @@
             bindtap="saveQrImage"
           />
           <view wx:else class="r-qr-empty">暂无测试码</view>
-          <view class="r-qr-label">
-            抖音测试码
-            <text wx:if="{{qrModal.version}}"> v{{qrModal.version}}</text>
-          </view>
-          <view wx:if="{{qrModal.testChannel || qrModal.expireText}}" class="r-qr-meta {{qrModal.expired ? 'err' : ''}}">
-            {{qrModal.testChannel ? '通道 ' + qrModal.testChannel : ''}}{{qrModal.testChannel && qrModal.expireText ? ' · ' : ''}}{{qrModal.expireText ? '有效至 ' + qrModal.expireText : ''}}
-          </view>
+          <view class="r-qr-label">测试码<text wx:if="{{qrModal.version}}"> v{{qrModal.version}}</text></view>
         </view>
         <view class="r-qr-col">
           <image
@@ -427,9 +175,8 @@
             data-src="{{qrModal.releaseUrl}}"
             bindtap="saveQrImage"
           />
-          <view wx:else class="r-qr-empty">尚未发外网</view>
-          <view class="r-qr-label">抖音正式码</view>
-          <view class="r-qr-meta">线上正式服入口</view>
+          <view wx:else class="r-qr-empty">尚未上线</view>
+          <view class="r-qr-label">正式码</view>
         </view>
       </view>
 
