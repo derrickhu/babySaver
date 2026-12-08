@@ -4,13 +4,13 @@ const icons = require('../../utils/game-icon')
 const { findGame } = require('../../utils/games')
 const diag = require('../../utils/diag')
 
-const DOUYIN_STAGE = {
+const STAGE_META = {
   trial_uploaded: { text: '待提审', tone: 'blue' },
   trial_verified: { text: '待提审', tone: 'blue' },
-  audit_submitted: { text: '抖音审核中', tone: 'blue' },
-  audit_approved: { text: '已过审 · 待发布', tone: 'purple' },
+  audit_submitted: { text: '已提审', tone: 'amber' },
+  audit_approved: { text: '待发外网', tone: 'purple' },
   released: { text: '已发外网', tone: 'green' },
-  rejected: { text: '审核未通过', tone: 'red' },
+  rejected: { text: '待提审', tone: 'red' },
 }
 
 function shortDate(ts) {
@@ -29,8 +29,9 @@ function mapWechatRow(row) {
   const rel = row.latest_release || null
   const local = findGame(row.game_key)
   const displayName = row.display_name || (local && local.displayName) || row.game_key
-  const expVer = wl.exp_version || (rel && rel.version) || ''
+  const expVer = (rel && rel.version) || wl.exp_version || ''
   const expTime = shortDate((rel && rel.updated_at) || wl.exp_commit_time)
+  const meta = rel && STAGE_META[rel.stage] ? STAGE_META[rel.stage] : null
 
   return {
     game_key: row.game_key,
@@ -39,11 +40,9 @@ function mapWechatRow(row) {
     wechat_app_id: row.wechat_app_id || wl.app_id || (local && local.wechatAppId) || '',
     douyin_app_id: row.douyin_app_id || (local && local.douyinAppId) || '',
     icon: icons.displaySrc(row.game_key),
-    badgeText: expVer ? `开发版 v${expVer}` : '待传包',
-    badgeTone: expVer ? 'blue' : 'muted',
-    subText: expVer
-      ? [expTime ? `更新 ${expTime}` : '', row.wechat_app_id || wl.app_id || row.game_key].filter(Boolean).join(' · ')
-      : row.wechat_app_id || wl.app_id || row.game_key,
+    badgeText: meta ? meta.text : expVer ? '待提审' : '暂无版本',
+    badgeTone: meta ? meta.tone : expVer ? 'blue' : 'muted',
+    subText: [expVer ? `v${expVer}` : '', expTime].filter(Boolean).join(' · ') || row.game_key,
     qrShortUrl: '',
   }
 }
@@ -54,23 +53,23 @@ function mapDouyinRow(row) {
   const local = findGame(row.game_key)
   const displayName = row.display_name || (local && local.displayName) || row.game_key
   const douyinAppId = row.douyin_app_id || dl.app_id || (local && local.douyinAppId) || ''
-  const expVer = dl.exp_version || (rel && rel.version) || ''
+  const expVer = (rel && rel.version) || dl.exp_version || ''
   const expTime = shortDate((rel && rel.updated_at) || dl.exp_commit_time)
   const qrShortUrl = dl.exp_qr_short_url || (rel && rel.qr_short_url) || ''
 
-  let badgeText = '待传包'
+  let badgeText = '暂无版本'
   let badgeTone = 'muted'
   if (dl.audit_status && dl.audit_status.status_label) {
     badgeText = dl.audit_status.status_label
-    badgeTone = dl.audit_status.status === 1 ? 'red' : 'blue'
-  } else if (rel && DOUYIN_STAGE[rel.stage]) {
-    badgeText = DOUYIN_STAGE[rel.stage].text
-    badgeTone = DOUYIN_STAGE[rel.stage].tone
+    badgeTone = dl.audit_status.status === 1 ? 'red' : 'amber'
+  } else if (rel && STAGE_META[rel.stage]) {
+    badgeText = STAGE_META[rel.stage].text
+    badgeTone = STAGE_META[rel.stage].tone
   } else if (dl.online_version) {
-    badgeText = `外网 v${dl.online_version}`
+    badgeText = '已发外网'
     badgeTone = 'green'
   } else if (expVer) {
-    badgeText = `测试版 v${expVer}`
+    badgeText = '待提审'
     badgeTone = 'blue'
   }
 
@@ -83,13 +82,14 @@ function mapDouyinRow(row) {
     icon: icons.displaySrc(row.game_key),
     badgeText,
     badgeTone,
-    subText: [
-      dl.online_version ? `线上 v${dl.online_version}` : '',
-      expVer ? `测试 v${expVer}` : '',
-      expTime,
-    ]
-      .filter(Boolean)
-      .join(' · ') || douyinAppId || row.game_key,
+    subText:
+      [
+        dl.online_version ? `线上 v${dl.online_version}` : '',
+        expVer ? `v${expVer}` : '',
+        expTime,
+      ]
+        .filter(Boolean)
+        .join(' · ') || row.game_key,
     qrShortUrl,
   }
 }
@@ -107,7 +107,7 @@ Page({
       wechatOnline: false,
       douyinOnline: false,
     },
-    runnerActiveForPlatform: false,
+    runnerActiveForPlatform: true,
     wechatCount: 0,
     douyinCount: 0,
     items: [],
@@ -185,7 +185,7 @@ Page({
       .get('/api/manage/releases/overview', refreshRemote ? { refresh: '1' } : undefined)
       .then((res) => {
         if (seq !== this._seq) return
-        if (!res || res.ok === false) throw new Error((res && res.error) || '版本数据加载失败')
+        if (!res || res.ok === false) throw new Error((res && res.error) || '加载失败')
         this.rebuildView(
           this.data.platform,
           res.games || [],
@@ -235,7 +235,7 @@ Page({
     const envVersion = event.currentTarget.dataset.env || 'trial'
     const name = event.currentTarget.dataset.name || '小游戏'
     if (!appId) {
-      wx.showToast({ title: '该游戏未配置 AppID', icon: 'none' })
+      wx.showToast({ title: '缺少 AppID', icon: 'none' })
       return
     }
     wx.navigateToMiniProgram({
@@ -246,7 +246,7 @@ Page({
         if (/cancel/i.test(msg)) return
         wx.showModal({
           title: `无法打开 ${name}`,
-          content: msg || '请确认当前微信号已加入该小游戏体验成员名单',
+          content: msg || '请确认已加入该小游戏体验成员',
           showCancel: false,
         })
       },
@@ -293,10 +293,7 @@ Page({
         'qrModal.releaseUrl': (rel && rel.ok && rel.data_url) || '',
         'qrModal.shortUrl': (trial && trial.short_url) || '',
         'qrModal.version': (trial && trial.version) || '',
-        'qrModal.error':
-          !(trial && trial.ok) && !(rel && rel.ok)
-            ? '暂无抖音测试码与正式码'
-            : '',
+        'qrModal.error': !(trial && trial.ok) && !(rel && rel.ok) ? '暂无二维码' : '',
       })
     })
   },
@@ -312,12 +309,12 @@ Page({
       (event && event.currentTarget && event.currentTarget.dataset && event.currentTarget.dataset.url) ||
       this.data.qrModal.shortUrl
     if (!url) {
-      wx.showToast({ title: '暂无测试短链', icon: 'none' })
+      wx.showToast({ title: '暂无短链', icon: 'none' })
       return
     }
     wx.setClipboardData({
       data: url,
-      success: () => wx.showToast({ title: '已复制抖音测试短链', icon: 'success' }),
+      success: () => wx.showToast({ title: '已复制短链', icon: 'success' }),
     })
   },
 
@@ -326,7 +323,8 @@ Page({
     if (!dataUrl || dataUrl.indexOf('base64,') < 0) return
     const base64Body = dataUrl.split('base64,')[1]
     const filePath = `${wx.env.USER_DATA_PATH}/dy_qr_${Date.now()}.png`
-    wx.getFileSystemManager().writeFile({
+    const fs = wx.getFileSystemManager()
+    fs.writeFile({
       filePath,
       data: base64Body,
       encoding: 'base64',
@@ -334,7 +332,7 @@ Page({
         wx.previewImage({ urls: [filePath], current: filePath })
       },
       fail: () => {
-        wx.showToast({ title: '请长按图片保存', icon: 'none' })
+        wx.showToast({ title: '请长按保存', icon: 'none' })
       },
     })
   },

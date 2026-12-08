@@ -1,38 +1,45 @@
 const api = require('../../utils/api')
+const config = require('../../utils/config')
 const icons = require('../../utils/game-icon')
 const diag = require('../../utils/diag')
 
+const HELPER_STORAGE_KEY = 'wx_mp_helper_target'
+
 const JOB_ACTION_LABELS = {
   submit_audit: '提交审核',
-  publish_full: '发布上线',
-  sync_status: '同步后台状态',
+  publish_full: '发布外网',
+  sync_status: '刷新进度',
 }
 
 const JOB_STATUS_META = {
   pending: { label: '排队中', tone: 'blue', finished: false },
-  running: { label: '执行中', tone: 'blue', finished: false },
-  awaiting_scan: { label: '需扫码确认', tone: 'amber', finished: false },
+  running: { label: '处理中', tone: 'blue', finished: false },
+  awaiting_scan: { label: '请确认', tone: 'amber', finished: false },
   succeeded: { label: '已完成', tone: 'green', finished: true },
   failed: { label: '未完成', tone: 'red', finished: true },
   cancelled: { label: '已取消', tone: 'muted', finished: true },
 }
 
-function getDouyinStageMeta(item) {
+function getStageMeta(item, platform) {
   const stage = (item && item.stage) || ''
   const auditStatus = String((item && item.wx_audit_status) || '')
-  const isAutoPub = auditStatus === 'submitted_auto_publish'
+  const isDy = platform === 'douyin'
+  const isAutoPub = isDy && auditStatus === 'submitted_auto_publish'
 
   if (stage === 'trial_uploaded' || stage === 'trial_verified') {
     return { text: '待提审', tone: 'blue' }
   }
   if (stage === 'rejected') {
-    return { text: '审核未通过', tone: 'red' }
+    return { text: '未通过', tone: 'red' }
   }
   if (stage === 'audit_submitted') {
-    return { text: isAutoPub ? '审核中 · 过审自动发' : '抖音审核中', tone: 'blue' }
+    if (isDy) {
+      return { text: isAutoPub ? '审核中 · 自动发' : '审核中', tone: 'amber' }
+    }
+    return { text: '已提审', tone: 'amber' }
   }
   if (stage === 'audit_approved') {
-    return { text: '已过审 · 待发布', tone: 'purple' }
+    return { text: '待发外网', tone: 'purple' }
   }
   if (stage === 'released') {
     return { text: '已发外网', tone: 'green' }
@@ -51,11 +58,23 @@ function fmtTime(ts) {
   return `${m}-${day} ${h}:${min}`
 }
 
+function resolveWxHelperTarget() {
+  const cfgShort = String(config.wxMpHelperShortLink || '').trim()
+  const cfgAppId = String(config.wxMpHelperAppId || '').trim()
+  if (cfgShort) return { shortLink: cfgShort }
+  if (cfgAppId) return { appId: cfgAppId }
+  try {
+    const saved = String(wx.getStorageSync(HELPER_STORAGE_KEY) || '').trim()
+    if (saved.indexOf('#小程序://') === 0) return { shortLink: saved }
+    if (/^wx[0-9a-zA-Z]{10,}$/.test(saved)) return { appId: saved }
+  } catch (e) {}
+  return null
+}
+
 function buildJobModalState(job, visible) {
   const j = job || {}
   const st = JOB_STATUS_META[j.status] || { label: j.status || '处理中', tone: 'blue', finished: false }
-  const actionLabel = JOB_ACTION_LABELS[j.action] || j.action || '发布任务'
-  const platName = j.platform === 'douyin' ? '抖音' : '微信'
+  const actionLabel = JOB_ACTION_LABELS[j.action] || j.action || '发布'
   const snap = j.live_snapshot || null
   let snapSummary = ''
   if (snap) {
@@ -64,22 +83,22 @@ function buildJobModalState(job, visible) {
     if (snap.audit_status_label) {
       parts.push(`${snap.audit_status_label}${snap.audit_version ? ' v' + snap.audit_version : ''}`)
     }
-    if (snap.exp_version) parts.push(`开发版 v${snap.exp_version}`)
+    if (snap.exp_version) parts.push(`v${snap.exp_version}`)
     snapSummary = parts.join(' · ')
   }
   return {
     visible: Boolean(visible),
     jobId: j.id || 0,
     action: j.action || '',
-    actionLabel: `${platName} · ${actionLabel}`,
+    actionLabel,
     platform: j.platform || 'wechat',
     version: j.version || '',
     status: j.status || 'pending',
     statusLabel: st.label,
     statusTone: st.tone,
     finished: st.finished,
-    stepText: j.step_text || '正在连接发版执行器…',
-    scanHint: j.scan_hint || '点击二维码放大保存，使用抖音 App 扫一扫确认',
+    stepText: j.step_text || '正在处理…',
+    scanHint: j.scan_hint || '',
     qrDataUrl: j.qr_image_data_url || '',
     proofImageUrl: j.result_screenshot_data_url || '',
     snapSummary,
@@ -103,7 +122,6 @@ Page({
     activeAppId: '',
     runnerOnline: false,
     channelReady: false,
-    channelBadgeText: '未连线',
     qrModalVisible: false,
     qr: {
       loading: false,
@@ -159,6 +177,21 @@ Page({
   onShow() {
     if (this.data.jobModal && this.data.jobModal.visible && !this.data.jobModal.finished && this.data.jobModal.jobId) {
       this.startJobPolling(this.data.jobModal.jobId)
+    }
+    // 从微信「小程序助手」发外网返回后，顺手一键确认更新状态
+    if (this._pendingWxPublish) {
+      const pending = this._pendingWxPublish
+      this._pendingWxPublish = null
+      wx.showModal({
+        title: `v${pending.version} 已发布外网？`,
+        content: '如已在小程序助手完成发布，点确认即可同步记录。',
+        confirmText: '已发外网',
+        cancelText: '暂未发布',
+        success: (m) => {
+          if (!m.confirm) return
+          this.markReleased(pending.id)
+        },
+      })
     }
   },
 
@@ -219,12 +252,12 @@ Page({
       (e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.url) ||
       this.data.qr.shortUrl
     if (!url) {
-      wx.showToast({ title: '暂无测试短链', icon: 'none' })
+      wx.showToast({ title: '暂无短链', icon: 'none' })
       return
     }
     wx.setClipboardData({
       data: url,
-      success: () => wx.showToast({ title: '已复制测试短链', icon: 'success' }),
+      success: () => wx.showToast({ title: '已复制短链', icon: 'success' }),
     })
   },
 
@@ -242,7 +275,7 @@ Page({
         wx.previewImage({ urls: [filePath], current: filePath })
       },
       fail: () => {
-        wx.showToast({ title: '请直接长按图片保存', icon: 'none' })
+        wx.showToast({ title: '请长按保存', icon: 'none' })
       },
     })
   },
@@ -310,12 +343,12 @@ Page({
           } else {
             patch.activeJobBanner = nextModal
             this.setData(patch)
-            this._jobTimer = setTimeout(poll, 2000)
+            this._jobTimer = setTimeout(poll, 1800)
           }
         })
         .catch(() => {
           if (this.data.jobModal && !this.data.jobModal.finished) {
-            this._jobTimer = setTimeout(poll, 3200)
+            this._jobTimer = setTimeout(poll, 3000)
           }
         })
     }
@@ -360,7 +393,7 @@ Page({
     if (!jobId) return
     wx.showModal({
       title: '取消当前任务？',
-      content: '取消后可随时重新发起。',
+      content: '取消后可随时重试。',
       confirmColor: '#E11D48',
       success: (m) => {
         if (!m.confirm) return
@@ -378,7 +411,6 @@ Page({
             } else {
               this.setData({ 'jobModal.visible': false, activeJobBanner: null })
             }
-            wx.showToast({ title: '已取消', icon: 'none' })
           })
           .catch((err) => {
             wx.showToast({ title: (err && err.message) || '取消失败', icon: 'none' })
@@ -393,7 +425,7 @@ Page({
       this.load(true)
       return
     }
-    this.runAction('同步最新状态…', () =>
+    this.runAction('刷新进度…', () =>
       api.post(`/api/manage/releases/${encodeURIComponent(gameKey)}/runner-sync`, {
         platform,
         actor: '胡毅(小程序)',
@@ -417,29 +449,23 @@ Page({
         if (!res || res.ok === false) throw new Error((res && res.error) || '加载失败')
         const displayName = (res.game && res.game.display_name) || gameKey
         const isDy = platform === 'douyin'
-        wx.setNavigationBarTitle({ title: `${displayName} · ${isDy ? '抖音' : '微信'}` })
+        wx.setNavigationBarTitle({ title: displayName })
 
         const wl = res.wechat_live || {}
         const dl = res.douyin_live || {}
         const rs = res.runner_status || {}
         const runnerOnline = Boolean(isDy ? rs.douyin_online : rs.wechat_online)
         const channelReady = Boolean(runnerOnline || (isDy && dl.third_party_authorized))
-        const channelBadgeText = channelReady
-          ? isDy
-            ? '已连线'
-            : '免扫码就绪'
-          : '未连线'
 
         const rawReleases = res.releases || []
-        const releases = rawReleases.slice(0, 6).map((item, idx) => {
-          const st = getDouyinStageMeta(item)
+        const releases = rawReleases.slice(0, 6).map((item) => {
+          const st = getStageMeta(item, platform)
           const stage = item.stage || ''
           const autoPublishOnApprove = isDy && item.wx_audit_status === 'submitted_auto_publish'
           const canSubmit = stage === 'trial_uploaded' || stage === 'trial_verified' || stage === 'rejected'
           const inAudit = stage === 'audit_submitted'
           const canPublish = stage === 'audit_approved'
           return Object.assign({}, item, {
-            latestBadge: idx === 0 ? '最新开发版' : '',
             stageText: st.text,
             stageTone: st.tone,
             timeText: fmtTime(item.updated_at),
@@ -481,7 +507,6 @@ Page({
           activeAppId,
           runnerOnline,
           channelReady,
-          channelBadgeText,
           releases,
           logs,
           activeJobBanner: latestActiveJob ? buildJobModalState(latestActiveJob, false) : null,
@@ -519,7 +544,7 @@ Page({
         if (err && /cancel/i.test(err.errMsg || '')) return
         wx.showModal({
           title: '跳转失败',
-          content: (err && err.errMsg) || '请确认当前微信号已加入该小游戏体验成员',
+          content: (err && err.errMsg) || '请确认已加入该小游戏体验成员',
           showCancel: false,
         })
       },
@@ -548,7 +573,7 @@ Page({
           this.openJobModal(res.job)
           return true
         }
-        wx.showToast({ title: '操作成功', icon: 'success' })
+        wx.showToast({ title: '已完成', icon: 'success' })
         this.load(true)
         return true
       })
@@ -569,7 +594,7 @@ Page({
   openAuditModal(e) {
     const id = Number(e.currentTarget.dataset.id || 0)
     const ver = e.currentTarget.dataset.ver || ''
-    const desc = e.currentTarget.dataset.desc || `v${ver} 版本优化与体验升级`
+    const desc = e.currentTarget.dataset.desc || `v${ver} 版本更新`
     this.setData({
       auditModal: {
         visible: true,
@@ -598,7 +623,7 @@ Page({
     if (!modal.releaseId) return
     const isDy = this.data.platform === 'douyin'
     this.setData({ 'auditModal.visible': false })
-    this.runAction(isDy ? '提交抖音审核…' : '提交微信审核…', () =>
+    this.runAction('提交审核…', () =>
       api.post(`/api/manage/releases/${modal.releaseId}/submit-audit`, {
         actor: '胡毅(小程序)',
         version_desc: String(modal.desc || '').trim() || `v${modal.version} 版本更新`,
@@ -609,15 +634,108 @@ Page({
     )
   },
 
+  markReleased(releaseId) {
+    this.runAction('更新状态…', () =>
+      api.post(`/api/manage/releases/${releaseId}/publish`, {
+        mode: 'full',
+        confirm_wx_released: true,
+        sync_runtime_control: true,
+        actor: '胡毅(小程序)',
+        source: 'miniprogram',
+      }),
+    )
+  },
+
+  onMarkWechatReleased(e) {
+    const id = Number(e.currentTarget.dataset.id || 0)
+    const ver = e.currentTarget.dataset.ver || ''
+    if (!id) return
+    wx.showModal({
+      title: `标记 v${ver} 已发外网？`,
+      content: '确认已在小程序助手发布后点确定。',
+      success: (m) => {
+        if (!m.confirm) return
+        this.markReleased(id)
+      },
+    })
+  },
+
+  onWechatPublish(e) {
+    const id = Number(e.currentTarget.dataset.id || 0)
+    const ver = e.currentTarget.dataset.ver || ''
+    const target = resolveWxHelperTarget()
+    if (target) {
+      this._pendingWxPublish = { id, version: ver }
+      wx.navigateToMiniProgram(
+        Object.assign({ envVersion: 'release' }, target, {
+          fail: (err) => {
+            this._pendingWxPublish = null
+            if (err && /cancel/i.test(err.errMsg || '')) return
+            this.openWxHelperFallback(id, ver)
+          },
+        }),
+      )
+      return
+    }
+    // 尝试从剪贴板识别用户复制的「小程序助手」短链或 AppID，自动绑定一步直跳
+    wx.getClipboardData({
+      success: (clip) => {
+        const raw = String((clip && clip.data) || '').trim()
+        if (raw.indexOf('#小程序://') === 0 || /^wx[0-9a-zA-Z]{16}$/.test(raw)) {
+          try {
+            wx.setStorageSync(HELPER_STORAGE_KEY, raw)
+          } catch (ex) {}
+          const next = resolveWxHelperTarget()
+          if (next) {
+            this._pendingWxPublish = { id, version: ver }
+            wx.navigateToMiniProgram(
+              Object.assign({ envVersion: 'release' }, next, {
+                fail: () => {
+                  this._pendingWxPublish = null
+                  this.openWxHelperFallback(id, ver)
+                },
+              }),
+            )
+            return
+          }
+        }
+        this.openWxHelperFallback(id, ver)
+      },
+      fail: () => {
+        this.openWxHelperFallback(id, ver)
+      },
+    })
+  },
+
+  openWxHelperFallback(id, ver) {
+    wx.showActionSheet({
+      itemList: ['复制「小程序助手」去微信打开', '已在小程序助手发布，标记已发外网'],
+      success: (res) => {
+        if (res.tapIndex === 0) {
+          wx.setClipboardData({
+            data: '小程序助手',
+            success: () => {
+              wx.showToast({ title: '已复制，去微信搜索打开', icon: 'none' })
+            },
+          })
+          return
+        }
+        if (res.tapIndex === 1) {
+          this.markReleased(id)
+        }
+      },
+    })
+  },
+
   onPublishFull(e) {
     const id = e.currentTarget.dataset.id
     const ver = e.currentTarget.dataset.ver
     wx.showModal({
-      title: `发布抖音 v${ver} 上线？`,
-      content: '确认后立即全量发外网。',
+      title: `发布 v${ver} 外网？`,
+      content: '确认后立即全量发布上线。',
       success: (m) => {
         if (!m.confirm) return
-        this.runAction('发布上线中…', () =>
+        this.runAction('发布外网…', () =>
           api.post(`/api/manage/releases/${id}/publish`, {
             mode: 'full',
             sync_runtime_control: true,

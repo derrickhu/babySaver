@@ -1,48 +1,43 @@
 <view class="page">
-  <!-- Minimalist Release Header -->
+  <!-- Clean Release Header -->
   <view class="hero-dark r-hero">
     <view class="r-hero-top">
       <view>
         <view class="r-hero-title">版本发布</view>
-        <view class="r-hero-sub">
-          {{platform === 'douyin' ? '抖音提审与发布外网' : '微信免扫码提审（查审/上线用微信「小程序助手」）'}}
-        </view>
       </view>
       <view class="r-sync-btn" hover-class="tap-scale" bindtap="onRefresh">
         {{refreshing ? '刷新中…' : '刷新'}}
       </view>
     </view>
 
-    <!-- WeChat / Douyin Platform Segmented Switch -->
+    <!-- WeChat / Douyin Switch -->
     <view class="r-plat-switch">
       <view
         class="r-plat-tab {{platform === 'wechat' ? 'on' : ''}}"
         data-p="wechat"
         bindtap="onSwitchPlatform"
-      >微信小游戏 ({{wechatCount}})</view>
+      >微信 ({{wechatCount}})</view>
       <view
         class="r-plat-tab {{platform === 'douyin' ? 'on' : ''}}"
         data-p="douyin"
         bindtap="onSwitchPlatform"
-      >抖音小游戏 ({{douyinCount}})</view>
+      >抖音 ({{douyinCount}})</view>
     </view>
 
-    <!-- Runner Connection Pill -->
-    <view class="r-runner-bar {{runnerActiveForPlatform ? 'on' : ''}}">
-      <view class="r-runner-dot {{runnerActiveForPlatform ? 'on' : ''}}"></view>
-      <text class="r-runner-txt">
-        {{runnerActiveForPlatform ? (platform === 'wechat' ? '免扫码提审通道在线 · 16 款游戏全就绪' : '抖音自动发版执行器在线') : '本机发版执行器离线 · 请检查 Mac 守护进程'}}
-      </text>
+    <!-- Only show connection warning if offline -->
+    <view wx:if="{{!runnerActiveForPlatform}}" class="r-runner-bar">
+      <view class="r-runner-dot"></view>
+      <text class="r-runner-txt">发版服务离线</text>
     </view>
   </view>
 
-  <!-- Simple Search -->
+  <!-- Search -->
   <view class="r-toolbar">
     <view class="r-search">
       <text class="r-search-ico">⌕</text>
       <input
         class="r-search-inp"
-        placeholder="搜索游戏名称或 AppID…"
+        placeholder="搜索游戏"
         placeholder-style="color:#64748B"
         value="{{keyword}}"
         bindinput="onSearch"
@@ -70,7 +65,7 @@
     <view class="state-title">没有匹配的游戏</view>
   </view>
 
-  <!-- Clean Game Release Cards -->
+  <!-- Clean Game Cards -->
   <view wx:else class="r-list">
     <view class="card-tight r-card" wx:for="{{filteredItems}}" wx:key="game_key">
       <view class="r-card-head" hover-class="tap-fade" data-key="{{item.game_key}}" bindtap="openDetail">
@@ -96,19 +91,19 @@
           data-key="{{item.game_key}}"
           data-name="{{item.display_name}}"
           bindtap="openDouyinQr"
-        >测试码 ⊞</view>
+        >测试码</view>
         <view
           class="r-act prod"
           hover-class="tap-scale"
           data-url="{{item.qrShortUrl}}"
           bindtap="copyShortUrl"
-        >复制短链</view>
+        >短链</view>
         <view
           class="r-act manage"
           hover-class="tap-scale"
           data-key="{{item.game_key}}"
           bindtap="openDetail"
-        >提审/发布 ›</view>
+        >发布 ›</view>
       </view>
 
       <view class="r-actions" wx:else>
@@ -119,7 +114,7 @@
           data-name="{{item.display_name}}"
           data-env="trial"
           bindtap="launchGame"
-        >体验服 ↗</view>
+        >体验服</view>
         <view
           class="r-act prod"
           hover-class="tap-scale"
@@ -127,29 +122,29 @@
           data-name="{{item.display_name}}"
           data-env="release"
           bindtap="launchGame"
-        >正式版 ↗</view>
+        >正式版</view>
         <view
           class="r-act manage"
           hover-class="tap-scale"
           data-key="{{item.game_key}}"
           bindtap="openDetail"
-        >去提审 ›</view>
+        >发布 ›</view>
       </view>
     </view>
   </view>
 
-  <!-- Quick Douyin QR Modal -->
+  <!-- Douyin QR Modal -->
   <view wx:if="{{qrModal.visible}}" class="r-qr-mask" bindtap="closeQrModal">
     <view class="r-qr-sheet" catchtap="noop">
       <view class="r-qr-head">
         <view>
-          <view class="r-qr-title">{{qrModal.gameName}} · 抖音扫码测试</view>
-          <view class="r-qr-sub">点击二维码放大保存，使用抖音 App 扫码体验</view>
+          <view class="r-qr-title">{{qrModal.gameName}}</view>
+          <view class="r-qr-sub">点击保存，用抖音扫一扫体验</view>
         </view>
         <view class="r-qr-close" bindtap="closeQrModal">✕</view>
       </view>
 
-      <view wx:if="{{qrModal.loading}}" class="r-qr-loading">正在加载二维码…</view>
+      <view wx:if="{{qrModal.loading}}" class="r-qr-loading">加载中…</view>
       <view wx:elif="{{qrModal.error}}" class="r-qr-err">{{qrModal.error}}</view>
       <view wx:else class="r-qr-grid">
         <view class="r-qr-col">
@@ -175,14 +170,14 @@
             data-src="{{qrModal.releaseUrl}}"
             bindtap="saveQrImage"
           />
-          <view wx:else class="r-qr-empty">尚未上线</view>
+          <view wx:else class="r-qr-empty">未上线</view>
           <view class="r-qr-label">正式码</view>
         </view>
       </view>
 
       <view class="r-qr-foot">
         <view wx:if="{{qrModal.shortUrl}}" class="btn btn-sm btn-blue r-qr-fbtn" hover-class="tap-scale" bindtap="copyShortUrl">
-          复制测试短链
+          复制短链
         </view>
         <view class="btn btn-sm btn-ghost r-qr-fbtn" hover-class="tap-scale" bindtap="closeQrModal">关闭</view>
       </view>

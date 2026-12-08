@@ -1,6 +1,6 @@
 <view class="page sub">
   <view wx:if="{{loading && !detail}}" class="state-box">
-    <view class="state-title">加载版本信息…</view>
+    <view class="state-title">加载中…</view>
   </view>
 
   <view wx:elif="{{error}}" class="error-box">
@@ -17,7 +17,7 @@
         <view class="rd-hero-info">
           <view class="rd-title-row">
             <text class="rd-name">{{detail.game.display_name}}</text>
-            <text class="rd-status-pill {{channelReady ? 'ok' : 'off'}}">{{channelBadgeText}}</text>
+            <text class="rd-status-pill {{channelReady ? 'ok' : 'off'}}">{{channelReady ? '在线' : '离线'}}</text>
           </view>
           <view class="rd-appid" hover-class="tap-fade" bindtap="copyAppId">
             {{activeAppId || '未配置 AppID'}}
@@ -34,22 +34,22 @@
           class="rd-plat-pill {{platform === 'wechat' ? 'on' : ''}}"
           data-p="wechat"
           bindtap="switchPlatform"
-        >微信小游戏</view>
+        >微信</view>
         <view
           class="rd-plat-pill {{platform === 'douyin' ? 'on' : ''}}"
           data-p="douyin"
           bindtap="switchPlatform"
-        >抖音小游戏</view>
+        >抖音</view>
       </view>
 
-      <!-- Quick Play / Preview Row -->
+      <!-- Quick Play Row -->
       <view class="rd-quick-row" wx:if="{{platform === 'douyin'}}">
-        <view class="rd-qbtn primary" hover-class="tap-scale" bindtap="openQrModal">扫码体验 ⊞</view>
-        <view class="rd-qbtn" hover-class="tap-scale" bindtap="copyShortUrl">复制测试短链</view>
+        <view class="rd-qbtn primary" hover-class="tap-scale" bindtap="openQrModal">扫码体验</view>
+        <view class="rd-qbtn" hover-class="tap-scale" bindtap="copyShortUrl">复制短链</view>
       </view>
       <view class="rd-quick-row" wx:else>
-        <view class="rd-qbtn primary" hover-class="tap-scale" bindtap="launchTrial">体验服 ↗</view>
-        <view class="rd-qbtn" hover-class="tap-scale" bindtap="launchRelease">正式版 ↗</view>
+        <view class="rd-qbtn primary" hover-class="tap-scale" bindtap="launchTrial">体验服</view>
+        <view class="rd-qbtn" hover-class="tap-scale" bindtap="launchRelease">正式版</view>
       </view>
     </view>
 
@@ -57,18 +57,18 @@
     <view wx:if="{{activeJobBanner}}" class="rd-job-banner" hover-class="tap-scale" bindtap="reopenActiveJob">
       <view class="rd-job-banner-l">
         <text class="pill pill-{{activeJobBanner.statusTone}}">{{activeJobBanner.statusLabel}}</text>
-        <text class="rd-job-banner-t">{{activeJobBanner.actionLabel}} · {{activeJobBanner.stepText}}</text>
+        <text class="rd-job-banner-t">{{activeJobBanner.stepText}}</text>
       </view>
       <text class="rd-job-banner-go">查看 ›</text>
     </view>
 
     <!-- Offline Notice -->
     <view wx:if="{{!channelReady}}" class="rd-auth-banner">
-      <text class="rd-auth-t">本机发版执行器离线，请在 Mac 启动 runner 后重试</text>
+      <text class="rd-auth-t">发版服务离线</text>
       <view class="btn btn-sm btn-blue" hover-class="tap-scale" bindtap="onRefresh">重检</view>
     </view>
 
-    <!-- Minimalist 2-Tab Switch: 发布 | 历史 -->
+    <!-- 2-Tab Switch: 发布 | 历史 -->
     <view class="seg">
       <view class="seg-item {{activeTab === 'pipeline' ? 'on' : ''}}" data-t="pipeline" bindtap="switchTab">发布</view>
       <view class="seg-item {{activeTab === 'history' ? 'on' : ''}}" data-t="history" bindtap="switchTab">历史</view>
@@ -78,9 +78,6 @@
     <block wx:if="{{activeTab === 'pipeline'}}">
       <view wx:if="{{!releases.length}}" class="state-box">
         <view class="state-title">暂无待发版本</view>
-        <view class="state-sub">
-          {{platform === 'douyin' ? '上传抖音测试包后会自动出现在这里。' : '上传微信体验版后会自动出现在这里。'}}
-        </view>
       </view>
 
       <view wx:else class="rd-rel-list">
@@ -88,18 +85,17 @@
           <view class="rd-rel-top">
             <view class="rd-rel-ver-wrap">
               <text class="rd-rel-ver num">v{{item.version}}</text>
-              <text wx:if="{{platform === 'douyin'}}" class="pill pill-{{item.stageTone}}">{{item.stageText}}</text>
-              <text wx:elif="{{item.latestBadge}}" class="pill pill-blue">{{item.latestBadge}}</text>
+              <text class="pill pill-{{item.stageTone}}">{{item.stageText}}</text>
             </view>
             <text class="rd-rel-time">{{item.timeText}}</text>
           </view>
 
           <view wx:if="{{item.description}}" class="rd-rel-desc">{{item.description}}</view>
-          <view wx:if="{{platform === 'douyin' && item.wx_audit_reason}}" class="rd-rel-err">审核意见：{{item.wx_audit_reason}}</view>
+          <view wx:if="{{item.wx_audit_reason}}" class="rd-rel-err">{{item.wx_audit_reason}}</view>
 
-          <!-- 微信：永远只提供真正 100% 跑通的免扫码直提，不锁死、不放假状态/假按钮 -->
-          <view wx:if="{{platform === 'wechat'}}" class="rd-audit-box">
-            <view class="rd-rel-acts">
+          <!-- 微信：自管可靠状态流（待提审 → 已提审 [可去小程序助手发布外网 / 重新提审 / 标记已发外网] → 已发外网） -->
+          <block wx:if="{{platform === 'wechat'}}">
+            <view class="rd-rel-acts" wx:if="{{item.canSubmit}}">
               <view
                 class="btn btn-block btn-primary"
                 hover-class="tap-scale"
@@ -107,14 +103,42 @@
                 data-ver="{{item.version}}"
                 data-desc="{{item.description}}"
                 bindtap="openAuditModal"
-              >提交微信审核（免扫码）</view>
+              >提交审核</view>
             </view>
-            <view wx:if="{{index === 0}}" class="rd-audit-note">
-              微信官方仅开放免扫码提审；查实时审核状态、撤回审核与过审发外网请直接打开微信「小程序助手」
-            </view>
-          </view>
 
-          <!-- 抖音：支持实时三态同步 + 提审（过审自动发外网）+ 发布上线 -->
+            <view class="rd-audit-box" wx:elif="{{item.inAudit || item.canPublish}}">
+              <view class="rd-rel-acts">
+                <view
+                  class="btn btn-block btn-emerald-solid"
+                  hover-class="tap-scale"
+                  data-id="{{item.id}}"
+                  data-ver="{{item.version}}"
+                  bindtap="onWechatPublish"
+                >发布外网</view>
+              </view>
+              <view class="rd-rel-acts">
+                <view
+                  class="btn btn-sm btn-ghost rd-act-grow"
+                  hover-class="tap-scale"
+                  data-id="{{item.id}}"
+                  data-ver="{{item.version}}"
+                  data-desc="{{item.description}}"
+                  bindtap="openAuditModal"
+                >重新提审</view>
+                <view
+                  class="btn btn-sm btn-ghost rd-act-grow"
+                  hover-class="tap-scale"
+                  data-id="{{item.id}}"
+                  data-ver="{{item.version}}"
+                  bindtap="onMarkWechatReleased"
+                >标记已发外网</view>
+              </view>
+            </view>
+
+            <view class="rd-live-ok" wx:elif="{{item.isReleased}}">已发外网</view>
+          </block>
+
+          <!-- 抖音 -->
           <block wx:else>
             <view class="rd-rel-acts" wx:if="{{item.canSubmit}}">
               <view
@@ -124,15 +148,12 @@
                 data-ver="{{item.version}}"
                 data-desc="{{item.description}}"
                 bindtap="openAuditModal"
-              >提交抖音审核（过审自动发外网）</view>
+              >提交审核</view>
             </view>
 
             <view class="rd-audit-box" wx:elif="{{item.inAudit}}">
-              <view class="rd-audit-note {{item.autoPublishOnApprove ? 'auto' : ''}}">
-                {{item.autoPublishOnApprove ? '抖音审核中，过审后将自动全量发外网' : '抖音审核中，过审后可在此点发布上线'}}
-              </view>
               <view class="rd-rel-acts">
-                <view class="btn btn-sm btn-ghost rd-act-grow" hover-class="tap-scale" bindtap="onRunnerSync">刷新抖音进度</view>
+                <view class="btn btn-sm btn-ghost rd-act-grow" hover-class="tap-scale" bindtap="onRunnerSync">刷新进度</view>
               </view>
             </view>
 
@@ -144,11 +165,11 @@
                   data-id="{{item.id}}"
                   data-ver="{{item.version}}"
                   bindtap="onPublishFull"
-                >发布上线</view>
+                >发布外网</view>
               </view>
             </view>
 
-            <view class="rd-live-ok" wx:elif="{{item.isReleased}}">已在线上运行</view>
+            <view class="rd-live-ok" wx:elif="{{item.isReleased}}">已发外网</view>
           </block>
         </view>
       </view>
@@ -158,7 +179,7 @@
     <block wx:else>
       <view class="card">
         <view class="sec-head">
-          <view class="sec-title">操作历史记录</view>
+          <view class="sec-title">历史记录</view>
         </view>
         <view wx:if="{{!logs.length}}" class="rd-empty-sub">暂无记录</view>
         <view wx:else class="rd-timeline">
@@ -179,12 +200,12 @@
     <view class="rd-job-sheet" catchtap="noop">
       <view class="rd-job-head">
         <view class="rd-job-head-l">
-          <text class="rd-job-title">抖音扫码体验</text>
+          <text class="rd-job-title">扫码体验</text>
         </view>
         <view class="rd-job-close" bindtap="closeQrModal">✕</view>
       </view>
 
-      <view wx:if="{{qr.loading}}" class="rd-empty-sub">正在加载二维码…</view>
+      <view wx:if="{{qr.loading}}" class="rd-empty-sub">加载中…</view>
       <view wx:else class="rd-qr-grid">
         <view class="rd-qr-col">
           <image
@@ -209,11 +230,10 @@
             data-src="{{qr.releaseUrl}}"
             bindtap="previewQrImage"
           />
-          <view wx:else class="rd-qr-empty">尚未上线</view>
-          <view class="rd-qr-cap">正式服码</view>
+          <view wx:else class="rd-qr-empty">未上线</view>
+          <view class="rd-qr-cap">正式码</view>
         </view>
       </view>
-      <view class="rd-job-qr-tip center">点击二维码放大保存，使用抖音 App 扫一扫打开</view>
       <view class="rd-job-foot">
         <view wx:if="{{qr.shortUrl}}" class="btn btn-sm btn-blue rd-job-fbtn" hover-class="tap-scale" bindtap="copyShortUrl">复制短链</view>
         <view class="btn btn-sm btn-ghost rd-job-fbtn" hover-class="tap-scale" bindtap="closeQrModal">关闭</view>
@@ -226,19 +246,14 @@
     <view class="rd-modal-sheet" catchtap="noop">
       <view class="rd-modal-head">
         <view>
-          <view class="rd-modal-title">
-            提交{{platform === 'douyin' ? '抖音' : '微信'}}审核 · v{{auditModal.version}}
-          </view>
-          <view class="rd-modal-sub">
-            {{platform === 'douyin' ? '开启过审自动发外网后，抖音审核通过即自动上线' : '直连腾讯官方助手免扫码提交微信审核（若微信已有审核中版本将实时提示）'}}
-          </view>
+          <view class="rd-modal-title">提交审核 · v{{auditModal.version}}</view>
         </view>
         <view class="rd-modal-close" bindtap="closeAuditModal">✕</view>
       </view>
 
       <textarea
         class="rd-modal-textarea"
-        placeholder="本次更新说明（选填，120字以内）"
+        placeholder="更新说明（选填）"
         placeholder-style="color:#64748B"
         maxlength="120"
         value="{{auditModal.desc}}"
@@ -247,8 +262,7 @@
 
       <view wx:if="{{platform === 'douyin'}}" class="rd-modal-switch-row">
         <view class="rd-modal-sw-copy">
-          <text class="rd-modal-sw-t">过审后自动全量发外网</text>
-          <text class="rd-modal-sw-s">推荐开启，无需再手动点发布</text>
+          <text class="rd-modal-sw-t">过审自动发外网</text>
         </view>
         <switch checked="{{auditModal.autoPublish}}" color="#2563EB" bindchange="onAuditAutoPublishSwitch" />
       </view>
@@ -260,7 +274,7 @@
     </view>
   </view>
 
-  <!-- Live Automation Job Modal -->
+  <!-- Live Job Modal -->
   <view wx:if="{{jobModal.visible}}" class="rd-job-mask" bindtap="closeJobModal">
     <view class="rd-job-sheet" catchtap="noop">
       <view class="rd-job-head">
@@ -289,13 +303,13 @@
           data-src="{{jobModal.qrDataUrl}}"
           bindtap="previewQrImage"
         />
-        <view wx:else class="rd-job-qr-loading">正在截取官方二维码…</view>
+        <view wx:else class="rd-job-qr-loading">加载二维码…</view>
         <view class="rd-job-qr-hint">{{jobModal.scanHint}}</view>
       </view>
 
       <view wx:elif="{{jobModal.status === 'pending' || jobModal.status === 'running'}}" class="rd-job-working">
         <view class="rd-job-spinner"></view>
-        <text class="rd-job-working-txt">正在提交官方后台，约 2~5 秒完成…</text>
+        <text class="rd-job-working-txt">正在处理…</text>
       </view>
 
       <view wx:elif="{{jobModal.status === 'succeeded'}}" class="rd-job-done">
