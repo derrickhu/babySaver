@@ -21,17 +21,17 @@
 
 .gchip {
   flex-shrink: 0;
-  padding: 11rpx 22rpx;
+  padding: 12rpx 24rpx;
   border-radius: 999rpx;
-  font-size: 24rpx;
+  font-size: 26rpx;
   font-weight: 600;
   background: #F1F5F9;
-  color: #475569;
+  color: #334155;
   transition: all 120ms ease;
 }
 
 .gchip.on {
-  background: #0F172A;
+  background: #0B1220;
   color: #FFFFFF;
   box-shadow: 0 4rpx 12rpx rgba(15, 23, 42, 0.22);
 }
@@ -39,7 +39,7 @@
 .fbar-controls {
   margin-top: 14rpx;
   padding-top: 14rpx;
-  border-top: 1rpx solid #F1F5F9;
+  border-top: 1rpx solid #E2E8F0;
   display: flex;
   align-items: center;
   gap: 12rpx;
@@ -50,21 +50,21 @@
   display: inline-flex;
   padding: 4rpx;
   border-radius: 14rpx;
-  background: #F1F5F9;
+  background: #E8EEF7;
 }
 
 .fbar-opt {
-  padding: 8rpx 14rpx;
+  padding: 8rpx 16rpx;
   border-radius: 10rpx;
-  font-size: 21rpx;
+  font-size: 23rpx;
   font-weight: 600;
-  color: #64748B;
+  color: #475569;
 }
 
 .fbar-opt.on {
   background: #FFFFFF;
-  color: #0F172A;
-  box-shadow: 0 2rpx 6rpx rgba(15, 23, 42, 0.08);
+  color: #0B1220;
+  box-shadow: 0 2rpx 6rpx rgba(15, 23, 42, 0.1);
 }
 
 .fbar-win-scroll {
@@ -81,17 +81,17 @@
 
 .wchip {
   flex-shrink: 0;
-  padding: 8rpx 16rpx;
+  padding: 9rpx 18rpx;
   border-radius: 12rpx;
-  font-size: 21rpx;
+  font-size: 23rpx;
   font-weight: 600;
-  color: #64748B;
+  color: #475569;
   background: #F8FAFC;
-  border: 1rpx solid #E2E8F0;
+  border: 1rpx solid #CBD5E1;
 }
 
 .wchip.on {
   background: #EFF6FF;
-  color: #2563EB;
-  border-color: #BFDBFE;
+  color: #1D4ED8;
+  border-color: #93C5FD;
 }

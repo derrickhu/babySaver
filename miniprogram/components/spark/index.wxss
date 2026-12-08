@@ -26,7 +26,7 @@
 }
 
 .spark-tip-date {
-  font-size: 20rpx;
+  font-size: 23rpx;
   line-height: 1.3;
   opacity: 0.72;
 }

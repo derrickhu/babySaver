@@ -87,7 +87,19 @@
       </view>
     </view>
 
-    <!-- Douyin Live QR Code Panel (Direct Scan, Zero Local QR Files!) -->
+    <!-- One-Tap WeChat Third-Party Auth Prompt when not yet authorized -->
+    <view wx:if="{{platform === 'wechat' && !thirdPartyAuthorized}}" class="rd-auth-banner">
+      <view class="rd-auth-copy">
+        <view class="rd-auth-t">
+          {{wxOpenReady ? '本游戏尚未授权第三方直发，授权 1 次即解锁手机一键提审 & 发外网' : '第三方平台已绑定，完成 Ticket 同步并授权本游戏后即可一键提审与发外网'}}
+        </view>
+      </view>
+      <view class="btn btn-sm btn-blue" hover-class="tap-scale" bindtap="onQuickAuthorizeWechat">
+        一键授权
+      </view>
+    </view>
+
+    <!-- Douyin Live QR Code Panel -->
     <view wx:if="{{platform === 'douyin'}}" class="card rd-qr-card">
       <view class="sec-head">
         <view>
@@ -155,7 +167,7 @@
           {{platform === 'douyin' ? '暂无待处理抖音测试包' : '暂无待处理体验包'}}
         </view>
         <view class="state-sub">
-          {{platform === 'douyin' ? '执行 release_minigame.mjs --platform dy 上传抖音测试版后，版本号与测试码将自动同步至此，提审与发外网均由您手动触发。' : '开发或 AI 执行 release_wx.mjs / upload_wx.mjs 上传体验版后，版本号与变更说明会自动同步至此，随后即可在此验收并一键发外网。'}}
+          {{platform === 'douyin' ? '执行 release_minigame.mjs --platform dy 上传抖音测试版后，版本号与测试码将自动同步至此，提审与发外网均由您手动触发。' : '开发或 AI 执行 release_wx.mjs 上传体验版，或完成第三方授权后点击顶部「同步微信」，版本即自动同步至此。'}}
         </view>
       </view>
 
@@ -204,22 +216,24 @@
           <!-- Strictly Contextual Owner-Controlled Actions -->
           <view class="rd-rel-acts" wx:if="{{item.stage === 'trial_uploaded' || item.stage === 'rejected'}}">
             <view class="btn btn-sm btn-emerald-solid rd-act-grow" hover-class="tap-scale" data-id="{{item.id}}" data-ver="{{item.version}}" bindtap="onApprove">✓ 验收通过</view>
+            <view class="btn btn-sm btn-blue rd-act-grow" hover-class="tap-scale" data-id="{{item.id}}" data-ver="{{item.version}}" data-desc="{{item.description}}" data-auto="1" bindtap="openAuditModal">直接提审</view>
             <view class="btn btn-sm btn-danger-soft" hover-class="tap-scale" data-id="{{item.id}}" data-ver="{{item.version}}" bindtap="onReject">打回</view>
           </view>
 
           <view class="rd-rel-acts" wx:elif="{{item.stage === 'trial_verified'}}">
-            <view class="btn btn-sm btn-blue rd-act-grow" hover-class="tap-scale" data-id="{{item.id}}" data-ver="{{item.version}}" bindtap="onSubmitAudit">提交审核</view>
+            <view class="btn btn-sm btn-blue rd-act-grow" hover-class="tap-scale" data-id="{{item.id}}" data-ver="{{item.version}}" data-desc="{{item.description}}" data-auto="0" bindtap="openAuditModal">提交审核</view>
             <view class="btn btn-sm btn-primary rd-act-grow" hover-class="tap-scale" data-id="{{item.id}}" data-ver="{{item.version}}" bindtap="onPublishFull">全量发外网</view>
             <view class="btn btn-sm btn-purple-soft" hover-class="tap-scale" data-id="{{item.id}}" data-ver="{{item.version}}" bindtap="onPublishGray">灰度</view>
           </view>
 
           <view class="rd-rel-acts" wx:elif="{{item.stage === 'audit_submitted'}}">
             <view class="btn btn-sm btn-emerald-solid rd-act-grow" hover-class="tap-scale" data-id="{{item.id}}" data-ver="{{item.version}}" bindtap="onPublishFull">过审发外网</view>
-            <view class="btn btn-sm btn-ghost" hover-class="tap-scale" data-id="{{item.id}}" data-ver="{{item.version}}" bindtap="onUndoAudit">撤回审核</view>
+            <view class="btn btn-sm btn-blue" hover-class="tap-scale" bindtap="syncPlatform">查进度</view>
+            <view class="btn btn-sm btn-ghost" hover-class="tap-scale" data-id="{{item.id}}" data-ver="{{item.version}}" bindtap="onUndoAudit">撤审</view>
           </view>
 
           <view class="rd-rel-acts" wx:elif="{{item.stage === 'audit_approved' || item.stage === 'gray_releasing'}}">
-            <view class="btn btn-sm btn-emerald-solid rd-act-grow" hover-class="tap-scale" data-id="{{item.id}}" data-ver="{{item.version}}" bindtap="onPublishFull">全量发外网</view>
+            <view class="btn btn-sm btn-emerald-solid rd-act-grow" hover-class="tap-scale" data-id="{{item.id}}" data-ver="{{item.version}}" bindtap="onPublishFull">🚀 一键全量发外网</view>
             <view class="btn btn-sm btn-purple-soft" hover-class="tap-scale" data-id="{{item.id}}" data-ver="{{item.version}}" bindtap="onPublishGray">调整灰度</view>
           </view>
         </view>
@@ -239,11 +253,11 @@
         <view class="rd-form-group">
           <view class="rd-field-row">
             <text class="rd-label">最新外网版</text>
-            <input class="rd-input num" placeholder="如 1.3.0" value="{{ctrl.latest_version}}" data-k="latest_version" bindinput="onCtrlInput" />
+            <input class="rd-input num" placeholder="如 1.3.0" placeholder-style="color:#64748B" value="{{ctrl.latest_version}}" data-k="latest_version" bindinput="onCtrlInput" />
           </view>
           <view class="rd-field-row">
             <text class="rd-label">最低强更版</text>
-            <input class="rd-input num" placeholder="留空不强更" value="{{ctrl.min_version}}" data-k="min_version" bindinput="onCtrlInput" />
+            <input class="rd-input num" placeholder="留空不强更" placeholder-style="color:#64748B" value="{{ctrl.min_version}}" data-k="min_version" bindinput="onCtrlInput" />
           </view>
         </view>
 
@@ -284,7 +298,7 @@
 
         <view class="rd-notice-box">
           <text class="rd-label-block">公告 / 强更 / 维护提示文案</text>
-          <textarea class="rd-textarea" placeholder="例：正在停服维护升级，预计 10 分钟后恢复" value="{{ctrl.notice}}" data-k="notice" bindinput="onCtrlInput" auto-height />
+          <textarea class="rd-textarea" placeholder="例：正在停服维护升级，预计 10 分钟后恢复" placeholder-style="color:#64748B" value="{{ctrl.notice}}" data-k="notice" bindinput="onCtrlInput" auto-height />
         </view>
 
         <view class="btn btn-block btn-primary rd-save-btn" hover-class="tap-scale" bindtap="saveControl">
@@ -362,4 +376,38 @@
       </view>
     </block>
   </block>
+
+  <!-- Audit Submission Confirmation Modal -->
+  <view wx:if="{{auditModal.visible}}" class="rd-modal-mask" bindtap="closeAuditModal">
+    <view class="rd-modal-sheet" catchtap="noop">
+      <view class="rd-modal-head">
+        <view>
+          <view class="rd-modal-title">
+            提交{{platform === 'douyin' ? '抖音' : '微信'}}审核 · v{{auditModal.version}}
+          </view>
+          <view class="rd-modal-sub">
+            {{thirdPartyAuthorized ? '已授权第三方直发，确认后直接调官方 API 提审' : '未授权时同步台账并复制提审说明'}}
+          </view>
+        </view>
+        <view class="rd-modal-close" bindtap="closeAuditModal">✕</view>
+      </view>
+
+      <view class="rd-modal-label">版本提审更新说明</view>
+      <textarea
+        class="rd-modal-textarea"
+        placeholder="填写本次提交审核的更新说明（不超过 120 字）"
+        placeholder-style="color:#64748B"
+        maxlength="120"
+        value="{{auditModal.desc}}"
+        bindinput="onAuditDescInput"
+      />
+
+      <view class="rd-modal-btns">
+        <view class="btn btn-sm btn-ghost rd-act-grow" hover-class="tap-scale" bindtap="closeAuditModal">取消</view>
+        <view class="btn btn-sm btn-blue rd-act-grow" hover-class="tap-scale" bindtap="confirmSubmitAudit">
+          {{auditModal.autoApproveQa ? '确认验收并立即提审' : '确认提交审核'}}
+        </view>
+      </view>
+    </view>
+  </view>
 </view>

@@ -13,8 +13,8 @@
 
 .mg-hero-sub {
   margin-top: 6rpx;
-  font-size: 22rpx;
-  color: rgba(255, 255, 255, 0.7);
+  font-size: 24rpx;
+  color: rgba(255, 255, 255, 0.9);
 }
 
 .mg-ref-btn {
@@ -24,7 +24,7 @@
   background: rgba(255, 255, 255, 0.16);
   border: 1rpx solid rgba(255, 255, 255, 0.24);
   color: #FFFFFF;
-  font-size: 22rpx;
+  font-size: 24rpx;
   font-weight: 600;
 }
 
@@ -58,8 +58,8 @@
 
 .mg-stat-k {
   margin-top: 6rpx;
-  font-size: 20rpx;
-  color: rgba(255, 255, 255, 0.72);
+  font-size: 23rpx;
+  color: rgba(255, 255, 255, 0.9);
 }
 
 .mg-tab-cnt {
@@ -70,7 +70,7 @@
   height: 30rpx;
   padding: 0 8rpx;
   border-radius: 999rpx;
-  font-size: 19rpx;
+  font-size: 22rpx;
   font-weight: 700;
   background: #EFF6FF;
   color: #2563EB;
@@ -103,7 +103,7 @@
 }
 
 .mg-notice-title {
-  font-size: 24rpx;
+  font-size: 26rpx;
   font-weight: 700;
   color: #92400E;
 }
@@ -114,7 +114,7 @@
 
 .mg-notice-sub {
   margin-top: 6rpx;
-  font-size: 21rpx;
+  font-size: 24rpx;
   color: #78350F;
   line-height: 1.5;
 }
@@ -136,8 +136,8 @@
 }
 
 .mg-empty-t {
-  font-size: 23rpx;
-  color: #94A3B8;
+  font-size: 25rpx;
+  color: #475569;
   line-height: 1.55;
 }
 
@@ -168,14 +168,14 @@
 .mg-claim-code {
   font-size: 34rpx;
   font-weight: 700;
-  color: #0F172A;
+  color: #0B1220;
   letter-spacing: 4rpx;
 }
 
 .mg-claim-sub {
   margin-top: 8rpx;
-  font-size: 22rpx;
-  color: #64748B;
+  font-size: 24rpx;
+  color: #475569;
 }
 
 .mg-claim-acts {
@@ -210,7 +210,7 @@
 .mg-acc-label {
   font-size: 28rpx;
   font-weight: 700;
-  color: #0F172A;
+  color: #0B1220;
 }
 
 .mg-id-box {
@@ -228,7 +228,7 @@
 .mg-id-val {
   flex: 1;
   min-width: 0;
-  font-size: 22rpx;
+  font-size: 24rpx;
   font-family: ui-monospace, Menlo, monospace;
   color: #334155;
   word-break: break-all;
@@ -236,7 +236,7 @@
 
 .mg-copy-tag {
   flex-shrink: 0;
-  font-size: 20rpx;
+  font-size: 23rpx;
   font-weight: 600;
   color: #2563EB;
   background: #EFF6FF;
@@ -249,7 +249,7 @@
   padding: 10rpx 14rpx;
   border-radius: 12rpx;
   background: #F5F3FF;
-  font-size: 21rpx;
+  font-size: 24rpx;
   color: #6D28D9;
   word-break: break-all;
 }
@@ -270,7 +270,7 @@
 }
 
 .mg-expand-link {
-  font-size: 22rpx;
+  font-size: 24rpx;
   font-weight: 600;
   color: #2563EB;
 }
@@ -289,7 +289,7 @@
 .mg-t-chip {
   padding: 6rpx 12rpx;
   border-radius: 10rpx;
-  font-size: 20rpx;
+  font-size: 23rpx;
   font-weight: 600;
 }
 
@@ -304,8 +304,8 @@
 }
 
 .mg-meta {
-  font-size: 21rpx;
-  color: #94A3B8;
+  font-size: 24rpx;
+  color: #475569;
 }
 
 .mg-foot-acts {
@@ -315,7 +315,7 @@
 }
 
 .mg-del {
-  font-size: 22rpx;
+  font-size: 24rpx;
   font-weight: 600;
   color: #E11D48;
   padding: 6rpx 10rpx;
@@ -354,7 +354,7 @@
 .sheet-title {
   font-size: 32rpx;
   font-weight: 700;
-  color: #0F172A;
+  color: #0B1220;
 }
 
 .sheet-close {
@@ -362,7 +362,7 @@
   height: 56rpx;
   border-radius: 50%;
   background: #F1F5F9;
-  color: #64748B;
+  color: #475569;
   font-size: 26rpx;
   display: flex;
   align-items: center;
@@ -370,8 +370,8 @@
 }
 
 .sheet-desc {
-  font-size: 22rpx;
-  color: #64748B;
+  font-size: 24rpx;
+  color: #475569;
   line-height: 1.5;
   margin-bottom: 18rpx;
 }
@@ -385,7 +385,7 @@
   font-size: 46rpx;
   font-weight: 700;
   letter-spacing: 16rpx;
-  color: #0F172A;
+  color: #0B1220;
   margin-bottom: 16rpx;
 }
 
@@ -396,7 +396,7 @@
   background: #F8FAFC;
   border: 1rpx solid #E2E8F0;
   font-size: 26rpx;
-  color: #0F172A;
+  color: #0B1220;
   margin-bottom: 16rpx;
 }
 
@@ -433,15 +433,15 @@
 }
 
 .mg-tc-title {
-  font-size: 24rpx;
+  font-size: 26rpx;
   font-weight: 700;
-  color: #0F172A;
+  color: #0B1220;
 }
 
 .mg-tc-sub {
   margin-top: 4rpx;
-  font-size: 20rpx;
-  color: #64748B;
+  font-size: 23rpx;
+  color: #475569;
 }
 
 .mg-role-row {
@@ -455,9 +455,9 @@
   text-align: center;
   padding: 14rpx 0;
   border-radius: 14rpx;
-  font-size: 23rpx;
+  font-size: 25rpx;
   font-weight: 600;
-  color: #64748B;
+  color: #475569;
   background: #F8FAFC;
   border: 1rpx solid #E2E8F0;
 }
@@ -465,7 +465,7 @@
 .mg-role-chip.on {
   background: #0F172A;
   color: #FFFFFF;
-  border-color: #0F172A;
+  border-color: #0B1220;
 }
 
 .mg-picker-row {
@@ -481,14 +481,14 @@
 }
 
 .mg-picker-k {
-  font-size: 25rpx;
-  color: #64748B;
+  font-size: 27rpx;
+  color: #475569;
 }
 
 .mg-picker-v {
   font-size: 26rpx;
   font-weight: 600;
-  color: #0F172A;
+  color: #0B1220;
 }
 
 .mg-sel-scroll {
@@ -505,9 +505,9 @@
 .mg-sel-item {
   padding: 10rpx 18rpx;
   border-radius: 14rpx;
-  font-size: 22rpx;
+  font-size: 24rpx;
   font-weight: 600;
-  color: #64748B;
+  color: #475569;
   background: #F1F5F9;
   border: 1rpx solid transparent;
 }

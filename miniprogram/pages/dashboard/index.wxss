@@ -39,13 +39,13 @@
 .d-game-name {
   font-size: 30rpx;
   font-weight: 700;
-  color: #0F172A;
+  color: #0B1220;
 }
 
 .d-game-sub {
   margin-top: 4rpx;
-  font-size: 21rpx;
-  color: #94A3B8;
+  font-size: 24rpx;
+  color: #475569;
 }
 
 .d-rel-btn {
@@ -54,7 +54,7 @@
   border-radius: 14rpx;
   background: #0F172A;
   color: #FFFFFF;
-  font-size: 22rpx;
+  font-size: 24rpx;
   font-weight: 600;
 }
 
@@ -80,13 +80,13 @@
 }
 
 .d-hero-k {
-  font-size: 20rpx;
-  color: #64748B;
+  font-size: 23rpx;
+  color: #475569;
   font-weight: 500;
 }
 
 .d-hero-d {
-  font-size: 18rpx;
+  font-size: 22rpx;
   font-weight: 600;
 }
 
@@ -99,14 +99,14 @@
 }
 
 .d-hero-d.neutral {
-  color: #94A3B8;
+  color: #475569;
 }
 
 .d-hero-v {
   margin-top: 8rpx;
   font-size: 34rpx;
   font-weight: 700;
-  color: #0F172A;
+  color: #0B1220;
   line-height: 1.1;
   letter-spacing: -0.5rpx;
   white-space: nowrap;
@@ -187,13 +187,13 @@
 .d-pillar-title {
   font-size: 28rpx;
   font-weight: 700;
-  color: #0F172A;
+  color: #0B1220;
   letter-spacing: -0.3rpx;
 }
 
 .d-pillar-meta {
-  font-size: 20rpx;
-  color: #94A3B8;
+  font-size: 23rpx;
+  color: #475569;
   white-space: nowrap;
 }
 
@@ -206,7 +206,7 @@
 }
 
 .d-tag-xs {
-  font-size: 18rpx;
+  font-size: 22rpx;
   padding: 4rpx 12rpx;
 }
 
@@ -222,14 +222,14 @@
 .d-mini-opt {
   padding: 6rpx 14rpx;
   border-radius: 9rpx;
-  font-size: 20rpx;
+  font-size: 23rpx;
   font-weight: 600;
-  color: #64748B;
+  color: #475569;
 }
 
 .d-mini-opt.on {
   background: #FFFFFF;
-  color: #0F172A;
+  color: #0B1220;
   box-shadow: 0 2rpx 6rpx rgba(15, 23, 42, 0.08);
 }
 
@@ -255,8 +255,8 @@
 }
 
 .d-kpi-label {
-  font-size: 21rpx;
-  color: #64748B;
+  font-size: 24rpx;
+  color: #475569;
   font-weight: 500;
   white-space: nowrap;
   overflow: hidden;
@@ -265,7 +265,7 @@
 
 .d-delta,
 .d-pill-mini {
-  font-size: 18rpx;
+  font-size: 22rpx;
   padding: 2rpx 9rpx;
   flex-shrink: 0;
 }
@@ -274,7 +274,7 @@
   margin-top: 8rpx;
   font-size: 34rpx;
   font-weight: 700;
-  color: #0F172A;
+  color: #0B1220;
   line-height: 1.15;
   letter-spacing: -0.5rpx;
   white-space: nowrap;
@@ -296,8 +296,8 @@
 
 .d-kpi-sub {
   margin-top: 6rpx;
-  font-size: 19rpx;
-  color: #94A3B8;
+  font-size: 22rpx;
+  color: #475569;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -324,7 +324,7 @@
 
 .d-seg-sm {
   height: 58rpx;
-  font-size: 22rpx;
+  font-size: 24rpx;
 }
 
 /* Online card */
@@ -350,21 +350,21 @@
   display: block;
   font-size: 30rpx;
   font-weight: 700;
-  color: #0F172A;
+  color: #0B1220;
 }
 
 .d-on-peak {
   display: block;
-  font-size: 20rpx;
-  color: #64748B;
+  font-size: 23rpx;
+  color: #475569;
   margin-top: 2rpx;
 }
 
 .d-empty-inline {
   padding: 28rpx 0;
   text-align: center;
-  font-size: 22rpx;
-  color: #94A3B8;
+  font-size: 24rpx;
+  color: #475569;
 }
 
 /* Traffic Mix */
@@ -394,7 +394,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 23rpx;
+  font-size: 25rpx;
 }
 
 .d-mix-left {
@@ -422,14 +422,14 @@
 }
 
 .d-mix-cnt {
-  color: #0F172A;
+  color: #0B1220;
   font-weight: 600;
 }
 
 .d-mix-pct {
   min-width: 78rpx;
   text-align: right;
-  color: #64748B;
+  color: #475569;
 }
 
 /* Daily & Cohort Ledger Table */
@@ -446,7 +446,7 @@
   align-items: center;
   padding: 11rpx 4rpx;
   border-bottom: 1rpx solid #EEF2F7;
-  font-size: 21rpx;
+  font-size: 24rpx;
   color: #334155;
 }
 
@@ -455,8 +455,8 @@
 }
 
 .d-pb-head {
-  font-size: 19rpx;
-  color: #94A3B8;
+  font-size: 22rpx;
+  color: #475569;
   font-weight: 600;
   padding-top: 6rpx;
 }
@@ -467,7 +467,7 @@
   padding: 11rpx 12rpx;
   border-radius: 12rpx;
   font-weight: 700;
-  color: #0F172A;
+  color: #0B1220;
   border-bottom: none;
 }
 
@@ -511,6 +511,6 @@
   border-radius: 14rpx;
   background: #F1F5F9;
   color: #475569;
-  font-size: 22rpx;
+  font-size: 24rpx;
   font-weight: 600;
 }

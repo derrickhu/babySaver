@@ -5,7 +5,7 @@
       <view>
         <view class="r-hero-title">版本与发布中心</view>
         <view class="r-hero-sub">
-          {{platform === 'douyin' ? '抖音测试码直连验收 · 提审与发外网人工可控' : '体验服直连验收 · 外网灰度与强更闸门'}}
+          {{platform === 'douyin' ? '抖音测试码直连验收 · 提审与发外网人工可控' : '第三方平台直连提审 · 手机一键发外网与灰度'}}
         </view>
       </view>
       <view class="r-sync-btn" hover-class="tap-scale" bindtap="onRefreshWechat">
@@ -43,11 +43,40 @@
         <text class="r-stat-v num {{stats.pendingQa > 0 ? 'warn' : ''}}">{{stats.pendingQa}}</text>
         <text class="r-stat-k">待验收</text>
       </view>
-      <view class="r-stat">
-        <text class="r-stat-v num">{{stats.authCount}}</text>
-        <text class="r-stat-k">{{platform === 'douyin' ? '服务商授权' : '直发授权'}}</text>
+      <view class="r-stat r-stat-tap" hover-class="tap-scale" bindtap="openWxPlatformSheet">
+        <text class="r-stat-v num {{stats.authCount > 0 ? 'ok' : 'warn'}}">{{stats.authCount}}</text>
+        <text class="r-stat-k">{{platform === 'douyin' ? '服务商授权' : '直发授权 ›'}}</text>
       </view>
     </view>
+  </view>
+
+  <!-- WeChat Third-Party Open Platform Live Strip -->
+  <view
+    wx:if="{{platform === 'wechat'}}"
+    class="r-tp-banner {{openPlatform.has_verify_ticket ? (openPlatform.authorized_count > 0 ? 'ready' : 'ticket') : 'wait'}}"
+    hover-class="tap-fade"
+    bindtap="openWxPlatformSheet"
+  >
+    <view class="r-tp-copy">
+      <view class="r-tp-title">
+        <block wx:if="{{openPlatform.has_verify_ticket && openPlatform.authorized_count > 0}}">
+          ✓ 微信第三方直发已就绪（{{openPlatform.authorized_count}}/{{openPlatform.total_wechat_games || 15}} 款已授权）
+        </block>
+        <block wx:elif="{{openPlatform.has_verify_ticket}}">
+          ✓ 第三方平台已连通（{{openPlatform.component_app_id}}）· 点此一键授权小游戏
+        </block>
+        <block wx:elif="{{openPlatform.configured}}">
+          ⏳ 第三方平台已接入（{{openPlatform.component_app_id}}）· 点此触发推 Ticket 与授权
+        </block>
+        <block wx:else>
+          微信第三方直发平台 · 点此查看配置与授权
+        </block>
+      </view>
+      <view class="r-tp-sub">
+        {{openPlatform.has_verify_ticket ? '已授权小游戏可直接在本小程序提交微信审核、撤审、灰度与全量发外网' : '点此检查白名单 IP、触发微信推送 Ticket 并生成微信内一键授权链接'}}
+      </view>
+    </view>
+    <view class="r-tp-cta">授权管理 ›</view>
   </view>
 
   <!-- Search + Filter Strip -->
@@ -57,7 +86,7 @@
       <input
         class="r-search-inp"
         placeholder="搜索游戏名称、key 或 AppID…"
-        placeholder-style="color:#94A3B8"
+        placeholder-style="color:#64748B"
         value="{{keyword}}"
         bindinput="onSearch"
       />
@@ -188,7 +217,159 @@
           hover-class="tap-scale"
           data-key="{{item.game_key}}"
           bindtap="openDetail"
-        >发布管理 ›</view>
+        >提审与发布 ›</view>
+      </view>
+    </view>
+  </view>
+
+  <!-- WeChat Third-Party Open Platform Auth Center Sheet -->
+  <view wx:if="{{wxOpenModal.visible}}" class="r-sheet-mask" bindtap="closeWxPlatformSheet">
+    <view class="r-sheet-panel" catchtap="noop">
+      <view class="r-qr-head">
+        <view>
+          <view class="r-qr-title">微信第三方平台直发中心</view>
+          <view class="r-qr-sub">AppID: {{openPlatform.component_app_id || '未配置'}}</view>
+        </view>
+        <view class="r-qr-close" bindtap="closeWxPlatformSheet">✕</view>
+      </view>
+
+      <view class="r-tp-status-box">
+        <view class="r-tp-kv">
+          <text class="r-tp-k">Ticket 票据</text>
+          <text class="r-tp-v {{openPlatform.has_verify_ticket ? 'ok' : 'warn'}}">
+            {{openPlatform.has_verify_ticket ? '✓ 已就绪 (' + (wxOpenModal.ticketTimeText || '刚刚') + ')' : '⏳ 等待微信推送'}}
+          </text>
+        </view>
+        <view class="r-tp-kv">
+          <text class="r-tp-k">已授权小游戏</text>
+          <text class="r-tp-v num">{{openPlatform.authorized_count || 0}} / {{openPlatform.total_wechat_games || 15}} 款</text>
+        </view>
+        <view wx:if="{{wxOpenModal.lastCbText}}" class="r-tp-kv">
+          <text class="r-tp-k">最近回调</text>
+          <text class="r-tp-v">{{wxOpenModal.lastCbText}}</text>
+        </view>
+        <view wx:if="{{wxOpenModal.lastCbError}}" class="r-tp-err">
+          回调异常：{{wxOpenModal.lastCbError}}
+        </view>
+      </view>
+
+      <!-- Primary Auth Actions -->
+      <view class="r-tp-btn-stack">
+        <view
+          wx:if="{{openPlatform.has_verify_ticket}}"
+          class="btn btn-block btn-emerald-solid"
+          hover-class="tap-scale"
+          data-mode="mobile"
+          bindtap="generateWxAuthUrl"
+        >一键复制「微信内授权链接」（手机直接授权）</view>
+
+        <view class="r-tp-btn-row">
+          <view
+            class="btn btn-sm btn-blue r-tp-grow"
+            hover-class="tap-scale"
+            bindtap="triggerWxTicket"
+          >触发推 Ticket / 测 IP</view>
+          <view
+            wx:if="{{openPlatform.has_verify_ticket}}"
+            class="btn btn-sm btn-ghost r-tp-grow"
+            hover-class="tap-scale"
+            data-mode="pc"
+            bindtap="generateWxAuthUrl"
+          >复制 PC 扫码链</view>
+          <view
+            class="btn btn-sm btn-ghost"
+            hover-class="tap-scale"
+            bindtap="onRefreshWechat"
+          >刷新</view>
+        </view>
+      </view>
+
+      <view wx:if="{{wxOpenModal.triggerMsg}}" class="r-tp-diag">
+        <view class="r-tp-diag-txt">{{wxOpenModal.triggerMsg}}</view>
+        <view
+          wx:if="{{wxOpenModal.triggerIp}}"
+          class="btn btn-sm btn-primary"
+          style="margin-top: 12rpx;"
+          data-val="{{wxOpenModal.triggerIp}}"
+          data-label="白名单 IP"
+          bindtap="copyTextData"
+        >复制服务器白名单 IP: {{wxOpenModal.triggerIp}}</view>
+      </view>
+
+      <!-- Authorized Games Badges -->
+      <view wx:if="{{openPlatform.authorized_games && openPlatform.authorized_games.length}}" class="r-tp-sec">
+        <view class="r-tp-sec-t">已授权小游戏（可直接提审与发外网）</view>
+        <view class="r-tp-tags">
+          <text class="pill pill-green" wx:for="{{openPlatform.authorized_games}}" wx:key="authorizer_appid">
+            ✓ {{item.display_name}}
+          </text>
+        </view>
+      </view>
+
+      <!-- Quick Copy Parameters for open.weixin.qq.com -->
+      <view class="r-tp-sec">
+        <view class="r-tp-sec-head">
+          <text class="r-tp-sec-t">开放平台开发资料速填</text>
+          <text class="r-tp-edit-link" bindtap="toggleWxOpenEdit">
+            {{wxOpenModal.editing ? '收起修改' : '修改 Token / Key'}}
+          </text>
+        </view>
+
+        <view wx:if="{{wxOpenModal.editing}}" class="r-tp-edit-box">
+          <input
+            class="r-tp-inp"
+            placeholder="消息校验 Token（须与开放平台一致）"
+            placeholder-style="color:#64748B"
+            value="{{wxOpenModal.editToken}}"
+            data-k="editToken"
+            bindinput="onWxOpenInput"
+          />
+          <input
+            class="r-tp-inp"
+            placeholder="43 位消息加解密 Key（EncodingAESKey）"
+            placeholder-style="color:#64748B"
+            value="{{wxOpenModal.editAesKey}}"
+            data-k="editAesKey"
+            bindinput="onWxOpenInput"
+          />
+          <view class="btn btn-sm btn-primary" hover-class="tap-scale" bindtap="saveWxOpenConfig">
+            保存并立即生效（免重启）
+          </view>
+        </view>
+
+        <view class="r-tp-copy-grid">
+          <view
+            class="r-tp-copy-btn"
+            hover-class="tap-scale"
+            data-val="{{openPlatform.callback_url}}"
+            data-label="授权事件 URL"
+            bindtap="copyTextData"
+          >复制授权事件 URL</view>
+          <view
+            class="r-tp-copy-btn"
+            hover-class="tap-scale"
+            data-val="{{openPlatform.event_url_template}}"
+            data-label="消息事件 URL"
+            bindtap="copyTextData"
+          >复制消息事件 URL</view>
+          <view
+            class="r-tp-copy-btn"
+            hover-class="tap-scale"
+            data-val="{{openPlatform.token}}"
+            data-label="Token"
+            bindtap="copyTextData"
+          >复制 Token</view>
+          <view
+            class="r-tp-copy-btn"
+            hover-class="tap-scale"
+            data-val="{{openPlatform.encoding_aes_key}}"
+            data-label="43位加解密 Key"
+            bindtap="copyTextData"
+          >复制 43位 Key</view>
+        </view>
+        <view class="r-tp-copy-all" hover-class="tap-scale" bindtap="copyAllWechatAppIds">
+          一键复制 15 款小游戏测试授权 AppID（填入开放平台测试授权列表）
+        </view>
       </view>
     </view>
   </view>

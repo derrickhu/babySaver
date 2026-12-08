@@ -1,7 +1,7 @@
 const api = require('../../utils/api')
 const auth = require('../../utils/auth')
 const icons = require('../../utils/game-icon')
-const { findGame } = require('../../utils/games')
+const { GAMES, findGame } = require('../../utils/games')
 const diag = require('../../utils/diag')
 
 const STAGE_LABEL = {
@@ -204,7 +204,7 @@ Page({
     skelItems: [1, 2, 3, 4],
     filteredItems: [],
     stats: {
-      total: 14,
+      total: 15,
       onlineCount: 0,
       trialCount: 0,
       pendingQa: 0,
@@ -224,6 +224,20 @@ Page({
       expireText: '',
       expired: false,
       error: '',
+    },
+    wxOpenModal: {
+      visible: false,
+      busy: false,
+      editing: false,
+      ticketTimeText: '',
+      lastCbText: '',
+      lastCbError: '',
+      triggerMsg: '',
+      triggerIp: '',
+      pcAuthUrl: '',
+      mobileAuthUrl: '',
+      editToken: '',
+      editAesKey: '',
     },
   },
 
@@ -262,9 +276,10 @@ Page({
     const isDy = platform === 'douyin'
     const dyRaw = (rawGames || []).filter((r) => Boolean(r.douyin_app_id || r.latest_douyin_release))
     const items = isDy ? dyRaw.map(mapDouyinRow) : (rawGames || []).map(mapWechatRow)
+    const op = openPlatform || {}
     const authCount = isDy
       ? Number((douyinOpenPlatform && douyinOpenPlatform.authorized_count) || 0)
-      : Number((openPlatform && openPlatform.authorized_count) || 0)
+      : Number(op.authorized_count || 0)
 
     const stats = {
       total: items.length,
@@ -284,13 +299,20 @@ Page({
       loading: false,
       refreshing: false,
       rawGames,
-      openPlatform: openPlatform || {},
+      openPlatform: op,
       douyinOpenPlatform: douyinOpenPlatform || {},
       douyinCount: dyRaw.length,
       douyinPendingTotal,
       items,
       stats,
       filteredItems: this.applyFilter(items, filter, keyword),
+      'wxOpenModal.ticketTimeText': op.ticket_updated_at ? shortDate(op.ticket_updated_at) : '',
+      'wxOpenModal.lastCbText': op.last_callback_at
+        ? `${shortDate(op.last_callback_at)} · ${op.last_callback_info_type || '-'}`
+        : '',
+      'wxOpenModal.lastCbError': op.last_callback_error || '',
+      'wxOpenModal.editToken': op.token || '',
+      'wxOpenModal.editAesKey': op.encoding_aes_key || '',
     })
   },
 
@@ -362,6 +384,153 @@ Page({
     this.setData({
       filter,
       filteredItems: this.applyFilter(this.data.items, filter, this.data.keyword),
+    })
+  },
+
+  openWxPlatformSheet() {
+    if (this.data.platform !== 'wechat') return
+    this.setData({
+      'wxOpenModal.visible': true,
+      'wxOpenModal.triggerMsg': '',
+      'wxOpenModal.triggerIp': '',
+    })
+  },
+
+  closeWxPlatformSheet() {
+    this.setData({ 'wxOpenModal.visible': false })
+  },
+
+  toggleWxOpenEdit() {
+    this.setData({ 'wxOpenModal.editing': !this.data.wxOpenModal.editing })
+  },
+
+  onWxOpenInput(e) {
+    const field = e.currentTarget.dataset.k
+    if (!field) return
+    const patch = {}
+    patch[`wxOpenModal.${field}`] = e.detail.value || ''
+    this.setData(patch)
+  },
+
+  saveWxOpenConfig() {
+    if (this.data.wxOpenModal.busy) return
+    this.setData({ 'wxOpenModal.busy': true })
+    wx.showLoading({ title: '保存配置中…', mask: true })
+    api
+      .post('/api/manage/releases/open-platform/config', {
+        token: String(this.data.wxOpenModal.editToken || '').trim(),
+        encoding_aes_key: String(this.data.wxOpenModal.editAesKey || '').trim(),
+      })
+      .then((res) => {
+        wx.hideLoading()
+        if (!res || res.ok === false) throw new Error((res && res.error) || '保存失败')
+        wx.showToast({ title: '配置已秒级生效', icon: 'success' })
+        this.setData({ 'wxOpenModal.editing': false })
+        this.load(false)
+      })
+      .catch((err) => {
+        wx.hideLoading()
+        wx.showModal({
+          title: '保存失败',
+          content: (err && err.message) || '请检查 43 位加解密 Key 格式',
+          showCancel: false,
+        })
+      })
+      .finally(() => {
+        this.setData({ 'wxOpenModal.busy': false })
+      })
+  },
+
+  triggerWxTicket() {
+    if (this.data.wxOpenModal.busy) return
+    this.setData({ 'wxOpenModal.busy': true, 'wxOpenModal.triggerMsg': '', 'wxOpenModal.triggerIp': '' })
+    wx.showLoading({ title: '触发微信推 Ticket…', mask: true })
+    api
+      .post('/api/manage/releases/open-platform/trigger-ticket', {})
+      .then((res) => {
+        wx.hideLoading()
+        this.setData({
+          'wxOpenModal.triggerMsg': (res && res.message) || '请求完成',
+          'wxOpenModal.triggerIp': (res && res.request_ip) || '',
+        })
+        if (res && res.ok) {
+          wx.showToast({ title: '已触发推送', icon: 'success' })
+          setTimeout(() => this.load(false), 3500)
+        }
+      })
+      .catch((err) => {
+        wx.hideLoading()
+        this.setData({
+          'wxOpenModal.triggerMsg': (err && err.message) || '触发失败',
+        })
+      })
+      .finally(() => {
+        this.setData({ 'wxOpenModal.busy': false })
+      })
+  },
+
+  generateWxAuthUrl(event) {
+    const mode = (event && event.currentTarget && event.currentTarget.dataset && event.currentTarget.dataset.mode) || 'mobile'
+    if (this.data.wxOpenModal.busy) return
+    this.setData({ 'wxOpenModal.busy': true })
+    wx.showLoading({ title: '生成授权链接…', mask: true })
+    api
+      .post('/api/manage/releases/open-platform/auth-url', {})
+      .then((res) => {
+        wx.hideLoading()
+        if (!res || !res.ok) throw new Error((res && res.error) || '生成失败')
+        const target = mode === 'pc' ? res.pc_auth_url : res.mobile_auth_url
+        this.setData({
+          'wxOpenModal.pcAuthUrl': res.pc_auth_url || '',
+          'wxOpenModal.mobileAuthUrl': res.mobile_auth_url || '',
+        })
+        if (target) {
+          wx.setClipboardData({
+            data: target,
+            success: () => {
+              wx.showModal({
+                title: mode === 'pc' ? '已复制 PC 扫码授权链接' : '已复制微信内授权链接',
+                content:
+                  mode === 'pc'
+                    ? '请在电脑浏览器粘贴打开，用小游戏管理员微信扫码授权（10 分钟内有效）。'
+                    : '直接粘贴发给微信「文件传输助手」并点开，选择要授权的小游戏点确认即可完成授权！',
+                showCancel: false,
+              })
+            },
+          })
+        }
+      })
+      .catch((err) => {
+        wx.hideLoading()
+        wx.showModal({
+          title: '暂未获取到 Ticket',
+          content: (err && err.message) || '请先点击上方「立即触发微信推 Ticket」并确认开放平台开发资料已保存。',
+          showCancel: false,
+        })
+      })
+      .finally(() => {
+        this.setData({ 'wxOpenModal.busy': false })
+      })
+  },
+
+  copyTextData(event) {
+    const val = event.currentTarget.dataset.val || ''
+    const label = event.currentTarget.dataset.label || '内容'
+    if (!val) {
+      wx.showToast({ title: `暂无${label}`, icon: 'none' })
+      return
+    }
+    wx.setClipboardData({
+      data: String(val),
+      success: () => wx.showToast({ title: `已复制${label}`, icon: 'success' }),
+    })
+  },
+
+  copyAllWechatAppIds() {
+    const ids = (GAMES || []).map((g) => g.wechatAppId).filter(Boolean).join(';')
+    wx.setClipboardData({
+      data: ids,
+      success: () => wx.showToast({ title: '已复制全部小游戏 AppID', icon: 'success' }),
     })
   },
 

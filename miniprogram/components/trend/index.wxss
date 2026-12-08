@@ -8,8 +8,8 @@
 .lg {
   display: flex;
   align-items: center;
-  color: #64748B;
-  font-size: 21rpx;
+  color: #475569;
+  font-size: 24rpx;
   font-weight: 500;
 }
 
@@ -32,8 +32,8 @@
   border-radius: 16rpx;
   background: #F8FAFC;
   border: 1rpx solid #E2E8F0;
-  color: #0F172A;
-  font-size: 22rpx;
+  color: #0B1220;
+  font-size: 24rpx;
   line-height: 1.5;
   white-space: pre-line;
   font-variant-numeric: tabular-nums;

@@ -1,10 +1,10 @@
 page {
-  background: #F3F6FB;
-  color: #0F172A;
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
-  font-size: 26rpx;
-  line-height: 1.45;
-  -webkit-font-smoothing: antialiased;
+  background: #F1F5FA;
+  color: #0B1220;
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "SF Pro Text", "HarmonyOS Sans SC", "Helvetica Neue", sans-serif;
+  font-size: 28rpx;
+  line-height: 1.5;
+  text-rendering: optimizeLegibility;
 }
 
 view, text, scroll-view, input, textarea, button {
@@ -34,17 +34,17 @@ view, text, scroll-view, input, textarea, button {
   border-radius: 28rpx;
   padding: 28rpx;
   margin-bottom: 20rpx;
-  border: 1rpx solid rgba(15, 23, 42, 0.055);
-  box-shadow: 0 6rpx 24rpx rgba(15, 23, 42, 0.04);
+  border: 1rpx solid rgba(15, 23, 42, 0.09);
+  box-shadow: 0 6rpx 22rpx rgba(15, 23, 42, 0.05);
 }
 
 .card-tight {
   background: #FFFFFF;
   border-radius: 26rpx;
-  padding: 22rpx 24rpx;
+  padding: 24rpx 24rpx;
   margin-bottom: 18rpx;
-  border: 1rpx solid rgba(15, 23, 42, 0.055);
-  box-shadow: 0 6rpx 24rpx rgba(15, 23, 42, 0.04);
+  border: 1rpx solid rgba(15, 23, 42, 0.09);
+  box-shadow: 0 6rpx 22rpx rgba(15, 23, 42, 0.05);
 }
 
 /* Executive dark hero header */
@@ -91,24 +91,26 @@ view, text, scroll-view, input, textarea, button {
 }
 
 .sec-title {
-  font-size: 30rpx;
+  font-size: 32rpx;
   font-weight: 700;
-  color: #0F172A;
-  letter-spacing: -0.4rpx;
+  color: #0B1220;
+  letter-spacing: -0.2rpx;
 }
 
 .sec-sub {
-  font-size: 22rpx;
-  color: #64748B;
-  margin-top: 4rpx;
+  font-size: 24rpx;
+  font-weight: 500;
+  color: #475569;
+  margin-top: 6rpx;
+  line-height: 1.45;
 }
 
 .sec-badge {
-  font-size: 20rpx;
+  font-size: 22rpx;
   font-weight: 600;
-  color: #475569;
-  background: #F1F5F9;
-  padding: 6rpx 14rpx;
+  color: #334155;
+  background: #E2E8F0;
+  padding: 6rpx 16rpx;
   border-radius: 999rpx;
 }
 
@@ -117,9 +119,9 @@ view, text, scroll-view, input, textarea, button {
   display: inline-flex;
   align-items: center;
   gap: 6rpx;
-  font-size: 20rpx;
+  font-size: 22rpx;
   font-weight: 600;
-  padding: 6rpx 14rpx;
+  padding: 6rpx 16rpx;
   border-radius: 999rpx;
   line-height: 1.25;
   white-space: nowrap;
@@ -172,29 +174,29 @@ view, text, scroll-view, input, textarea, button {
   align-items: center;
   justify-content: center;
   gap: 8rpx;
-  height: 68rpx;
+  height: 72rpx;
   border-radius: 15rpx;
-  font-size: 25rpx;
+  font-size: 27rpx;
   font-weight: 600;
-  color: #64748B;
+  color: #475569;
   transition: all 140ms ease;
 }
 
 .seg-item.on {
   background: #FFFFFF;
-  color: #0F172A;
-  box-shadow: 0 4rpx 12rpx rgba(15, 23, 42, 0.08);
+  color: #0B1220;
+  box-shadow: 0 4rpx 12rpx rgba(15, 23, 42, 0.1);
 }
 
 .seg-dot {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 30rpx;
-  height: 30rpx;
+  min-width: 32rpx;
+  height: 32rpx;
   padding: 0 8rpx;
   border-radius: 999rpx;
-  font-size: 19rpx;
+  font-size: 21rpx;
   font-weight: 700;
   background: #E11D48;
   color: #FFFFFF;
@@ -206,27 +208,27 @@ view, text, scroll-view, input, textarea, button {
   align-items: center;
   justify-content: center;
   gap: 8rpx;
-  height: 76rpx;
-  padding: 0 26rpx;
+  height: 80rpx;
+  padding: 0 28rpx;
   border-radius: 18rpx;
-  font-size: 25rpx;
+  font-size: 27rpx;
   font-weight: 600;
   border: 1rpx solid transparent;
   transition: transform 100ms ease, opacity 100ms ease;
 }
 
 .btn-sm {
-  height: 62rpx;
-  padding: 0 20rpx;
-  border-radius: 15rpx;
-  font-size: 23rpx;
+  height: 68rpx;
+  padding: 0 22rpx;
+  border-radius: 16rpx;
+  font-size: 25rpx;
 }
 
 .btn-block {
   width: 100%;
-  height: 84rpx;
+  height: 88rpx;
   border-radius: 20rpx;
-  font-size: 27rpx;
+  font-size: 29rpx;
 }
 
 .btn-primary {
@@ -285,21 +287,21 @@ view, text, scroll-view, input, textarea, button {
 }
 
 .state-title {
-  font-size: 28rpx;
-  font-weight: 600;
-  color: #334155;
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #1E293B;
 }
 
 .state-sub {
-  margin-top: 10rpx;
-  font-size: 23rpx;
-  color: #94A3B8;
-  line-height: 1.6;
+  margin-top: 12rpx;
+  font-size: 25rpx;
+  color: #475569;
+  line-height: 1.65;
 }
 
 .error-box {
   background: #FFF1F2;
-  border: 1rpx solid #FECDD3;
+  border: 1rpx solid #FDA4AF;
   border-radius: 24rpx;
   padding: 26rpx;
   margin-bottom: 20rpx;
@@ -311,9 +313,10 @@ view, text, scroll-view, input, textarea, button {
 
 .error-text {
   flex: 1;
-  color: #BE123C;
-  font-size: 24rpx;
-  line-height: 1.5;
+  color: #9F1239;
+  font-size: 26rpx;
+  font-weight: 500;
+  line-height: 1.55;
 }
 
 .loading-pulse {
@@ -323,28 +326,28 @@ view, text, scroll-view, input, textarea, button {
 
 .divider {
   height: 1rpx;
-  background: #EDF2F7;
+  background: #E2E8F0;
   margin: 20rpx 0;
 }
 
 .muted {
-  color: #64748B;
+  color: #475569;
 }
 
 .up {
-  color: #059669;
+  color: #047857;
 }
 
 .down {
-  color: #E11D48;
+  color: #BE123C;
 }
 
 .badge {
   display: inline-flex;
   align-items: center;
-  padding: 4rpx 14rpx;
+  padding: 5rpx 15rpx;
   border-radius: 999rpx;
-  font-size: 20rpx;
+  font-size: 22rpx;
   font-weight: 600;
 }
 

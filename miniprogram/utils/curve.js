@@ -99,9 +99,9 @@ function roundRect(ctx, x, y, w, h, r) {
 function drawPill(ctx, x, y, text, color, width) {
   if (!text) return
   ctx.save()
-  ctx.font = '12px PingFang SC, sans-serif'
-  const w = Math.ceil(ctx.measureText(String(text)).width) + 16
-  const h = 22
+  ctx.font = '600 13px -apple-system, "PingFang SC", sans-serif'
+  const w = Math.ceil(ctx.measureText(String(text)).width) + 18
+  const h = 24
   let left = x - w / 2
   left = Math.max(6, Math.min(left, width - w - 6))
   let top = y - h - 10
@@ -125,7 +125,7 @@ function drawTrend(ctx, width, height, spec) {
   const axis = spec.axis || 'yuan'
   const count = Math.max(labels.length, primary.length, 1)
   ctx.clearRect(0, 0, width, height)
-  const pad = { l: 40, r: 14, t: 28, b: 30 }
+  const pad = { l: 44, r: 14, t: 28, b: 32 }
   const plotW = Math.max(1, width - pad.l - pad.r)
   const plotH = Math.max(1, height - pad.t - pad.b)
   let max = 0
@@ -147,10 +147,10 @@ function drawTrend(ctx, width, height, spec) {
   }
 
   ctx.save()
-  ctx.strokeStyle = '#E2E8F0'
+  ctx.strokeStyle = '#CBD5E1'
   ctx.lineWidth = 1
-  ctx.fillStyle = '#94A3B8'
-  ctx.font = '11px PingFang SC, sans-serif'
+  ctx.fillStyle = '#475569'
+  ctx.font = '600 12px -apple-system, "PingFang SC", sans-serif'
   ctx.textAlign = 'right'
   ctx.textBaseline = 'middle'
   for (let tick = 0; tick <= 3; tick += 1) {

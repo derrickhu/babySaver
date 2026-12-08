@@ -52,6 +52,7 @@ Page({
     detail: null,
     activeAppId: '',
     thirdPartyAuthorized: false,
+    wxOpenReady: false,
     authTagText: '稳定Token',
     consoleUrl: '',
     slots: {
@@ -71,6 +72,13 @@ Page({
       testChannel: '',
       expireText: '',
       expired: false,
+    },
+    auditModal: {
+      visible: false,
+      releaseId: 0,
+      version: '',
+      desc: '',
+      autoApproveQa: false,
     },
     releases: [],
     historyVersions: [],
@@ -164,6 +172,41 @@ Page({
     })
   },
 
+  onQuickAuthorizeWechat() {
+    if (this.data.busy) return
+    this.setData({ busy: true })
+    wx.showLoading({ title: '生成授权链接…', mask: true })
+    api
+      .post('/api/manage/releases/open-platform/auth-url', {})
+      .then((res) => {
+        wx.hideLoading()
+        if (!res || !res.ok || !res.mobile_auth_url) {
+          throw new Error((res && res.error) || '暂未收到微信 Ticket，请先在版本中心顶部点「授权管理 → 触发推 Ticket」')
+        }
+        wx.setClipboardData({
+          data: res.mobile_auth_url,
+          success: () => {
+            wx.showModal({
+              title: '已复制微信内一键授权链接',
+              content: '粘贴发送给微信「文件传输助手」并点开，选择本小游戏确认授权后，回来点「同步微信」即可一键直连提审与发外网！',
+              showCancel: false,
+            })
+          },
+        })
+      })
+      .catch((err) => {
+        wx.hideLoading()
+        wx.showModal({
+          title: '无法生成授权链接',
+          content: (err && err.message) || '请先检查第三方平台 Ticket 状态',
+          showCancel: false,
+        })
+      })
+      .finally(() => {
+        this.setData({ busy: false })
+      })
+  },
+
   loadQrCodes(gameKey, platform) {
     if (!gameKey) return Promise.resolve()
     this.setData({ 'qr.loading': true })
@@ -221,6 +264,7 @@ Page({
 
         const wl = res.wechat_live || {}
         const dl = res.douyin_live || {}
+        const op = res.open_platform || {}
         const releases = (res.releases || []).map((item) => {
           const st = getStageMeta(item.stage, platform)
           return Object.assign({}, item, {
@@ -307,7 +351,7 @@ Page({
                 ? wl.audit_status.reason
                 : thirdPartyAuthorized
                   ? '第三方直连已通'
-                  : '待第三方授权同步',
+                  : '待授权直连同步',
             expVer: expVer ? `v${expVer}` : '待上传',
             expSub: firstRel
               ? `${firstRel.stageText} · ${firstRel.timeText}`
@@ -326,6 +370,7 @@ Page({
           detail: res,
           activeAppId,
           thirdPartyAuthorized,
+          wxOpenReady: Boolean(op.configured && op.has_verify_ticket),
           authTagText,
           consoleUrl,
           slots,
@@ -421,7 +466,7 @@ Page({
         } else {
           wx.showToast({ title: '操作成功', icon: 'success' })
         }
-        this.load(false)
+        this.load(true)
         return true
       })
       .catch((err) => {
@@ -481,25 +526,44 @@ Page({
     })
   },
 
-  onSubmitAudit(e) {
-    const id = e.currentTarget.dataset.id
-    const ver = e.currentTarget.dataset.ver
-    const isDy = this.data.platform === 'douyin'
-    wx.showModal({
-      title: `提交${isDy ? '抖音' : '微信'}审核 v${ver}？`,
-      content: isDy
-        ? '已授权抖音第三方服务商将直接调 OpenAPI 提审；未授权则同步台账并复制提审摘要。'
-        : '已授权第三方平台将直接提审微信；未授权则同步台账并复制提审摘要。',
-      success: (m) => {
-        if (!m.confirm) return
-        this.runAction('提审中…', () =>
-          api.post(`/api/manage/releases/${id}/submit-audit`, {
-            actor: '胡毅(小程序)',
-            source: 'miniprogram',
-          }),
-        )
+  openAuditModal(e) {
+    const id = Number(e.currentTarget.dataset.id || 0)
+    const ver = e.currentTarget.dataset.ver || ''
+    const desc = e.currentTarget.dataset.desc || `v${ver} 版本优化与体验升级`
+    const autoApproveQa = e.currentTarget.dataset.auto === '1'
+    this.setData({
+      auditModal: {
+        visible: true,
+        releaseId: id,
+        version: ver,
+        desc,
+        autoApproveQa,
       },
     })
+  },
+
+  closeAuditModal() {
+    this.setData({ 'auditModal.visible': false })
+  },
+
+  noop() {},
+
+  onAuditDescInput(e) {
+    this.setData({ 'auditModal.desc': e.detail.value || '' })
+  },
+
+  confirmSubmitAudit() {
+    const modal = this.data.auditModal
+    if (!modal.releaseId) return
+    this.setData({ 'auditModal.visible': false })
+    this.runAction('正在提交审核…', () =>
+      api.post(`/api/manage/releases/${modal.releaseId}/submit-audit`, {
+        actor: '胡毅(小程序)',
+        version_desc: String(modal.desc || '').trim() || `v${modal.version} 版本更新`,
+        auto_approve_qa: Boolean(modal.autoApproveQa),
+        source: 'miniprogram',
+      }),
+    )
   },
 
   onUndoAudit(e) {
@@ -530,14 +594,14 @@ Page({
       content: isTp
         ? isDy
           ? '将直调抖音 /openapi/v1/microapp/package/release 全量发外网，并同步更新小游戏端最新版本闸门。'
-          : '将直调微信 /wxa/release 全量发外网，并同步更新小游戏端最新版本闸门。'
+          : '将直调微信 /wxa/release 立即全量发外网，并同步更新小游戏端最新版本闸门。'
         : isDy
           ? '将立即更新小游戏端最新版本号；若已在抖音开放平台点发布，可紧接着确认闭环。'
-          : '将立即更新小游戏端最新版本号；若已在微信 MP 点发布，可紧接着确认闭环。',
+          : '当前小游戏尚未授权第三方平台，将先更新端内闸门；授权第三方平台后此处可一键直调微信发外网。',
       success: (m) => {
         if (!m.confirm) return
         this.runAction(
-          '发布中…',
+          '发布外网中…',
           () =>
             api.post(`/api/manage/releases/${id}/publish`, {
               mode: 'full',

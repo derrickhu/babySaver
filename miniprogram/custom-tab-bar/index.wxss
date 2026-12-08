@@ -31,13 +31,13 @@
   align-items: center;
   justify-content: center;
   border-radius: 28rpx;
-  color: #64748B;
+  color: #475569;
   transition: background 140ms ease, color 140ms ease, transform 100ms ease;
 }
 
 .dock-item.on {
   background: #EFF6FF;
-  color: #2563EB;
+  color: #1D4ED8;
 }
 
 .dock-hover {
@@ -53,10 +53,10 @@
 
 .dock-txt {
   margin-top: 4rpx;
-  font-size: 20rpx;
-  font-weight: 600;
-  letter-spacing: 0.4rpx;
-  line-height: 1.1;
+  font-size: 22rpx;
+  font-weight: 700;
+  letter-spacing: 0.2rpx;
+  line-height: 1.15;
 }
 
 /* Geometric crisp CSS icons (zero PNG assets, retina-sharp) */
