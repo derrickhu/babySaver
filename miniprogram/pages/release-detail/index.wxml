@@ -94,7 +94,7 @@
           <view wx:if="{{item.description}}" class="rd-rel-desc">{{item.description}}</view>
           <view wx:if="{{item.wx_audit_reason}}" class="rd-rel-err">{{item.wx_audit_reason}}</view>
 
-          <!-- 微信：自管可靠状态流（待提审 → 已提审 [可去小程序助手发布外网 / 重新提审 / 标记已发外网] → 已发外网） -->
+          <!-- 微信：待提审 → 已提审 → 待发外网（置顶提醒） → 已发外网 -->
           <block wx:if="{{platform === 'wechat'}}">
             <view class="rd-rel-acts" wx:if="{{item.canSubmit}}">
               <view
@@ -107,15 +107,23 @@
               >提交审核</view>
             </view>
 
-            <view class="rd-audit-box" wx:elif="{{item.inAudit || item.canPublish}}">
+            <view class="rd-audit-box" wx:elif="{{item.inAudit}}">
+              <view wx:if="{{item.elapsedText}}" class="rd-audit-elapsed">已提审 {{item.elapsedText}}</view>
               <view class="rd-rel-acts">
                 <view
-                  class="btn btn-block btn-emerald-solid"
+                  class="btn btn-sm btn-purple rd-act-grow"
                   hover-class="tap-scale"
                   data-id="{{item.id}}"
                   data-ver="{{item.version}}"
-                  bindtap="onWechatPublish"
-                >发布外网</view>
+                  bindtap="onMarkWechatApproved"
+                >标为待发外网</view>
+                <view
+                  class="btn btn-sm btn-emerald-solid rd-act-grow"
+                  hover-class="tap-scale"
+                  data-id="{{item.id}}"
+                  data-ver="{{item.version}}"
+                  bindtap="onMarkWechatReleased"
+                >已发外网</view>
               </view>
               <view class="rd-rel-acts">
                 <view
@@ -126,13 +134,29 @@
                   data-desc="{{item.description}}"
                   bindtap="openAuditModal"
                 >重新提审</view>
+              </view>
+            </view>
+
+            <view class="rd-audit-box" wx:elif="{{item.canPublish}}">
+              <view class="rd-ready-note">已过审，请前往微信公众平台发布外网</view>
+              <view class="rd-rel-acts">
+                <view
+                  class="btn btn-block btn-emerald-solid"
+                  hover-class="tap-scale"
+                  data-id="{{item.id}}"
+                  data-ver="{{item.version}}"
+                  bindtap="onMarkWechatReleased"
+                >已发外网</view>
+              </view>
+              <view class="rd-rel-acts">
                 <view
                   class="btn btn-sm btn-ghost rd-act-grow"
                   hover-class="tap-scale"
                   data-id="{{item.id}}"
                   data-ver="{{item.version}}"
-                  bindtap="onMarkWechatReleased"
-                >标记已发外网</view>
+                  data-desc="{{item.description}}"
+                  bindtap="openAuditModal"
+                >重新提审</view>
               </view>
             </view>
 
@@ -242,14 +266,13 @@
     </view>
   </view>
 
-  <!-- WeChat MiniProgram Helper Modal -->
+  <!-- WeChat MiniProgram Helper Modal (for checking audit status) -->
   <view wx:if="{{wxHelperModal.visible}}" class="rd-job-mask" bindtap="closeWxHelperModal">
     <view class="rd-job-sheet" catchtap="noop">
       <view class="rd-job-head">
         <view class="rd-job-head-l">
           <view class="rd-job-title-row">
-            <text class="rd-job-title">{{wxHelperModal.releaseId ? '发布外网' : '小程序助手'}}</text>
-            <text wx:if="{{wxHelperModal.version}}" class="rd-job-ver num">v{{wxHelperModal.version}}</text>
+            <text class="rd-job-title">小程序助手</text>
           </view>
         </view>
         <view class="rd-job-close" bindtap="closeWxHelperModal">✕</view>
@@ -266,19 +289,11 @@
             bindtap="previewWxHelperCode"
           />
         </view>
-        <view class="rd-helper-hint">
-          {{wxHelperModal.releaseId ? '长按识别小程序码，进入「小程序助手」发布' : '长按识别小程序码，进入「小程序助手」'}}
-        </view>
+        <view class="rd-helper-hint">长按识别进入「小程序助手」，查看审核进度</view>
       </view>
 
       <view class="rd-job-foot">
         <view class="btn btn-sm btn-ghost rd-job-fbtn" hover-class="tap-scale" bindtap="closeWxHelperModal">关闭</view>
-        <view
-          wx:if="{{wxHelperModal.releaseId}}"
-          class="btn btn-sm btn-emerald-solid rd-job-fbtn"
-          hover-class="tap-scale"
-          bindtap="confirmWxHelperReleased"
-        >已发外网</view>
       </view>
     </view>
   </view>

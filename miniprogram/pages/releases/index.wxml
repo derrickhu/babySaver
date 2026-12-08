@@ -16,18 +16,67 @@
         class="r-plat-tab {{platform === 'wechat' ? 'on' : ''}}"
         data-p="wechat"
         bindtap="onSwitchPlatform"
-      >微信 ({{wechatCount}})</view>
+      >
+        <text>微信 ({{wechatCount}})</text>
+        <text wx:if="{{wechatReadyCount > 0}}" class="r-plat-badge purple">{{wechatReadyCount}}</text>
+      </view>
       <view
         class="r-plat-tab {{platform === 'douyin' ? 'on' : ''}}"
         data-p="douyin"
         bindtap="onSwitchPlatform"
-      >抖音 ({{douyinCount}})</view>
+      >
+        <text>抖音 ({{douyinCount}})</text>
+        <text wx:if="{{douyinReadyCount > 0}}" class="r-plat-badge purple">{{douyinReadyCount}}</text>
+      </view>
     </view>
 
     <!-- Only show connection warning if offline -->
     <view wx:if="{{!runnerActiveForPlatform}}" class="r-runner-bar">
       <view class="r-runner-dot"></view>
       <text class="r-runner-txt">发版服务离线</text>
+    </view>
+  </view>
+
+  <!-- Top Action Alerts: 待发外网 & 已提审 -->
+  <view wx:if="{{readyPublishList.length}}" class="r-alert-card purple">
+    <view class="r-alert-head">
+      <text class="r-alert-title purple">待发外网 ({{readyPublishList.length}})</text>
+      <text class="r-alert-sub">{{platform === 'wechat' ? '可前往公众平台发布' : '审核已过可发布'}}</text>
+    </view>
+    <view class="r-alert-chips">
+      <view
+        class="r-alert-chip purple"
+        wx:for="{{readyPublishList}}"
+        wx:key="game_key"
+        hover-class="tap-scale"
+        data-key="{{item.game_key}}"
+        bindtap="openDetail"
+      >
+        <text class="r-alert-cname">{{item.display_name}}</text>
+        <text wx:if="{{item.version}}" class="r-alert-cver num">v{{item.version}}</text>
+        <text class="r-alert-cgo">›</text>
+      </view>
+    </view>
+  </view>
+
+  <view wx:if="{{inAuditList.length}}" class="r-alert-card amber">
+    <view class="r-alert-head">
+      <text class="r-alert-title amber">{{platform === 'douyin' ? '审核中' : '已提审'}} ({{inAuditList.length}})</text>
+      <text class="r-alert-sub">点游戏跟进或标待发外网</text>
+    </view>
+    <view class="r-alert-chips">
+      <view
+        class="r-alert-chip amber"
+        wx:for="{{inAuditList}}"
+        wx:key="game_key"
+        hover-class="tap-scale"
+        data-key="{{item.game_key}}"
+        bindtap="openDetail"
+      >
+        <text class="r-alert-cname">{{item.display_name}}</text>
+        <text wx:if="{{item.elapsedText}}" class="r-alert-ctime">{{item.elapsedText}}</text>
+        <text class="r-alert-cgo">›</text>
+      </view>
     </view>
   </view>
 

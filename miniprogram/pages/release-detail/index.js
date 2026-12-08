@@ -61,6 +61,18 @@ function fmtTime(ts) {
   return `${m}-${day} ${h}:${min}`
 }
 
+function fmtElapsed(ts) {
+  if (!ts) return ''
+  const diffMin = Math.max(0, Math.floor((Date.now() - Number(ts)) / 60000))
+  if (diffMin < 1) return '刚刚'
+  if (diffMin < 60) return `${diffMin}分钟`
+  const hours = Math.floor(diffMin / 60)
+  if (hours < 24) return `${hours}小时`
+  const days = Math.floor(hours / 24)
+  const rem = hours % 24
+  return rem > 0 ? `${days}天${rem}小时` : `${days}天`
+}
+
 function resolveWxHelperTarget() {
   const cfgShort = String(config.wxMpHelperShortLink || '').trim()
   const cfgAppId = String(config.wxMpHelperAppId || '').trim()
@@ -123,8 +135,6 @@ Page({
     qrModalVisible: false,
     wxHelperModal: {
       visible: false,
-      releaseId: 0,
-      version: '',
       qrSrc: WX_HELPER_CODE_CDN,
     },
     qr: {
@@ -181,21 +191,6 @@ Page({
   onShow() {
     if (this.data.jobModal && this.data.jobModal.visible && !this.data.jobModal.finished && this.data.jobModal.jobId) {
       this.startJobPolling(this.data.jobModal.jobId)
-    }
-    // 从微信「小程序助手」发外网返回后，顺手一键确认更新状态
-    if (this._pendingWxPublish) {
-      const pending = this._pendingWxPublish
-      this._pendingWxPublish = null
-      wx.showModal({
-        title: `v${pending.version} 已发布外网？`,
-        content: '如已在小程序助手完成发布，点确认即可同步记录。',
-        confirmText: '已发外网',
-        cancelText: '暂未发布',
-        success: (m) => {
-          if (!m.confirm) return
-          this.markReleased(pending.id)
-        },
-      })
     }
   },
 
@@ -479,6 +474,7 @@ Page({
             stageText: st.text,
             stageTone: st.tone,
             timeText: fmtTime(item.updated_at),
+            elapsedText: inAudit ? fmtElapsed(item.updated_at) : '',
             autoPublishOnApprove,
             canSubmit,
             inAudit,
@@ -656,27 +652,30 @@ Page({
     )
   },
 
+  onMarkWechatApproved(e) {
+    const id = Number(e.currentTarget.dataset.id || 0)
+    const ver = e.currentTarget.dataset.ver || ''
+    if (!id) return
+    this.runAction('更新状态…', () =>
+      api.post(`/api/manage/releases/${id}/sync-stage`, {
+        stage: 'audit_approved',
+        note: `v${ver} 审核通过，待去微信公众平台发布外网`,
+        actor: '胡毅(小程序)',
+        source: 'miniprogram',
+      }),
+    )
+  },
+
   onMarkWechatReleased(e) {
     const id = Number(e.currentTarget.dataset.id || 0)
     const ver = e.currentTarget.dataset.ver || ''
     if (!id) return
     wx.showModal({
       title: `标记 v${ver} 已发外网？`,
-      content: '确认已在小程序助手发布后点确定。',
+      content: '确认已在微信公众平台发布后点确定。',
       success: (m) => {
         if (!m.confirm) return
         this.markReleased(id)
-      },
-    })
-  },
-
-  openWxHelperModal(releaseId, version) {
-    this.setData({
-      wxHelperModal: {
-        visible: true,
-        releaseId: Number(releaseId || 0),
-        version: String(version || ''),
-        qrSrc: this._wxHelperUseLocal ? WX_HELPER_CODE_LOCAL : WX_HELPER_CODE_CDN,
       },
     })
   },
@@ -688,13 +687,23 @@ Page({
         Object.assign({ envVersion: 'release' }, target, {
           fail: (err) => {
             if (err && /cancel/i.test(err.errMsg || '')) return
-            this.openWxHelperModal(0, '')
+            this.setData({
+              wxHelperModal: {
+                visible: true,
+                qrSrc: this._wxHelperUseLocal ? WX_HELPER_CODE_LOCAL : WX_HELPER_CODE_CDN,
+              },
+            })
           },
         }),
       )
       return
     }
-    this.openWxHelperModal(0, '')
+    this.setData({
+      wxHelperModal: {
+        visible: true,
+        qrSrc: this._wxHelperUseLocal ? WX_HELPER_CODE_LOCAL : WX_HELPER_CODE_CDN,
+      },
+    })
   },
 
   closeWxHelperModal() {
@@ -721,37 +730,6 @@ Page({
         }
       },
     })
-  },
-
-  confirmWxHelperReleased() {
-    const modal = this.data.wxHelperModal || {}
-    const id = Number(modal.releaseId || 0)
-    if (!id) {
-      this.closeWxHelperModal()
-      return
-    }
-    this.setData({ 'wxHelperModal.visible': false })
-    this.markReleased(id)
-  },
-
-  onWechatPublish(e) {
-    const id = Number(e.currentTarget.dataset.id || 0)
-    const ver = e.currentTarget.dataset.ver || ''
-    const target = resolveWxHelperTarget()
-    if (target) {
-      this._pendingWxPublish = { id, version: ver }
-      wx.navigateToMiniProgram(
-        Object.assign({ envVersion: 'release' }, target, {
-          fail: (err) => {
-            this._pendingWxPublish = null
-            if (err && /cancel/i.test(err.errMsg || '')) return
-            this.openWxHelperModal(id, ver)
-          },
-        }),
-      )
-      return
-    }
-    this.openWxHelperModal(id, ver)
   },
 
   onPublishFull(e) {

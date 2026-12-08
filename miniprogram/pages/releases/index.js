@@ -24,14 +24,47 @@ function shortDate(ts) {
   return `${m}-${day} ${h}:${min}`
 }
 
+function formatElapsed(ts) {
+  if (!ts) return ''
+  const diffMin = Math.max(0, Math.floor((Date.now() - Number(ts)) / 60000))
+  if (diffMin < 1) return '刚刚'
+  if (diffMin < 60) return `${diffMin}分钟`
+  const hours = Math.floor(diffMin / 60)
+  if (hours < 24) return `${hours}小时`
+  const days = Math.floor(hours / 24)
+  const rem = hours % 24
+  return rem > 0 ? `${days}天${rem}小时` : `${days}天`
+}
+
+function getActionRank(stage, dyAuditStatus) {
+  if (stage === 'audit_approved' || dyAuditStatus === 0) return 0
+  if (stage === 'audit_submitted' || dyAuditStatus === 2) return 1
+  if (stage === 'rejected' || dyAuditStatus === 1) return 2
+  if (stage === 'trial_uploaded' || stage === 'trial_verified') return 3
+  if (stage === 'released') return 4
+  return 5
+}
+
 function mapWechatRow(row) {
   const wl = row.wechat_live || {}
   const rel = row.latest_release || null
   const local = findGame(row.game_key)
   const displayName = row.display_name || (local && local.displayName) || row.game_key
+  const stage = (rel && rel.stage) || ''
   const expVer = (rel && rel.version) || wl.exp_version || ''
-  const expTime = shortDate((rel && rel.updated_at) || wl.exp_commit_time)
-  const meta = rel && STAGE_META[rel.stage] ? STAGE_META[rel.stage] : null
+  const updatedAt = Number((rel && rel.updated_at) || wl.exp_commit_time || 0)
+  const expTime = shortDate(updatedAt)
+  const elapsedText = stage === 'audit_submitted' ? formatElapsed(updatedAt) : ''
+  const meta = rel && STAGE_META[stage] ? STAGE_META[stage] : null
+  const isReadyPublish = stage === 'audit_approved'
+  const isInAudit = stage === 'audit_submitted'
+
+  let subText = [expVer ? `v${expVer}` : '', expTime].filter(Boolean).join(' · ') || row.game_key
+  if (isReadyPublish) {
+    subText = [expVer ? `v${expVer}` : '', '可去公众平台发布'].filter(Boolean).join(' · ')
+  } else if (isInAudit && elapsedText) {
+    subText = [expVer ? `v${expVer}` : '', `已提审 ${elapsedText}`].filter(Boolean).join(' · ')
+  }
 
   return {
     game_key: row.game_key,
@@ -40,9 +73,16 @@ function mapWechatRow(row) {
     wechat_app_id: row.wechat_app_id || wl.app_id || (local && local.wechatAppId) || '',
     douyin_app_id: row.douyin_app_id || (local && local.douyinAppId) || '',
     icon: icons.displaySrc(row.game_key),
+    version: expVer,
+    stage,
+    updatedAt,
+    elapsedText,
+    isReadyPublish,
+    isInAudit,
+    actionRank: getActionRank(stage, null),
     badgeText: meta ? meta.text : expVer ? '待提审' : '暂无版本',
     badgeTone: meta ? meta.tone : expVer ? 'blue' : 'muted',
-    subText: [expVer ? `v${expVer}` : '', expTime].filter(Boolean).join(' · ') || row.game_key,
+    subText,
     qrShortUrl: '',
   }
 }
@@ -53,18 +93,27 @@ function mapDouyinRow(row) {
   const local = findGame(row.game_key)
   const displayName = row.display_name || (local && local.displayName) || row.game_key
   const douyinAppId = row.douyin_app_id || dl.app_id || (local && local.douyinAppId) || ''
+  const stage = (rel && rel.stage) || ''
   const expVer = (rel && rel.version) || dl.exp_version || ''
-  const expTime = shortDate((rel && rel.updated_at) || dl.exp_commit_time)
+  const updatedAt = Number((rel && rel.updated_at) || dl.exp_commit_time || 0)
+  const expTime = shortDate(updatedAt)
   const qrShortUrl = dl.exp_qr_short_url || (rel && rel.qr_short_url) || ''
+  const dyStatus = dl.audit_status && typeof dl.audit_status.status === 'number' ? dl.audit_status.status : null
+  const isReadyPublish = stage === 'audit_approved' || dyStatus === 0
+  const isInAudit = !isReadyPublish && (stage === 'audit_submitted' || dyStatus === 2)
+  const elapsedText = isInAudit ? formatElapsed(updatedAt) : ''
 
   let badgeText = '暂无版本'
   let badgeTone = 'muted'
-  if (dl.audit_status && dl.audit_status.status_label) {
+  if (isReadyPublish) {
+    badgeText = '待发外网'
+    badgeTone = 'purple'
+  } else if (dl.audit_status && dl.audit_status.status_label) {
     badgeText = dl.audit_status.status_label
-    badgeTone = dl.audit_status.status === 1 ? 'red' : 'amber'
-  } else if (rel && STAGE_META[rel.stage]) {
-    badgeText = STAGE_META[rel.stage].text
-    badgeTone = STAGE_META[rel.stage].tone
+    badgeTone = dyStatus === 1 ? 'red' : 'amber'
+  } else if (rel && STAGE_META[stage]) {
+    badgeText = STAGE_META[stage].text
+    badgeTone = STAGE_META[stage].tone
   } else if (dl.online_version) {
     badgeText = '已发外网'
     badgeTone = 'green'
@@ -80,13 +129,20 @@ function mapDouyinRow(row) {
     wechat_app_id: row.wechat_app_id || '',
     douyin_app_id: douyinAppId,
     icon: icons.displaySrc(row.game_key),
+    version: expVer,
+    stage,
+    updatedAt,
+    elapsedText,
+    isReadyPublish,
+    isInAudit,
+    actionRank: getActionRank(stage, dyStatus),
     badgeText,
     badgeTone,
     subText:
       [
         dl.online_version ? `线上 v${dl.online_version}` : '',
         expVer ? `v${expVer}` : '',
-        expTime,
+        isInAudit && elapsedText ? `审核中 ${elapsedText}` : expTime,
       ]
         .filter(Boolean)
         .join(' · ') || row.game_key,
@@ -110,6 +166,10 @@ Page({
     runnerActiveForPlatform: true,
     wechatCount: 0,
     douyinCount: 0,
+    wechatReadyCount: 0,
+    douyinReadyCount: 0,
+    readyPublishList: [],
+    inAuditList: [],
     items: [],
     skelItems: [1, 2, 3, 4],
     filteredItems: [],
@@ -156,8 +216,32 @@ Page({
     const runnerActiveForPlatform = Boolean(
       isDy ? rs.douyin_online || rs.douyinOnline : rs.wechat_online || rs.wechatOnline,
     )
+    const wxItems = (rawGames || []).map(mapWechatRow)
     const dyRaw = (rawGames || []).filter((r) => Boolean(r.douyin_app_id || r.latest_douyin_release))
-    const items = isDy ? dyRaw.map(mapDouyinRow) : (rawGames || []).map(mapWechatRow)
+    const dyItems = dyRaw.map(mapDouyinRow)
+
+    const sortByAction = (arr) =>
+      arr.slice().sort((a, b) => {
+        if (a.actionRank !== b.actionRank) return a.actionRank - b.actionRank
+        return (b.updatedAt || 0) - (a.updatedAt || 0)
+      })
+
+    const items = sortByAction(isDy ? dyItems : wxItems)
+    const readyPublishList = items
+      .filter((x) => x.isReadyPublish)
+      .map((x) => ({
+        game_key: x.game_key,
+        display_name: x.display_name,
+        version: x.version,
+      }))
+    const inAuditList = items
+      .filter((x) => x.isInAudit)
+      .map((x) => ({
+        game_key: x.game_key,
+        display_name: x.display_name,
+        version: x.version,
+        elapsedText: x.elapsedText,
+      }))
 
     this.setData({
       platform,
@@ -170,8 +254,12 @@ Page({
         douyinOnline: Boolean(rs.douyin_online || rs.douyinOnline),
       },
       runnerActiveForPlatform,
-      wechatCount: (rawGames || []).length,
-      douyinCount: dyRaw.length,
+      wechatCount: wxItems.length,
+      douyinCount: dyItems.length,
+      wechatReadyCount: wxItems.filter((x) => x.isReadyPublish).length,
+      douyinReadyCount: dyItems.filter((x) => x.isReadyPublish).length,
+      readyPublishList,
+      inAuditList,
       items,
       filteredItems: this.applyFilter(items, keyword),
     })
