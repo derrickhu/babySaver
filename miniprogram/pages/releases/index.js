@@ -5,22 +5,19 @@ const { GAMES, findGame } = require('../../utils/games')
 const diag = require('../../utils/diag')
 
 const STAGE_LABEL = {
-  trial_uploaded: { text: '体验待验收', tone: 'amber' },
-  trial_verified: { text: '已验收可发', tone: 'blue' },
+  trial_uploaded: { text: '待提审', tone: 'blue' },
+  trial_verified: { text: '待提审', tone: 'blue' },
   audit_submitted: { text: '审核中', tone: 'blue' },
-  audit_approved: { text: '过审待发外网', tone: 'purple' },
-  gray_releasing: { text: '外网灰度中', tone: 'purple' },
+  audit_approved: { text: '已过审 · 待发布', tone: 'purple' },
+  gray_releasing: { text: '灰度发布中', tone: 'purple' },
   released: { text: '已发外网', tone: 'green' },
-  rejected: { text: '已打回', tone: 'red' },
+  rejected: { text: '审核未通过', tone: 'red' },
   rolled_back: { text: '已回滚', tone: 'muted' },
 }
 
 function stageLabel(stage, platform) {
   if (stage === 'audit_submitted') {
     return { text: platform === 'douyin' ? '抖音审核中' : '微信审核中', tone: 'blue' }
-  }
-  if (stage === 'trial_uploaded' && platform === 'douyin') {
-    return { text: '测试待验收', tone: 'amber' }
   }
   return STAGE_LABEL[stage] || { text: stage || '—', tone: 'muted' }
 }
