@@ -19,7 +19,7 @@
         <view class="rd-hero-info">
           <view class="rd-title-row">
             <text class="rd-name">{{detail.game.display_name}}</text>
-            <text class="rd-auth-tag {{thirdPartyAuthorized ? 'ok' : ''}}">
+            <text class="rd-auth-tag {{thirdPartyAuthorized || runnerOnline ? 'ok' : ''}}">
               {{authTagText}}
             </text>
           </view>
@@ -64,6 +64,26 @@
         <view class="rd-hbtn" hover-class="tap-scale" bindtap="launchRelease">正式版 ↗</view>
         <view class="rd-hbtn" hover-class="tap-scale" bindtap="syncPlatform">{{refreshing ? '同步中…' : '同步微信'}}</view>
       </view>
+
+      <!-- Live Runner Bar + Real Console Sync Trigger -->
+      <view class="rd-runner-strip {{runnerOnline ? 'on' : ''}}">
+        <view class="rd-runner-left">
+          <view class="rd-runner-dot {{runnerOnline ? 'on' : ''}}"></view>
+          <text class="rd-runner-txt">
+            {{runnerOnline ? ('执行器在线' + (runnerHostName ? ' · ' + runnerHostName : '') + ' · 提审/发版扫码直达') : '执行器离线 · 启动本机 runner 后可手机直发'}}
+          </text>
+        </view>
+        <view class="rd-runner-sync" hover-class="tap-scale" bindtap="onRunnerSync">抓取后台</view>
+      </view>
+    </view>
+
+    <!-- Active Running Job Resume Banner -->
+    <view wx:if="{{activeJobBanner}}" class="rd-job-banner" hover-class="tap-scale" bindtap="reopenActiveJob">
+      <view class="rd-job-banner-l">
+        <text class="pill pill-{{activeJobBanner.statusTone}}">{{activeJobBanner.statusLabel}}</text>
+        <text class="rd-job-banner-t">{{activeJobBanner.actionLabel}} · {{activeJobBanner.stepText}}</text>
+      </view>
+      <text class="rd-job-banner-go">查看/扫码 ›</text>
     </view>
 
     <!-- 3-Slot Platform Version Status Bento -->
@@ -187,15 +207,15 @@
             <view class="st-node {{item.step >= 1 ? 'done' : ''}}">
               <view class="st-dot"></view><text>上传</text>
             </view>
-            <view class="st-line {{item.step >= 2 ? 'done' : ''}}" />
+            <view class="st-line {{item.step >= 2 ? 'done' : ''}}"></view>
             <view class="st-node {{item.rejected ? 'err' : (item.step >= 2 ? 'done' : '')}}">
               <view class="st-dot"></view><text>{{item.rejected ? '打回' : '验收'}}</text>
             </view>
-            <view class="st-line {{item.step >= 3 && !item.rejected ? 'done' : ''}}" />
+            <view class="st-line {{item.step >= 3 && !item.rejected ? 'done' : ''}}"></view>
             <view class="st-node {{item.step >= 3 && !item.rejected ? 'done' : ''}}">
               <view class="st-dot"></view><text>提审</text>
             </view>
-            <view class="st-line {{item.step >= 4 && !item.rejected ? 'done' : ''}}" />
+            <view class="st-line {{item.step >= 4 && !item.rejected ? 'done' : ''}}"></view>
             <view class="st-node {{item.step >= 4 && !item.rejected ? 'done' : ''}}">
               <view class="st-dot"></view><text>外网</text>
             </view>
@@ -386,7 +406,7 @@
             提交{{platform === 'douyin' ? '抖音' : '微信'}}审核 · v{{auditModal.version}}
           </view>
           <view class="rd-modal-sub">
-            {{thirdPartyAuthorized ? '已授权第三方直发，确认后直接调官方 API 提审' : '未授权时同步台账并复制提审说明'}}
+            {{thirdPartyAuthorized ? '已授权第三方直发，确认后直接调官方 API 提审' : (runnerOnline ? '双端执行器在线：自动打开官方后台提审，需扫码时二维码实时推到手机' : '未授权且执行器离线时仅同步台账并复制提审说明')}}
           </view>
         </view>
         <view class="rd-modal-close" bindtap="closeAuditModal">✕</view>
@@ -402,11 +422,98 @@
         bindinput="onAuditDescInput"
       />
 
+      <view wx:if="{{platform === 'douyin'}}" class="rd-modal-switch-row">
+        <view class="rd-modal-sw-copy">
+          <text class="rd-modal-sw-t">审核通过后自动全量发外网（推荐）</text>
+          <text class="rd-modal-sw-s">开启后抖音审过立即上线，免二次手动点发布</text>
+        </view>
+        <switch checked="{{auditModal.autoPublish}}" color="#2563EB" bindchange="onAuditAutoPublishSwitch" />
+      </view>
+
       <view class="rd-modal-btns">
         <view class="btn btn-sm btn-ghost rd-act-grow" hover-class="tap-scale" bindtap="closeAuditModal">取消</view>
         <view class="btn btn-sm btn-blue rd-act-grow" hover-class="tap-scale" bindtap="confirmSubmitAudit">
           {{auditModal.autoApproveQa ? '确认验收并立即提审' : '确认提交审核'}}
         </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- Live Automation Job & Official QR Scan Relay Modal -->
+  <view wx:if="{{jobModal.visible}}" class="rd-job-mask" bindtap="closeJobModal">
+    <view class="rd-job-sheet" catchtap="noop">
+      <view class="rd-job-head">
+        <view class="rd-job-head-l">
+          <view class="rd-job-title-row">
+            <text class="rd-job-title">{{jobModal.actionLabel}}</text>
+            <text wx:if="{{jobModal.version}}" class="rd-job-ver num">v{{jobModal.version}}</text>
+          </view>
+          <view class="rd-job-sub-row">
+            <text class="pill pill-{{jobModal.statusTone}}">{{jobModal.statusLabel}}</text>
+            <text wx:if="{{jobModal.autoPublish}}" class="pill pill-purple">过审自动发外网</text>
+          </view>
+        </view>
+        <view class="rd-job-close" bindtap="closeJobModal">✕</view>
+      </view>
+
+      <view class="rd-job-step">{{jobModal.stepText}}</view>
+
+      <!-- Official QR Scan Relay Stage -->
+      <view wx:if="{{jobModal.status === 'awaiting_scan'}}" class="rd-job-qr-box">
+        <image
+          wx:if="{{jobModal.qrDataUrl}}"
+          class="rd-job-qr-img"
+          src="{{jobModal.qrDataUrl}}"
+          mode="aspectFit"
+          show-menu-by-longpress="{{true}}"
+          data-src="{{jobModal.qrDataUrl}}"
+          bindtap="previewQrImage"
+        />
+        <view wx:else class="rd-job-qr-loading">正在截取官方二维码…</view>
+        <view class="rd-job-qr-hint">{{jobModal.scanHint}}</view>
+        <view class="rd-job-qr-tip">
+          {{jobModal.platform === 'douyin' ? '提示：点击二维码放大保存，打开抖音/飞书扫一扫相册识别，扫码后本页自动继续' : '提示：长按上方二维码识别，或点击放大保存后扫一扫，扫码确认后本页自动完成'}}
+        </view>
+      </view>
+
+      <!-- Running Spinner Hint -->
+      <view wx:elif="{{jobModal.status === 'pending' || jobModal.status === 'running'}}" class="rd-job-working">
+        <view class="rd-job-spinner"></view>
+        <text class="rd-job-working-txt">执行器正在操作官方后台，若出现官方扫码弹窗将自动推送到此处…</text>
+      </view>
+
+      <!-- Succeeded Proof Screenshot & Snapshot -->
+      <view wx:elif="{{jobModal.status === 'succeeded'}}" class="rd-job-done">
+        <view wx:if="{{jobModal.snapSummary}}" class="rd-job-snap">{{jobModal.snapSummary}}</view>
+        <image
+          wx:if="{{jobModal.proofImageUrl}}"
+          class="rd-job-proof"
+          src="{{jobModal.proofImageUrl}}"
+          mode="widthFix"
+          show-menu-by-longpress="{{true}}"
+          data-src="{{jobModal.proofImageUrl}}"
+          bindtap="previewQrImage"
+        />
+        <view wx:if="{{jobModal.proofImageUrl}}" class="rd-job-qr-tip">官方后台实时回执截图（点击查看大图）</view>
+      </view>
+
+      <!-- Failed / Cancelled -->
+      <view wx:elif="{{jobModal.errorMessage}}" class="rd-job-err">
+        {{jobModal.errorMessage}}
+      </view>
+
+      <view class="rd-job-foot">
+        <view
+          wx:if="{{!jobModal.finished}}"
+          class="btn btn-sm btn-danger-soft rd-job-fbtn"
+          hover-class="tap-scale"
+          bindtap="cancelActiveJob"
+        >取消任务</view>
+        <view
+          class="btn btn-sm {{jobModal.finished ? 'btn-primary' : 'btn-ghost'}} rd-job-fbtn"
+          hover-class="tap-scale"
+          bindtap="closeJobModal"
+        >{{jobModal.finished ? '完成并刷新' : '后台继续执行'}}</view>
       </view>
     </view>
   </view>

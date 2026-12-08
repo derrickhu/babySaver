@@ -717,3 +717,341 @@
   display: flex;
   gap: 12rpx;
 }
+
+.rd-modal-switch-row {
+  margin-top: 18rpx;
+  padding: 16rpx 18rpx;
+  border-radius: 16rpx;
+  background: #F8FAFC;
+  border: 1rpx solid #E2E8F0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14rpx;
+}
+
+.rd-modal-sw-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.rd-modal-sw-t {
+  display: block;
+  font-size: 25rpx;
+  font-weight: 700;
+  color: #0F172A;
+}
+
+.rd-modal-sw-s {
+  display: block;
+  margin-top: 4rpx;
+  font-size: 21rpx;
+  color: #64748B;
+}
+
+/* Runner Status Strip in Detail Hero */
+.rd-runner-strip {
+  margin-top: 16rpx;
+  padding: 14rpx 16rpx;
+  border-radius: 16rpx;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1rpx solid rgba(255, 255, 255, 0.16);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+
+.rd-runner-strip.on {
+  background: rgba(16, 185, 129, 0.22);
+  border-color: rgba(52, 211, 153, 0.42);
+}
+
+.rd-runner-left {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+}
+
+.rd-runner-dot {
+  width: 15rpx;
+  height: 15rpx;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.45);
+  flex-shrink: 0;
+}
+
+.rd-runner-dot.on {
+  background: #34D399;
+  box-shadow: 0 0 0 6rpx rgba(52, 211, 153, 0.24);
+}
+
+.rd-runner-txt {
+  font-size: 22rpx;
+  color: rgba(255, 255, 255, 0.92);
+  line-height: 1.38;
+}
+
+.rd-runner-sync {
+  flex-shrink: 0;
+  padding: 10rpx 18rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.18);
+  color: #FFFFFF;
+  font-size: 22rpx;
+  font-weight: 600;
+}
+
+/* Active Job Resume Banner */
+.rd-job-banner {
+  margin-bottom: 18rpx;
+  padding: 18rpx 20rpx;
+  border-radius: 20rpx;
+  background: #EFF6FF;
+  border: 1rpx solid #BFDBFE;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+
+.rd-job-banner-l {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+}
+
+.rd-job-banner-t {
+  flex: 1;
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #1E3A8A;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rd-job-banner-go {
+  flex-shrink: 0;
+  font-size: 24rpx;
+  font-weight: 700;
+  color: #2563EB;
+}
+
+/* Live Automation Job & Official QR Scan Modal */
+.rd-job-mask {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 1000;
+  background: rgba(15, 23, 42, 0.68);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 28rpx;
+}
+
+.rd-job-sheet {
+  width: 100%;
+  max-height: 86vh;
+  overflow-y: auto;
+  border-radius: 28rpx;
+  background: #FFFFFF;
+  padding: 28rpx;
+  box-shadow: 0 24rpx 64rpx rgba(15, 23, 42, 0.34);
+}
+
+.rd-job-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+
+.rd-job-head-l {
+  flex: 1;
+  min-width: 0;
+}
+
+.rd-job-title-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10rpx;
+  flex-wrap: wrap;
+}
+
+.rd-job-title {
+  font-size: 32rpx;
+  font-weight: 700;
+  color: #0F172A;
+}
+
+.rd-job-ver {
+  font-size: 26rpx;
+  font-weight: 700;
+  color: #2563EB;
+}
+
+.rd-job-sub-row {
+  margin-top: 8rpx;
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  flex-wrap: wrap;
+}
+
+.rd-job-close {
+  width: 54rpx;
+  height: 54rpx;
+  border-radius: 999rpx;
+  background: #F1F5F9;
+  color: #475569;
+  font-size: 26rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.rd-job-step {
+  margin-top: 18rpx;
+  padding: 18rpx 20rpx;
+  border-radius: 16rpx;
+  background: #F8FAFC;
+  border: 1rpx solid #E2E8F0;
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #1E293B;
+  line-height: 1.5;
+}
+
+.rd-job-qr-box {
+  margin-top: 20rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.rd-job-qr-img {
+  width: 400rpx;
+  height: 400rpx;
+  border-radius: 20rpx;
+  border: 2rpx solid #E2E8F0;
+  background: #FFFFFF;
+}
+
+.rd-job-qr-loading {
+  width: 400rpx;
+  height: 400rpx;
+  border-radius: 20rpx;
+  border: 2rpx dashed #CBD5E1;
+  background: #F8FAFC;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 25rpx;
+  color: #64748B;
+}
+
+.rd-job-qr-hint {
+  margin-top: 14rpx;
+  font-size: 26rpx;
+  font-weight: 700;
+  color: #B45309;
+  line-height: 1.45;
+}
+
+.rd-job-qr-tip {
+  margin-top: 8rpx;
+  font-size: 23rpx;
+  color: #475569;
+  line-height: 1.48;
+}
+
+.rd-job-working {
+  margin-top: 24rpx;
+  padding: 36rpx 20rpx;
+  border-radius: 18rpx;
+  background: #F8FAFC;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 16rpx;
+}
+
+@keyframes rdSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.rd-job-spinner {
+  width: 54rpx;
+  height: 54rpx;
+  border-radius: 50%;
+  border: 6rpx solid #DBEAFE;
+  border-top-color: #2563EB;
+  animation: rdSpin 0.9s linear infinite;
+}
+
+.rd-job-working-txt {
+  font-size: 25rpx;
+  color: #334155;
+  line-height: 1.5;
+}
+
+.rd-job-done {
+  margin-top: 18rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.rd-job-snap {
+  width: 100%;
+  box-sizing: border-box;
+  margin-bottom: 14rpx;
+  padding: 16rpx 18rpx;
+  border-radius: 14rpx;
+  background: #ECFDF5;
+  border: 1rpx solid #A7F3D0;
+  font-size: 25rpx;
+  font-weight: 600;
+  color: #047857;
+}
+
+.rd-job-proof {
+  width: 100%;
+  border-radius: 16rpx;
+  border: 1rpx solid #E2E8F0;
+}
+
+.rd-job-err {
+  margin-top: 18rpx;
+  padding: 18rpx 20rpx;
+  border-radius: 16rpx;
+  background: #FFF1F2;
+  border: 1rpx solid #FECDD3;
+  font-size: 25rpx;
+  color: #BE123C;
+  line-height: 1.5;
+}
+
+.rd-job-foot {
+  margin-top: 22rpx;
+  display: flex;
+  gap: 12rpx;
+}
+
+.rd-job-fbtn {
+  flex: 1;
+  text-align: center;
+}

@@ -198,6 +198,14 @@ Page({
     rawGames: [],
     openPlatform: {},
     douyinOpenPlatform: {},
+    runnerStatus: {
+      online: false,
+      wechatOnline: false,
+      douyinOnline: false,
+      activeHostCount: 0,
+      hostName: '',
+    },
+    runnerActiveForPlatform: false,
     douyinCount: 0,
     douyinPendingTotal: 0,
     items: [],
@@ -272,10 +280,17 @@ Page({
     })
   },
 
-  rebuildView(platform, rawGames, openPlatform, douyinOpenPlatform, filter, keyword) {
+  rebuildView(platform, rawGames, openPlatform, douyinOpenPlatform, runnerStatus, filter, keyword) {
     const isDy = platform === 'douyin'
+    const rs = runnerStatus || {}
+    const runnerActiveForPlatform = Boolean(isDy ? rs.douyin_online || rs.douyinOnline : rs.wechat_online || rs.wechatOnline)
     const dyRaw = (rawGames || []).filter((r) => Boolean(r.douyin_app_id || r.latest_douyin_release))
-    const items = isDy ? dyRaw.map(mapDouyinRow) : (rawGames || []).map(mapWechatRow)
+    const items = (isDy ? dyRaw.map(mapDouyinRow) : (rawGames || []).map(mapWechatRow)).map((item) => {
+      if (!item.thirdPartyAuth && runnerActiveForPlatform) {
+        return Object.assign({}, item, { authBadgeText: '执行器直发' })
+      }
+      return item
+    })
     const op = openPlatform || {}
     const authCount = isDy
       ? Number((douyinOpenPlatform && douyinOpenPlatform.authorized_count) || 0)
@@ -293,6 +308,7 @@ Page({
       (s, r) => s + Number(r.douyin_pending_qa_count || 0),
       0,
     )
+    const firstHost = (rs.runners && rs.runners[0]) || null
 
     this.setData({
       platform,
@@ -301,6 +317,14 @@ Page({
       rawGames,
       openPlatform: op,
       douyinOpenPlatform: douyinOpenPlatform || {},
+      runnerStatus: {
+        online: Boolean(rs.online),
+        wechatOnline: Boolean(rs.wechat_online || rs.wechatOnline),
+        douyinOnline: Boolean(rs.douyin_online || rs.douyinOnline),
+        activeHostCount: Number(rs.runner_count || rs.activeHostCount || 0),
+        hostName: (firstHost && (firstHost.hostname || firstHost.runner_id)) || rs.hostName || '',
+      },
+      runnerActiveForPlatform,
       douyinCount: dyRaw.length,
       douyinPendingTotal,
       items,
@@ -330,6 +354,7 @@ Page({
           res.games || [],
           res.open_platform || {},
           res.douyin_open_platform || {},
+          res.runner_status || {},
           this.data.filter,
           this.data.keyword,
         )
@@ -353,6 +378,7 @@ Page({
       this.data.rawGames,
       this.data.openPlatform,
       this.data.douyinOpenPlatform,
+      this.data.runnerStatus,
       'all',
       this.data.keyword,
     )

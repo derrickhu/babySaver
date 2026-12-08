@@ -30,6 +30,14 @@
       </view>
     </view>
 
+    <!-- Live Studio Dual-Platform Release Runner Status Strip -->
+    <view class="r-runner-bar {{runnerActiveForPlatform ? 'on' : ''}}">
+      <view class="r-runner-dot {{runnerActiveForPlatform ? 'on' : ''}}"></view>
+      <text class="r-runner-txt">
+        {{runnerActiveForPlatform ? ('双端发版执行器已连线' + (runnerStatus.hostName ? ' (' + runnerStatus.hostName + ')' : '') + ' · 手机一键提审/发外网') : '发版执行器未连线 · 启动本机 runner 后可手机一键双端提审发版'}}
+      </text>
+    </view>
+
     <view class="r-stats">
       <view class="r-stat">
         <text class="r-stat-v num">{{stats.onlineCount}}<text class="r-stat-den">/{{stats.total}}</text></text>

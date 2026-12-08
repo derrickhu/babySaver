@@ -26,6 +26,65 @@ function getStageMeta(stage, platform) {
 
 const GRAY_PRESETS = [0, 10, 25, 50, 100]
 
+const JOB_ACTION_LABELS = {
+  submit_audit: '提交审核',
+  undo_audit: '撤回审核',
+  publish_full: '全量发外网',
+  publish_gray: '灰度发外网',
+  rollback: '线上版本回滚',
+  sync_status: '抓取真实后台状态',
+}
+
+const JOB_STATUS_META = {
+  pending: { label: '等待执行器接单', tone: 'blue', finished: false },
+  running: { label: '执行器操作中', tone: 'blue', finished: false },
+  awaiting_scan: { label: '等待官方扫码确认', tone: 'amber', finished: false },
+  succeeded: { label: '已完成', tone: 'green', finished: true },
+  failed: { label: '执行失败', tone: 'red', finished: true },
+  cancelled: { label: '已取消', tone: 'muted', finished: true },
+}
+
+function buildJobModalState(job, visible) {
+  const j = job || {}
+  const st = JOB_STATUS_META[j.status] || { label: j.status || '处理中', tone: 'blue', finished: false }
+  const actionLabel = JOB_ACTION_LABELS[j.action] || j.action || '自动化发布'
+  const platName = j.platform === 'douyin' ? '抖音' : '微信'
+  const snap = j.live_snapshot || null
+  let snapSummary = ''
+  if (snap) {
+    const parts = []
+    if (snap.online_version) parts.push(`线上 v${snap.online_version}`)
+    if (snap.audit_status_label) {
+      parts.push(`审核 ${snap.audit_status_label}${snap.audit_version ? ' v' + snap.audit_version : ''}`)
+    }
+    if (snap.exp_version) parts.push(`测试/体验 v${snap.exp_version}`)
+    snapSummary = parts.join(' · ')
+  }
+  return {
+    visible: Boolean(visible),
+    jobId: j.id || 0,
+    action: j.action || '',
+    actionLabel: `${platName} · ${actionLabel}`,
+    platform: j.platform || 'wechat',
+    version: j.version || '',
+    status: j.status || 'pending',
+    statusLabel: st.label,
+    statusTone: st.tone,
+    finished: st.finished,
+    stepText: j.step_text || '正在排入双端发版执行器队列…',
+    scanHint:
+      j.scan_hint ||
+      (j.platform === 'douyin'
+        ? '点击二维码放大并保存到相册，再用抖音/飞书扫一扫确认登录/操作'
+        : '长按下方二维码识别，或用微信扫码确认官方登录/发布操作'),
+    qrDataUrl: j.qr_image_data_url || '',
+    proofImageUrl: j.result_screenshot_data_url || '',
+    snapSummary,
+    errorMessage: j.error_message || '',
+    autoPublish: Boolean(j.options && j.options.auto_publish),
+  }
+}
+
 function fmtTime(ts) {
   if (!ts) return '—'
   const d = new Date(Number(ts))
@@ -53,8 +112,30 @@ Page({
     activeAppId: '',
     thirdPartyAuthorized: false,
     wxOpenReady: false,
+    runnerOnline: false,
+    runnerHostName: '',
     authTagText: '稳定Token',
     consoleUrl: '',
+    activeJobBanner: null,
+    jobModal: {
+      visible: false,
+      jobId: 0,
+      action: '',
+      actionLabel: '',
+      platform: 'wechat',
+      version: '',
+      status: 'pending',
+      statusLabel: '等待执行器接单',
+      statusTone: 'blue',
+      finished: false,
+      stepText: '',
+      scanHint: '',
+      qrDataUrl: '',
+      proofImageUrl: '',
+      snapSummary: '',
+      errorMessage: '',
+      autoPublish: false,
+    },
     slots: {
       onlineVer: '未上线',
       onlineSub: '暂无外网包',
@@ -79,6 +160,7 @@ Page({
       version: '',
       desc: '',
       autoApproveQa: false,
+      autoPublish: true,
     },
     releases: [],
     historyVersions: [],
@@ -106,8 +188,146 @@ Page({
     diag.log('release-detail-onReady')
   },
 
+  onShow() {
+    if (this.data.jobModal && this.data.jobModal.visible && !this.data.jobModal.finished && this.data.jobModal.jobId) {
+      this.startJobPolling(this.data.jobModal.jobId)
+    }
+  },
+
+  onHide() {
+    this.stopJobPolling()
+  },
+
+  onUnload() {
+    this.stopJobPolling()
+  },
+
   onPullDownRefresh() {
     this.load(true).finally(() => wx.stopPullDownRefresh())
+  },
+
+  stopJobPolling() {
+    if (this._jobTimer) {
+      clearTimeout(this._jobTimer)
+      this._jobTimer = null
+    }
+  },
+
+  startJobPolling(jobId) {
+    this.stopJobPolling()
+    if (!jobId) return
+    const poll = () => {
+      api
+        .get(`/api/manage/releases/jobs/${encodeURIComponent(String(jobId))}`)
+        .then((res) => {
+          if (!res || res.ok === false || !res.job) return
+          const job = res.job
+          const nextModal = buildJobModalState(job, this.data.jobModal.visible)
+          const patch = { jobModal: nextModal }
+          if (nextModal.finished) {
+            patch.activeJobBanner = null
+            this.setData(patch)
+            this.stopJobPolling()
+            this.load(false)
+            if (job.status === 'succeeded') {
+              wx.showToast({ title: '后台执行完成', icon: 'success' })
+            }
+          } else {
+            patch.activeJobBanner = nextModal
+            this.setData(patch)
+            this._jobTimer = setTimeout(poll, 2200)
+          }
+        })
+        .catch(() => {
+          if (this.data.jobModal && !this.data.jobModal.finished) {
+            this._jobTimer = setTimeout(poll, 3500)
+          }
+        })
+    }
+    this._jobTimer = setTimeout(poll, 1400)
+  },
+
+  openJobModal(job) {
+    if (!job || !job.id) return
+    const modal = buildJobModalState(job, true)
+    this.setData({
+      jobModal: modal,
+      activeJobBanner: modal.finished ? null : modal,
+    })
+    if (!modal.finished) {
+      this.startJobPolling(job.id)
+    }
+  },
+
+  reopenActiveJob() {
+    const banner = this.data.activeJobBanner
+    if (!banner || !banner.jobId) return
+    this.setData({
+      jobModal: Object.assign({}, banner, { visible: true }),
+    })
+    if (!banner.finished) {
+      this.startJobPolling(banner.jobId)
+    }
+  },
+
+  closeJobModal() {
+    const finished = Boolean(this.data.jobModal && this.data.jobModal.finished)
+    this.setData({ 'jobModal.visible': false })
+    if (finished) {
+      this.stopJobPolling()
+      this.setData({ activeJobBanner: null })
+    }
+  },
+
+  cancelActiveJob() {
+    const jobId = this.data.jobModal && this.data.jobModal.jobId
+    if (!jobId) return
+    wx.showModal({
+      title: '取消当前执行任务？',
+      content: '取消后执行器将停止后续点击操作，可随时重新发起。',
+      confirmColor: '#E11D48',
+      success: (m) => {
+        if (!m.confirm) return
+        api
+          .post(`/api/manage/releases/jobs/${encodeURIComponent(String(jobId))}/cancel`, {
+            actor: '胡毅(小程序)',
+          })
+          .then((res) => {
+            this.stopJobPolling()
+            if (res && res.job) {
+              this.setData({
+                jobModal: buildJobModalState(res.job, true),
+                activeJobBanner: null,
+              })
+            } else {
+              this.setData({ 'jobModal.visible': false, activeJobBanner: null })
+            }
+            wx.showToast({ title: '任务已取消', icon: 'none' })
+          })
+          .catch((err) => {
+            wx.showToast({ title: (err && err.message) || '取消失败', icon: 'none' })
+          })
+      },
+    })
+  },
+
+  onRunnerSync() {
+    const { gameKey, platform, runnerOnline } = this.data
+    if (!runnerOnline) {
+      wx.showModal({
+        title: '双端执行器未连线',
+        content: '请先在本机 Mac 终端启动 game-analysis 的 npm run runner:start，连线后即可手机一键抓取官方后台状态、提审与发外网。',
+        showCancel: false,
+      })
+      return
+    }
+    this.runAction('连接执行器…', () =>
+      api.post(`/api/manage/releases/${encodeURIComponent(gameKey)}/runner-sync`, {
+        platform,
+        actor: '胡毅(小程序)',
+        source: 'miniprogram',
+      }),
+    )
   },
 
   switchPlatform(e) {
@@ -291,6 +511,18 @@ Page({
         })
 
         const firstRel = releases[0] || null
+        const rs = res.runner_status || {}
+        const runnerOnline = Boolean(isDy ? rs.douyin_online : rs.wechat_online)
+        const firstRunner = (rs.runners && rs.runners[0]) || null
+        const runnerHostName = (firstRunner && (firstRunner.hostname || firstRunner.runner_id)) || ''
+        const activeJobs = (res.active_jobs || []).filter(
+          (j) =>
+            j &&
+            j.platform === platform &&
+            (j.status === 'pending' || j.status === 'running' || j.status === 'awaiting_scan'),
+        )
+        const latestActiveJob = activeJobs[0] || null
+
         let slots
         let activeAppId
         let thirdPartyAuthorized
@@ -302,7 +534,13 @@ Page({
           const expChan = dl.exp_channel || (firstRel && firstRel.test_channel) || ''
           activeAppId = (res.game && res.game.douyin_app_id) || dl.app_id || ''
           thirdPartyAuthorized = Boolean(dl.third_party_authorized)
-          authTagText = thirdPartyAuthorized ? '服务商直发' : dl.configured ? '直连+CLI' : '未配密钥'
+          authTagText = thirdPartyAuthorized
+            ? '服务商直发'
+            : runnerOnline
+              ? '执行器直发'
+              : dl.configured
+                ? '直连+CLI'
+                : '未配密钥'
           consoleUrl = dl.console_url || ''
           slots = {
             onlineVer: dl.online_version
@@ -314,14 +552,18 @@ Page({
               ? fmtTime(dl.online_commit_time)
               : thirdPartyAuthorized
                 ? '尚无外网包'
-                : '待服务商授权拉取',
+                : runnerOnline
+                  ? '可点抓取后台同步'
+                  : '待执行器/授权拉取',
             auditText: dl.audit_status ? dl.audit_status.status_label || '审核中' : '无在审',
             auditSub:
               dl.audit_status && dl.audit_status.reason
                 ? dl.audit_status.reason
                 : thirdPartyAuthorized
                   ? '服务商直连已通'
-                  : '待服务商授权同步',
+                  : runnerOnline
+                    ? '执行器已就绪'
+                    : '待执行器连接',
             expVer: expVer ? `v${expVer}` : '待上传',
             expSub: firstRel
               ? [expChan ? `通道${expChan}` : '', firstRel.stageText].filter(Boolean).join(' · ')
@@ -333,7 +575,7 @@ Page({
           const expVer = wl.exp_version || (firstRel && firstRel.version) || ''
           activeAppId = (res.game && res.game.wechat_app_id) || wl.app_id || ''
           thirdPartyAuthorized = Boolean(wl.third_party_authorized)
-          authTagText = thirdPartyAuthorized ? '第三方直发' : '稳定Token'
+          authTagText = thirdPartyAuthorized ? '第三方直发' : runnerOnline ? '执行器直发' : '稳定Token'
           slots = {
             onlineVer: wl.online_version
               ? `v${wl.online_version}`
@@ -351,7 +593,9 @@ Page({
                 ? wl.audit_status.reason
                 : thirdPartyAuthorized
                   ? '第三方直连已通'
-                  : '待授权直连同步',
+                  : runnerOnline
+                    ? '执行器已就绪'
+                    : '待授权直连同步',
             expVer: expVer ? `v${expVer}` : '待上传',
             expSub: firstRel
               ? `${firstRel.stageText} · ${firstRel.timeText}`
@@ -371,12 +615,15 @@ Page({
           activeAppId,
           thirdPartyAuthorized,
           wxOpenReady: Boolean(op.configured && op.has_verify_ticket),
+          runnerOnline,
+          runnerHostName,
           authTagText,
           consoleUrl,
           slots,
           releases,
           historyVersions,
           logs,
+          activeJobBanner: latestActiveJob ? buildJobModalState(latestActiveJob, false) : null,
           ctrl: {
             latest_version: c.latest_version || liveOnline || '',
             min_version: c.min_version || '',
@@ -386,6 +633,10 @@ Page({
             notice: c.notice || '',
           },
         })
+        if (latestActiveJob && !this.data.jobModal.visible && !this._autoResumedJobId) {
+          this._autoResumedJobId = latestActiveJob.id
+          this.startJobPolling(latestActiveJob.id)
+        }
         if (isDy) {
           this.loadQrCodes(gameKey, 'douyin')
         }
@@ -443,6 +694,10 @@ Page({
         wx.hideLoading()
         if (!res || res.ok === false) {
           throw new Error((res && (res.message || res.error)) || '操作失败')
+        }
+        if (res.executed_via === 'runner_queued' && res.job) {
+          this.openJobModal(res.job)
+          return true
         }
         if (res.executed_via === 'guided_only') {
           if (extraOnGuided) {
@@ -538,6 +793,7 @@ Page({
         version: ver,
         desc,
         autoApproveQa,
+        autoPublish: this.data.platform === 'douyin',
       },
     })
   },
@@ -552,6 +808,10 @@ Page({
     this.setData({ 'auditModal.desc': e.detail.value || '' })
   },
 
+  onAuditAutoPublishSwitch(e) {
+    this.setData({ 'auditModal.autoPublish': Boolean(e.detail.value) })
+  },
+
   confirmSubmitAudit() {
     const modal = this.data.auditModal
     if (!modal.releaseId) return
@@ -561,6 +821,7 @@ Page({
         actor: '胡毅(小程序)',
         version_desc: String(modal.desc || '').trim() || `v${modal.version} 版本更新`,
         auto_approve_qa: Boolean(modal.autoApproveQa),
+        auto_publish: this.data.platform === 'douyin' ? Boolean(modal.autoPublish) : false,
         source: 'miniprogram',
       }),
     )
@@ -589,15 +850,20 @@ Page({
     const ver = e.currentTarget.dataset.ver
     const isDy = this.data.platform === 'douyin'
     const isTp = Boolean(this.data.thirdPartyAuthorized)
+    const isRunner = Boolean(this.data.runnerOnline)
     wx.showModal({
       title: `全量发外网 v${ver}？`,
       content: isTp
         ? isDy
           ? '将直调抖音 /openapi/v1/microapp/package/release 全量发外网，并同步更新小游戏端最新版本闸门。'
           : '将直调微信 /wxa/release 立即全量发外网，并同步更新小游戏端最新版本闸门。'
-        : isDy
-          ? '将立即更新小游戏端最新版本号；若已在抖音开放平台点发布，可紧接着确认闭环。'
-          : '当前小游戏尚未授权第三方平台，将先更新端内闸门；授权第三方平台后此处可一键直调微信发外网。',
+        : isRunner
+          ? isDy
+            ? '双端执行器已连线：将自动操作抖音开放平台点击全量发布，官方扫码/确认与回执截图实时推到本页。'
+            : '双端执行器已连线：将自动操作微信公众平台点击全量发布，官方扫码确认实时推到本页。'
+          : isDy
+            ? '将立即更新小游戏端最新版本号；若已在抖音开放平台点发布，可紧接着确认闭环。'
+            : '当前小游戏尚未授权第三方平台，将先更新端内闸门；授权第三方平台或启动执行器后此处可一键直发外网。',
       success: (m) => {
         if (!m.confirm) return
         this.runAction(
