@@ -114,16 +114,22 @@
           <view wx:if="{{item.wx_audit_reason}}" class="rd-rel-err">审核意见：{{item.wx_audit_reason}}</view>
 
           <!-- Case 1: Ready to Submit Audit (Unified 1 Primary Action) -->
-          <view class="rd-rel-acts" wx:if="{{item.canSubmit}}">
-            <view
-              class="btn btn-block btn-primary"
-              hover-class="tap-scale"
-              data-id="{{item.id}}"
-              data-ver="{{item.version}}"
-              data-desc="{{item.description}}"
-              bindtap="openAuditModal"
-            >
-              {{platform === 'douyin' ? '提交抖音审核（过审自动发外网）' : '提交微信审核'}}
+          <view class="rd-audit-box" wx:if="{{item.canSubmit}}">
+            <view class="rd-rel-acts">
+              <view
+                class="btn btn-block btn-primary"
+                hover-class="tap-scale"
+                data-id="{{item.id}}"
+                data-ver="{{item.version}}"
+                data-desc="{{item.description}}"
+                bindtap="openAuditModal"
+              >
+                {{platform === 'douyin' ? '提交抖音审核（过审自动发外网）' : '提交微信审核（免扫码直提）'}}
+              </view>
+            </view>
+            <view wx:if="{{platform === 'wechat'}}" class="rd-rel-acts">
+              <view class="btn btn-sm btn-ghost rd-act-grow" hover-class="tap-scale" bindtap="onRunnerSync">刷新开发版</view>
+              <view class="btn btn-sm btn-ghost" hover-class="tap-scale" data-id="{{item.id}}" data-ver="{{item.version}}" bindtap="onWechatSyncStage">校准状态</view>
             </view>
           </view>
 
@@ -137,11 +143,12 @@
                 抖音审核中，过审后将在此出现发布按钮
               </block>
               <block wx:else>
-                微信审核中，过审后将在此亮起「发布上线」按钮
+                微信审核中 · 过审/撤回可在微信官方「小程序助手」单手机免扫码操作，再点下方同步台账
               </block>
             </view>
             <view class="rd-rel-acts">
               <view class="btn btn-sm btn-ghost rd-act-grow" hover-class="tap-scale" bindtap="onRunnerSync">刷新进度</view>
+              <view wx:if="{{platform === 'wechat'}}" class="btn btn-sm btn-blue" hover-class="tap-scale" data-id="{{item.id}}" data-ver="{{item.version}}" bindtap="onWechatAuditResult">过审/上线</view>
               <view class="btn btn-sm btn-ghost" hover-class="tap-scale" data-id="{{item.id}}" data-ver="{{item.version}}" bindtap="onUndoAudit">撤回审核</view>
             </view>
           </view>

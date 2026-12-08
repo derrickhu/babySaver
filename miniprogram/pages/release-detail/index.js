@@ -98,7 +98,7 @@ function buildJobModalState(job, visible) {
       j.scan_hint ||
       (j.platform === 'douyin'
         ? '点击二维码放大保存，打开抖音 App 扫一扫确认'
-        : '长按识别二维码，或点击放大后用微信扫一扫确认'),
+        : '微信官方禁止相册/长按识别：请用摄像头对准电脑屏幕扫码，或直接在微信「小程序助手」单手机操作'),
     qrDataUrl: j.qr_image_data_url || '',
     proofImageUrl: j.result_screenshot_data_url || '',
     snapSummary,
@@ -725,9 +725,117 @@ Page({
     )
   },
 
+  onWechatSyncStage(e) {
+    const id = e.currentTarget.dataset.id
+    const ver = e.currentTarget.dataset.ver
+    wx.showActionSheet({
+      itemList: [
+        `微信后台已在审核中 → 同步为「微信审核中」`,
+        `已在「小程序助手」发外网 → 同步为「已发外网」`,
+      ],
+      success: (res) => {
+        const stage = res.tapIndex === 0 ? 'audit_submitted' : 'released'
+        const note =
+          res.tapIndex === 0
+            ? `外部已提审 v${ver}，手动同步台账为「微信审核中」`
+            : `已在微信「小程序助手」发布 v${ver}，同步上线并更新端内版本`
+        this.runAction('同步状态…', () =>
+          api.post(`/api/manage/releases/${id}/sync-stage`, {
+            stage,
+            note,
+            actor: '胡毅(小程序)',
+            source: 'miniprogram',
+          }),
+        )
+      },
+    })
+  },
+
+  onWechatAuditResult(e) {
+    const id = e.currentTarget.dataset.id
+    const ver = e.currentTarget.dataset.ver
+    wx.showActionSheet({
+      itemList: [
+        `已在「小程序助手」发外网 → 登记上线并同步版本`,
+        `已收到过审通知 → 标记「已过审 · 待发布」`,
+        `已在「小程序助手」撤回 → 退回「待提审」`,
+      ],
+      success: (res) => {
+        if (res.tapIndex === 0) {
+          this.runAction('登记上线…', () =>
+            api.post(`/api/manage/releases/${id}/publish`, {
+              mode: 'full',
+              confirm_wx_released: true,
+              sync_runtime_control: true,
+              actor: '胡毅(小程序)',
+              source: 'miniprogram',
+            }),
+          )
+          return
+        }
+        if (res.tapIndex === 1) {
+          this.runAction('更新进度…', () =>
+            api.post(`/api/manage/releases/${id}/sync-stage`, {
+              stage: 'audit_approved',
+              note: `已收到微信 v${ver} 过审通知，待发外网`,
+              actor: '胡毅(小程序)',
+              source: 'miniprogram',
+            }),
+          )
+          return
+        }
+        if (res.tapIndex === 2) {
+          this.runAction('退回待提审…', () =>
+            api.post(`/api/manage/releases/${id}/undo-audit`, {
+              confirm_wx_recalled: true,
+              actor: '胡毅(小程序)',
+              source: 'miniprogram',
+            }),
+          )
+        }
+      },
+    })
+  },
+
   onUndoAudit(e) {
     const id = e.currentTarget.dataset.id
     const ver = e.currentTarget.dataset.ver
+    if (this.data.platform === 'wechat') {
+      wx.showActionSheet({
+        itemList: [
+          `已在微信「小程序助手」撤回 → 退回待提审（单手机免扫码）`,
+          `在电脑浏览器摄像头扫码撤回（需人在电脑旁）`,
+        ],
+        success: (res) => {
+          if (res.tapIndex === 0) {
+            wx.showModal({
+              title: `确认将 v${ver} 退回待提审？`,
+              content:
+                '请先在微信搜索「小程序助手」→ 切到本游戏 → 版本管理点「撤回审核」。确认后此处立即变回「待提审」，随后可直接免扫码重新提审。',
+              confirmText: '确认退回',
+              success: (m) => {
+                if (!m.confirm) return
+                this.runAction('退回待提审…', () =>
+                  api.post(`/api/manage/releases/${id}/undo-audit`, {
+                    confirm_wx_recalled: true,
+                    actor: '胡毅(小程序)',
+                    source: 'miniprogram',
+                  }),
+                )
+              },
+            })
+            return
+          }
+          this.runAction('撤回审核…', () =>
+            api.post(`/api/manage/releases/${id}/undo-audit`, {
+              actor: '胡毅(小程序)',
+              source: 'miniprogram',
+            }),
+          )
+        },
+      })
+      return
+    }
     wx.showModal({
       title: `撤回 v${ver} 审核？`,
       content: '撤回后可重新提交审核。',
@@ -747,8 +855,29 @@ Page({
     const id = e.currentTarget.dataset.id
     const ver = e.currentTarget.dataset.ver
     const isDy = this.data.platform === 'douyin'
+    if (!isDy) {
+      wx.showActionSheet({
+        itemList: [
+          `已在「小程序助手」发外网 → 登记上线并同步版本（免扫码）`,
+          `在电脑浏览器摄像头扫码发布（需人在电脑旁）`,
+        ],
+        success: (res) => {
+          const confirmWxReleased = res.tapIndex === 0
+          this.runAction(confirmWxReleased ? '登记上线中…' : '派发发布指令…', () =>
+            api.post(`/api/manage/releases/${id}/publish`, {
+              mode: 'full',
+              confirm_wx_released: confirmWxReleased,
+              sync_runtime_control: true,
+              actor: '胡毅(小程序)',
+              source: 'miniprogram',
+            }),
+          )
+        },
+      })
+      return
+    }
     wx.showModal({
-      title: `发布 ${isDy ? '抖音' : '微信'} v${ver} 上线？`,
+      title: `发布抖音 v${ver} 上线？`,
       content: '确认后立即全量发外网并同步最新版本配置。',
       success: (m) => {
         if (!m.confirm) return
