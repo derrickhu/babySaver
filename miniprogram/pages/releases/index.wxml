@@ -5,7 +5,7 @@
       <view>
         <view class="r-hero-title">版本与发布中心</view>
         <view class="r-hero-sub">
-          {{platform === 'douyin' ? '抖音测试码直连验收 · 提审与发外网人工可控' : '第三方平台直连提审 · 手机一键发外网与灰度'}}
+          {{platform === 'douyin' ? '抖音测试码直连验收 · 提审与发外网人工可控' : '发版执行器直连 · 手机一键提审、撤审、灰度与发外网'}}
         </view>
       </view>
       <view class="r-sync-btn" hover-class="tap-scale" bindtap="onRefreshWechat">
@@ -52,15 +52,17 @@
         <text class="r-stat-k">待验收</text>
       </view>
       <view class="r-stat r-stat-tap" hover-class="tap-scale" bindtap="openWxPlatformSheet">
-        <text class="r-stat-v num {{stats.authCount > 0 ? 'ok' : 'warn'}}">{{stats.authCount}}</text>
-        <text class="r-stat-k">{{platform === 'douyin' ? '服务商授权' : '直发授权 ›'}}</text>
+        <text class="r-stat-v num {{(runnerActiveForPlatform || stats.authCount > 0) ? 'ok' : 'warn'}}">
+          {{runnerActiveForPlatform ? '在线' : stats.authCount}}
+        </text>
+        <text class="r-stat-k">{{runnerActiveForPlatform ? '发版通道' : (platform === 'douyin' ? '服务商授权' : '直发授权 ›')}}</text>
       </view>
     </view>
   </view>
 
-  <!-- WeChat Third-Party Open Platform Live Strip -->
+  <!-- WeChat Third-Party Open Platform Strip (仅在执行器离线时展示备用指引；微信官方暂不支持小游戏授权第三方平台) -->
   <view
-    wx:if="{{platform === 'wechat'}}"
+    wx:if="{{platform === 'wechat' && !runnerActiveForPlatform}}"
     class="r-tp-banner {{openPlatform.has_verify_ticket ? (openPlatform.authorized_count > 0 ? 'ready' : 'ticket') : 'wait'}}"
     hover-class="tap-fade"
     bindtap="openWxPlatformSheet"

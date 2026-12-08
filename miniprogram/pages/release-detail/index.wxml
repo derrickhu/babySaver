@@ -75,10 +75,10 @@
       </view>
     </view>
 
-    <!-- WeChat Auth Prompt only when neither TP nor Runner is ready -->
+    <!-- WeChat Offline Prompt only when Runner is offline -->
     <view wx:if="{{platform === 'wechat' && !channelReady}}" class="rd-auth-banner">
-      <text class="rd-auth-t">授权微信第三方直发后，手机免扫码一键提审与上线</text>
-      <view class="btn btn-sm btn-blue" hover-class="tap-scale" bindtap="onQuickAuthorizeWechat">一键授权</view>
+      <text class="rd-auth-t">本机双端发版执行器未连线，请先在 Mac 启动 runner 后在手机一键提审与发外网</text>
+      <view class="btn btn-sm btn-blue" hover-class="tap-scale" bindtap="syncPlatform">重检连线</view>
     </view>
 
     <!-- Simple 3-Tab Switch -->
