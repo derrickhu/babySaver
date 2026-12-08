@@ -47,9 +47,10 @@
         <view class="rd-qbtn primary" hover-class="tap-scale" bindtap="openQrModal">扫码体验</view>
         <view class="rd-qbtn" hover-class="tap-scale" bindtap="copyShortUrl">复制短链</view>
       </view>
-      <view class="rd-quick-row" wx:else>
+      <view class="rd-quick-row rd-quick-row-3" wx:else>
         <view class="rd-qbtn primary" hover-class="tap-scale" bindtap="launchTrial">体验服</view>
         <view class="rd-qbtn" hover-class="tap-scale" bindtap="launchRelease">正式版</view>
+        <view class="rd-qbtn" hover-class="tap-scale" bindtap="openWxHelperDirect">小程序助手</view>
       </view>
     </view>
 
@@ -237,6 +238,47 @@
       <view class="rd-job-foot">
         <view wx:if="{{qr.shortUrl}}" class="btn btn-sm btn-blue rd-job-fbtn" hover-class="tap-scale" bindtap="copyShortUrl">复制短链</view>
         <view class="btn btn-sm btn-ghost rd-job-fbtn" hover-class="tap-scale" bindtap="closeQrModal">关闭</view>
+      </view>
+    </view>
+  </view>
+
+  <!-- WeChat MiniProgram Helper Modal -->
+  <view wx:if="{{wxHelperModal.visible}}" class="rd-job-mask" bindtap="closeWxHelperModal">
+    <view class="rd-job-sheet" catchtap="noop">
+      <view class="rd-job-head">
+        <view class="rd-job-head-l">
+          <view class="rd-job-title-row">
+            <text class="rd-job-title">{{wxHelperModal.releaseId ? '发布外网' : '小程序助手'}}</text>
+            <text wx:if="{{wxHelperModal.version}}" class="rd-job-ver num">v{{wxHelperModal.version}}</text>
+          </view>
+        </view>
+        <view class="rd-job-close" bindtap="closeWxHelperModal">✕</view>
+      </view>
+
+      <view class="rd-helper-box">
+        <view class="rd-helper-qr-wrap">
+          <image
+            class="rd-helper-qr-img"
+            src="{{wxHelperModal.qrSrc}}"
+            mode="aspectFit"
+            show-menu-by-longpress="{{true}}"
+            binderror="onWxHelperImgError"
+            bindtap="previewWxHelperCode"
+          />
+        </view>
+        <view class="rd-helper-hint">
+          {{wxHelperModal.releaseId ? '长按识别小程序码，进入「小程序助手」发布' : '长按识别小程序码，进入「小程序助手」'}}
+        </view>
+      </view>
+
+      <view class="rd-job-foot">
+        <view class="btn btn-sm btn-ghost rd-job-fbtn" hover-class="tap-scale" bindtap="closeWxHelperModal">关闭</view>
+        <view
+          wx:if="{{wxHelperModal.releaseId}}"
+          class="btn btn-sm btn-emerald-solid rd-job-fbtn"
+          hover-class="tap-scale"
+          bindtap="confirmWxHelperReleased"
+        >已发外网</view>
       </view>
     </view>
   </view>

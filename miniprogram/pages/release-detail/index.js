@@ -3,7 +3,10 @@ const config = require('../../utils/config')
 const icons = require('../../utils/game-icon')
 const diag = require('../../utils/diag')
 
-const HELPER_STORAGE_KEY = 'wx_mp_helper_target'
+const WX_HELPER_CODE_LOCAL = '/images/wx-mp-helper-code.jpg'
+const WX_HELPER_CODE_CDN =
+  config.wxMpHelperCodeUrl ||
+  'https://res8.wxqcloud.qq.com.cn/wxdoc/bf41d6a9-ce95-475d-8857-21240dcca0c8.jpg'
 
 const JOB_ACTION_LABELS = {
   submit_audit: '提交审核',
@@ -63,11 +66,6 @@ function resolveWxHelperTarget() {
   const cfgAppId = String(config.wxMpHelperAppId || '').trim()
   if (cfgShort) return { shortLink: cfgShort }
   if (cfgAppId) return { appId: cfgAppId }
-  try {
-    const saved = String(wx.getStorageSync(HELPER_STORAGE_KEY) || '').trim()
-    if (saved.indexOf('#小程序://') === 0) return { shortLink: saved }
-    if (/^wx[0-9a-zA-Z]{10,}$/.test(saved)) return { appId: saved }
-  } catch (e) {}
   return null
 }
 
@@ -123,6 +121,12 @@ Page({
     runnerOnline: false,
     channelReady: false,
     qrModalVisible: false,
+    wxHelperModal: {
+      visible: false,
+      releaseId: 0,
+      version: '',
+      qrSrc: WX_HELPER_CODE_CDN,
+    },
     qr: {
       loading: false,
       trialUrl: '',
@@ -212,7 +216,13 @@ Page({
     if (next === this.data.platform) return
     this.stopJobPolling()
     this._autoResumedJobId = 0
-    this.setData({ platform: next, loading: true, activeJobBanner: null, qrModalVisible: false })
+    this.setData({
+      platform: next,
+      loading: true,
+      activeJobBanner: null,
+      qrModalVisible: false,
+      'wxHelperModal.visible': false,
+    })
     this.load(false)
   },
 
@@ -660,6 +670,70 @@ Page({
     })
   },
 
+  openWxHelperModal(releaseId, version) {
+    this.setData({
+      wxHelperModal: {
+        visible: true,
+        releaseId: Number(releaseId || 0),
+        version: String(version || ''),
+        qrSrc: this._wxHelperUseLocal ? WX_HELPER_CODE_LOCAL : WX_HELPER_CODE_CDN,
+      },
+    })
+  },
+
+  openWxHelperDirect() {
+    const target = resolveWxHelperTarget()
+    if (target) {
+      wx.navigateToMiniProgram(
+        Object.assign({ envVersion: 'release' }, target, {
+          fail: (err) => {
+            if (err && /cancel/i.test(err.errMsg || '')) return
+            this.openWxHelperModal(0, '')
+          },
+        }),
+      )
+      return
+    }
+    this.openWxHelperModal(0, '')
+  },
+
+  closeWxHelperModal() {
+    this.setData({ 'wxHelperModal.visible': false })
+  },
+
+  onWxHelperImgError() {
+    if (this.data.wxHelperModal.qrSrc === WX_HELPER_CODE_LOCAL) return
+    this._wxHelperUseLocal = true
+    this.setData({ 'wxHelperModal.qrSrc': WX_HELPER_CODE_LOCAL })
+  },
+
+  previewWxHelperCode() {
+    const src = (this.data.wxHelperModal && this.data.wxHelperModal.qrSrc) || WX_HELPER_CODE_CDN
+    if (src.indexOf('http://') === 0 || src.indexOf('https://') === 0) {
+      wx.previewImage({ urls: [src], current: src })
+      return
+    }
+    wx.getImageInfo({
+      src,
+      success: (info) => {
+        if (info && info.path) {
+          wx.previewImage({ urls: [info.path], current: info.path })
+        }
+      },
+    })
+  },
+
+  confirmWxHelperReleased() {
+    const modal = this.data.wxHelperModal || {}
+    const id = Number(modal.releaseId || 0)
+    if (!id) {
+      this.closeWxHelperModal()
+      return
+    }
+    this.setData({ 'wxHelperModal.visible': false })
+    this.markReleased(id)
+  },
+
   onWechatPublish(e) {
     const id = Number(e.currentTarget.dataset.id || 0)
     const ver = e.currentTarget.dataset.ver || ''
@@ -671,60 +745,13 @@ Page({
           fail: (err) => {
             this._pendingWxPublish = null
             if (err && /cancel/i.test(err.errMsg || '')) return
-            this.openWxHelperFallback(id, ver)
+            this.openWxHelperModal(id, ver)
           },
         }),
       )
       return
     }
-    // 尝试从剪贴板识别用户复制的「小程序助手」短链或 AppID，自动绑定一步直跳
-    wx.getClipboardData({
-      success: (clip) => {
-        const raw = String((clip && clip.data) || '').trim()
-        if (raw.indexOf('#小程序://') === 0 || /^wx[0-9a-zA-Z]{16}$/.test(raw)) {
-          try {
-            wx.setStorageSync(HELPER_STORAGE_KEY, raw)
-          } catch (ex) {}
-          const next = resolveWxHelperTarget()
-          if (next) {
-            this._pendingWxPublish = { id, version: ver }
-            wx.navigateToMiniProgram(
-              Object.assign({ envVersion: 'release' }, next, {
-                fail: () => {
-                  this._pendingWxPublish = null
-                  this.openWxHelperFallback(id, ver)
-                },
-              }),
-            )
-            return
-          }
-        }
-        this.openWxHelperFallback(id, ver)
-      },
-      fail: () => {
-        this.openWxHelperFallback(id, ver)
-      },
-    })
-  },
-
-  openWxHelperFallback(id, ver) {
-    wx.showActionSheet({
-      itemList: ['复制「小程序助手」去微信打开', '已在小程序助手发布，标记已发外网'],
-      success: (res) => {
-        if (res.tapIndex === 0) {
-          wx.setClipboardData({
-            data: '小程序助手',
-            success: () => {
-              wx.showToast({ title: '已复制，去微信搜索打开', icon: 'none' })
-            },
-          })
-          return
-        }
-        if (res.tapIndex === 1) {
-          this.markReleased(id)
-        }
-      },
-    })
+    this.openWxHelperModal(id, ver)
   },
 
   onPublishFull(e) {
