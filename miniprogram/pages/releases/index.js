@@ -52,6 +52,8 @@ function mapWechatRow(row) {
   const displayName = row.display_name || (local && local.displayName) || row.game_key
   const stage = (rel && rel.stage) || ''
   const expVer = (rel && rel.version) || wl.exp_version || ''
+  const onlineVer = wl.online_version || ''
+  const rollbackVer = wl.last_rollback_version || ''
   const updatedAt = Number((rel && rel.updated_at) || wl.exp_commit_time || 0)
   const expTime = shortDate(updatedAt)
   const elapsedText = stage === 'audit_submitted' ? formatElapsed(updatedAt) : ''
@@ -59,12 +61,18 @@ function mapWechatRow(row) {
   const isReadyPublish = stage === 'audit_approved'
   const isInAudit = stage === 'audit_submitted'
 
-  let subText = [expVer ? `v${expVer}` : '', expTime].filter(Boolean).join(' · ') || row.game_key
+  const onlineTag = onlineVer ? `线上 v${onlineVer}` : rollbackVer ? `历史 v${rollbackVer}` : ''
+  let subText = ''
   if (isReadyPublish) {
-    subText = [expVer ? `v${expVer}` : '', '可去公众平台发布'].filter(Boolean).join(' · ')
+    subText = [onlineTag, expVer ? `v${expVer} 待发外网` : '待发外网'].filter(Boolean).join(' · ')
   } else if (isInAudit && elapsedText) {
-    subText = [expVer ? `v${expVer}` : '', `已提审 ${elapsedText}`].filter(Boolean).join(' · ')
+    subText = [onlineTag, expVer ? `v${expVer}` : '', `已提审 ${elapsedText}`].filter(Boolean).join(' · ')
+  } else if (stage === 'released') {
+    subText = [onlineVer ? `线上 v${onlineVer}` : expVer ? `线上 v${expVer}` : '', expTime].filter(Boolean).join(' · ')
+  } else {
+    subText = [onlineTag, expVer && expVer !== onlineVer ? `最新 v${expVer}` : '', expTime].filter(Boolean).join(' · ')
   }
+  if (!subText) subText = row.game_key
 
   return {
     game_key: row.game_key,
@@ -74,14 +82,15 @@ function mapWechatRow(row) {
     douyin_app_id: row.douyin_app_id || (local && local.douyinAppId) || '',
     icon: icons.displaySrc(row.game_key),
     version: expVer,
+    onlineVersion: onlineVer,
     stage,
     updatedAt,
     elapsedText,
     isReadyPublish,
     isInAudit,
     actionRank: getActionRank(stage, null),
-    badgeText: meta ? meta.text : expVer ? '待提审' : '暂无版本',
-    badgeTone: meta ? meta.tone : expVer ? 'blue' : 'muted',
+    badgeText: meta ? meta.text : onlineVer ? '已发外网' : expVer ? '待提审' : '暂无版本',
+    badgeTone: meta ? meta.tone : onlineVer ? 'green' : expVer ? 'blue' : 'muted',
     subText,
     qrShortUrl: '',
   }

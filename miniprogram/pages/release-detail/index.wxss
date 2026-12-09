@@ -57,6 +57,11 @@
   color: rgba(255, 255, 255, 0.78);
 }
 
+.rd-status-pill.live {
+  background: rgba(59, 130, 246, 0.34);
+  color: #DBEAFE;
+}
+
 .rd-appid {
   margin-top: 6rpx;
   font-size: 22rpx;

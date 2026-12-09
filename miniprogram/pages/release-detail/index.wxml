@@ -18,6 +18,7 @@
           <view class="rd-title-row">
             <text class="rd-name">{{detail.game.display_name}}</text>
             <text class="rd-status-pill {{channelReady ? 'ok' : 'off'}}">{{channelReady ? '在线' : '离线'}}</text>
+            <text wx:if="{{onlineVersion}}" class="rd-status-pill live num">线上 v{{onlineVersion}}</text>
           </view>
           <view class="rd-appid" hover-class="tap-fade" bindtap="copyAppId">
             {{activeAppId || '未配置 AppID'}}

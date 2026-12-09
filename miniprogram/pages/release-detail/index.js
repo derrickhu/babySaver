@@ -130,6 +130,7 @@ Page({
     error: '',
     detail: null,
     activeAppId: '',
+    onlineVersion: '',
     runnerOnline: false,
     channelReady: false,
     qrModalVisible: false,
@@ -504,6 +505,7 @@ Page({
         const activeAppId = isDy
           ? (res.game && res.game.douyin_app_id) || dl.app_id || ''
           : (res.game && res.game.wechat_app_id) || wl.app_id || ''
+        const onlineVersion = isDy ? dl.online_version || '' : wl.online_version || ''
 
         this.setData({
           loading: false,
@@ -511,6 +513,7 @@ Page({
           mark: String(displayName).slice(0, 1),
           detail: res,
           activeAppId,
+          onlineVersion,
           runnerOnline,
           channelReady,
           releases,
