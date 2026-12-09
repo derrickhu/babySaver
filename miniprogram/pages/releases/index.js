@@ -361,24 +361,35 @@ Page({
     const name = ds.name || '小游戏'
     const modal = this.getJobModal()
     if (!id || !modal) return
-    wx.showModal({
-      title: `标记 ${name} 待发外网？`,
-      content: `确认微信 v${ver} 已通过审核，待去公众平台发布。`,
-      confirmText: '确认过审',
-      confirmColor: '#7C3AED',
-      success: (m) => {
-        if (!m.confirm) return
-        modal.executeAction(
-          '更新状态…',
-          () =>
-            api.post(`/api/manage/releases/${id}/sync-stage`, {
-              stage: 'audit_approved',
-              note: `v${ver} 审核通过，待去微信公众平台发布外网`,
-              actor: '胡毅(小程序)',
-              source: 'miniprogram',
-            }),
-          '已标过审',
-        )
+    wx.showActionSheet({
+      alertText: `${name}${ver ? ` v${ver}` : ''} 微信审核结果`,
+      itemList: ['✅ 审核已通过（标为待发外网）', '❌ 审核未通过（退回待提审）'],
+      success: (res) => {
+        if (res.tapIndex === 0) {
+          modal.executeAction(
+            '更新状态…',
+            () =>
+              api.post(`/api/manage/releases/${id}/sync-stage`, {
+                stage: 'audit_approved',
+                note: `v${ver} 微信已过审，待去电脑发外网`,
+                actor: '胡毅(小程序)',
+                source: 'miniprogram',
+              }),
+            '已标待发外网',
+          )
+        } else if (res.tapIndex === 1) {
+          modal.executeAction(
+            '退回待提审…',
+            () =>
+              api.post(`/api/manage/releases/${id}/sync-stage`, {
+                stage: 'trial_verified',
+                note: `v${ver} 审核未通过，退回待提审`,
+                actor: '胡毅(小程序)',
+                source: 'miniprogram',
+              }),
+            '已退回待提审',
+          )
+        }
       },
     })
   },

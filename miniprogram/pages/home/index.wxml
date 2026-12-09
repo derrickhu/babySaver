@@ -70,11 +70,11 @@
   </view>
 
   <!-- Compact In-Audit / Ready-to-Publish Alert Strip -->
-  <view wx:if="{{releaseAlerts.length}}" class="card-tight h-rel-alert">
+  <view wx:if="{{releaseAlerts.length}}" class="card-tight h-rel-alert {{hasReadyPublishAlert ? 'has-ready' : ''}}">
     <view class="h-rel-alert-head">
       <view class="h-rel-alert-title-wrap">
-        <view class="h-rel-alert-dot"></view>
-        <text class="h-rel-alert-title">审核与发版动态</text>
+        <view class="h-rel-alert-dot {{hasReadyPublishAlert ? 'is-green' : ''}}"></view>
+        <text class="h-rel-alert-title">{{hasReadyPublishAlert ? '待发外网与审核动态' : '审核与发版动态'}}</text>
         <text class="h-rel-alert-cnt num">{{releaseAlerts.length}}</text>
       </view>
       <view class="h-rel-alert-all" hover-class="tap-scale" bindtap="onGoReleasesTab">版本管理 ›</view>
@@ -92,7 +92,25 @@
         <text class="h-rel-pill tone-{{item.tone}}">{{item.statusText}}</text>
         <text class="h-rel-alert-name">{{item.name}}</text>
         <text class="h-rel-alert-meta num">{{item.platLabel}}{{item.version ? ' v' + item.version : ''}}{{item.elapsedText ? ' · ' + item.elapsedText : ''}}</text>
-        <text class="h-rel-alert-arrow">›</text>
+        <view
+          wx:if="{{item.canMarkApproved}}"
+          class="h-alert-act approve"
+          hover-class="tap-scale"
+          data-id="{{item.releaseId}}"
+          data-name="{{item.name}}"
+          data-ver="{{item.version}}"
+          catchtap="onQuickMarkApproved"
+        >标过审</view>
+        <view
+          wx:elif="{{item.canMarkReleased}}"
+          class="h-alert-act done"
+          hover-class="tap-scale"
+          data-id="{{item.releaseId}}"
+          data-name="{{item.name}}"
+          data-ver="{{item.version}}"
+          catchtap="onQuickMarkReleased"
+        >标已发</view>
+        <text wx:else class="h-rel-alert-arrow">›</text>
       </view>
     </view>
   </view>
@@ -398,8 +416,8 @@
       </view>
     </view>
 
-    <view class="h-game-actions {{item.canQuickSubmit ? 'cols-3' : ''}}">
-      <view class="h-act-btn" hover-class="tap-scale" bindtap="onGame" data-key="{{item.key}}">{{item.canQuickSubmit ? '核心大盘' : gameDashBtnText}}</view>
+    <view class="h-game-actions {{(item.canQuickSubmit || item.canQuickApprove || item.canQuickRelease) ? 'cols-3' : ''}}">
+      <view class="h-act-btn" hover-class="tap-scale" bindtap="onGame" data-key="{{item.key}}">{{(item.canQuickSubmit || item.canQuickApprove || item.canQuickRelease) ? '核心大盘' : gameDashBtnText}}</view>
       <view
         wx:if="{{item.canQuickSubmit}}"
         class="h-act-btn submit"
@@ -412,6 +430,24 @@
         data-desc="{{item.submitDesc}}"
         bindtap="onQuickSubmitAudit"
       >{{item.submitBtnText}}</view>
+      <view
+        wx:elif="{{item.canQuickApprove}}"
+        class="h-act-btn approve"
+        hover-class="tap-scale"
+        data-id="{{item.activeReleaseId}}"
+        data-name="{{item.name}}"
+        data-ver="{{item.activeVersion}}"
+        bindtap="onQuickMarkApproved"
+      >✓ 标过审</view>
+      <view
+        wx:elif="{{item.canQuickRelease}}"
+        class="h-act-btn mark-done"
+        hover-class="tap-scale"
+        data-id="{{item.activeReleaseId}}"
+        data-name="{{item.name}}"
+        data-ver="{{item.activeVersion}}"
+        bindtap="onQuickMarkReleased"
+      >✓ 标已发</view>
       <view
         class="h-act-btn {{item.isReadyPublish ? 'ready' : item.isInAudit ? 'audit' : 'rel'}}"
         hover-class="tap-scale"

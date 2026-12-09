@@ -81,3 +81,76 @@ test('buildJobModalState maps awaiting_scan and succeeded jobs cleanly', () => {
   assert.equal(done.finished, true)
   assert.equal(done.statusTone, 'green')
 })
+
+test('home page surfaces 1-tap mark-approved and mark-released controls for WeChat audit/ready games', () => {
+  const path = require('node:path')
+  let captured = null
+  const sheetCalls = []
+  const prevPage = global.Page
+  const prevWx = global.wx
+  global.Page = (cfg) => {
+    captured = cfg
+  }
+  global.wx = {
+    getStorageSync: () => '',
+    setStorageSync: () => {},
+    vibrateShort: () => {},
+    showActionSheet: (opts) => sheetCalls.push(opts),
+    showModal: () => {},
+    showShareMenu: () => {},
+    navigateTo: () => {},
+    switchTab: () => {},
+    stopPullDownRefresh: () => {},
+  }
+  const homePath = path.resolve(__dirname, '../miniprogram/pages/home/index.js')
+  try {
+    delete require.cache[homePath]
+    require(homePath)
+
+    const inst = Object.create(captured)
+    inst.data = JSON.parse(JSON.stringify(captured.data))
+    inst.setData = function (patch) {
+      Object.assign(this.data, patch)
+    }
+    inst.selectComponent = () => ({ executeAction: () => {} })
+
+    inst.applyReleaseOverview([
+      {
+        game_key: 'petTower',
+        display_name: '灵宠消消塔',
+        wechat_live: { online_version: '2.21.0' },
+        active_audit_release: { id: 94, version: '2.23.0', stage: 'audit_submitted', updated_at: Date.now() - 3600000 },
+        latest_release: { id: 117, version: '2.30.0', stage: 'trial_uploaded', updated_at: Date.now() },
+      },
+      {
+        game_key: 'biehuang',
+        display_name: '宋江别慌张',
+        wechat_live: { online_version: '1.0.11' },
+        active_audit_release: { id: 105, version: '1.0.13', stage: 'audit_approved', updated_at: Date.now() - 600000 },
+        latest_release: { id: 109, version: '1.1.0', stage: 'trial_uploaded', updated_at: Date.now() },
+      },
+    ])
+
+    assert.equal(inst.data.hasReadyPublishAlert, true)
+    assert.equal(inst.data.releaseAlerts.length, 2)
+    // Ready-to-publish sorted first in green
+    assert.equal(inst.data.releaseAlerts[0].gameKey, 'biehuang')
+    assert.equal(inst.data.releaseAlerts[0].tone, 'green')
+    assert.equal(inst.data.releaseAlerts[0].canMarkReleased, true)
+    // In-audit sorted second with 1-tap mark-approved
+    assert.equal(inst.data.releaseAlerts[1].gameKey, 'petTower')
+    assert.equal(inst.data.releaseAlerts[1].tone, 'amber')
+    assert.equal(inst.data.releaseAlerts[1].canMarkApproved, true)
+    assert.equal(inst.data.releaseAlerts[1].releaseId, 94)
+
+    // Triggering onQuickMarkApproved opens native 2-option ActionSheet
+    inst.onQuickMarkApproved({ currentTarget: { dataset: { id: 94, name: '灵宠消消塔', ver: '2.23.0' } } })
+    assert.equal(sheetCalls.length, 1)
+    assert.equal(sheetCalls[0].itemList.length, 2)
+    assert.match(sheetCalls[0].itemList[0], /待发外网/)
+    assert.match(sheetCalls[0].itemList[1], /退回待提审/)
+  } finally {
+    global.Page = prevPage
+    global.wx = prevWx
+  }
+})
