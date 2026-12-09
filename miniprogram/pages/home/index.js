@@ -103,11 +103,24 @@ function onlineBundle(data) {
 function todayTotals(data) {
   const games = (data && data.games) || []
   const dau = Number(data && data.today_total_dau)
+  const adUsers = Number(data && data.today_total_ad_users)
   const ads = Number(data && data.today_total_ad_show)
+  const finalDau = Number.isFinite(dau) ? dau : games.reduce((acc, g) => acc + (Number(g.total_dau) || 0), 0)
+  const finalAdUsers = Number.isFinite(adUsers)
+    ? adUsers
+    : games.reduce((acc, g) => acc + (Number(g.total_ad_users) || 0), 0)
   return {
-    dau: Number.isFinite(dau) ? dau : games.reduce((acc, g) => acc + (Number(g.total_dau) || 0), 0),
+    dau: finalDau,
+    adUsers: finalAdUsers,
+    adPen: finalDau > 0 ? Math.round((finalAdUsers / finalDau) * 1000) / 10 : 0,
     ads: Number.isFinite(ads) ? ads : games.reduce((acc, g) => acc + (Number(g.total_ad_show) || 0), 0),
   }
+}
+
+function penToneOf(pen) {
+  if (pen >= 60) return 'good'
+  if (pen >= 40) return 'warn'
+  return 'bad'
 }
 
 function sizeCanvas(canvas, cssWidth, cssHeight, dpr) {
@@ -308,10 +321,14 @@ Page({
     games: [],
     activityMetric: 'dau',
     dauKpiLabel: '今日总日活',
+    adUsersKpiLabel: '看广 / 渗透',
     adsKpiLabel: '今日总曝光',
     dauDelta: { text: '', up: true },
     adsDelta: { text: '', up: true },
     todayDau: '-',
+    todayAdUsers: '-',
+    todayAdPenText: '',
+    todayAdPenTone: 'neutral',
     todayAds: '-',
     activityCurveText: '',
     activityEmpty: false,
@@ -759,10 +776,12 @@ Page({
 
     // Activity KPIs match target date (Today vs Yesterday/Historical)
     let dauKpi = today.dau
+    let adUsersKpi = today.adUsers
     let adsKpi = today.ads
     let dauDelta = { text: '', up: true }
     let adsDelta = { text: '', up: true }
     let dauKpiLabel = '今日总日活'
+    let adUsersKpiLabel = '看广 / 渗透'
     let adsKpiLabel = '今日总曝光'
 
     if (target.isToday) {
@@ -777,17 +796,21 @@ Page({
       const dayAct = lookupTotalDayActivity(data.activity_daily, target.focusDate)
       const short = dayLabel(target.focusDate)
       dauKpiLabel = target.isYesterday ? `昨日总日活 (${short})` : `${short} 总日活`
+      adUsersKpiLabel = target.isYesterday ? '昨日看广 / 渗透' : `${short} 看广`
       adsKpiLabel = target.isYesterday ? `昨日总曝光 (${short})` : `${short} 总曝光`
       if (dayAct) {
         dauKpi = dayAct.dau
+        adUsersKpi = dayAct.adUsers || 0
         adsKpi = dayAct.ads
         dauDelta = computeDeltaPill(dayAct.dau, dayAct.prevDau, '较前日 ')
         adsDelta = computeDeltaPill(dayAct.ads, dayAct.prevAds, '较前日 ')
       } else {
         dauKpi = 0
+        adUsersKpi = 0
         adsKpi = 0
       }
     }
+    const adPenKpi = dauKpi > 0 ? Math.round((adUsersKpi / dauKpi) * 1000) / 10 : 0
 
     const sortKey = this._sortKey || 'dau'
     const dayPrefix = target.isYesterday ? '昨日' : dayLabel(target.focusDate)
@@ -797,18 +820,19 @@ Page({
       const dySeries = findRevenue(bundle.douyinGames, game.game_key)
 
       let dauNum = Number(game.total_dau) || 0
+      let adUsersNum = Number(game.total_ad_users) || 0
       let adsNum = Number(game.total_ad_show) || 0
       let revenueNum = sum(revenueSeries)
       let revLabel = RANGE_NAME[effectiveGrain] || '当月'
       let dayWx = 0
       let dayDy = 0
       let dauDeltaInfo = null
-      let meta = `今日日活 ${formatNum(dauNum)} · 曝光 ${formatNum(adsNum)}`
 
       if (!target.isToday) {
         const gAct = lookupGameDayActivity(data.activity_daily, game.game_key, target.focusDate)
         const gRev = lookupGameDayRevenue(data.daily_trend, game.game_key, target.focusDate)
         dauNum = gAct ? gAct.dau : 0
+        adUsersNum = gAct ? (gAct.adUsers || 0) : 0
         adsNum = gAct ? gAct.ads : 0
         if (gAct && gAct.prevDau != null) dauDeltaInfo = formatShortSignedPct(gAct.dau, gAct.prevDau)
         if (gRev) {
@@ -820,12 +844,19 @@ Page({
           revenueNum = null
           revLabel = target.focusDate === target.todayKey ? '今日未结算' : '暂无结算'
         }
-        meta = `${dayPrefix}日活 ${formatNum(dauNum)} · 曝光 ${formatNum(adsNum)}`
       }
+
+      const adPenVal = dauNum > 0 ? Math.round((adUsersNum / dauNum) * 1000) / 10 : null
+      const adPenChipText = adPenVal !== null ? `看广 ${formatNum(adUsersNum)}/${formatNum(dauNum)} · ${adPenVal.toFixed(0)}%` : ''
+      const adPenChipTone = adPenVal !== null ? penToneOf(adPenVal) : 'neutral'
+      const meta = target.isToday
+        ? `日活 ${formatNum(dauNum)} · 曝光 ${formatNum(adsNum)}${dauNum > 0 ? ` (${(adsNum / dauNum).toFixed(1)}次/人)` : ''}`
+        : `${dayPrefix}日活 ${formatNum(dauNum)} · 曝光 ${formatNum(adsNum)}${dauNum > 0 ? ` (${(adsNum / dauNum).toFixed(1)}次/人)` : ''}`
 
       const platforms = target.isToday
         ? (game.platforms || []).map((item) => {
           const pDau = Number(item.dau) || 0
+          const pAdUsers = Number(item.ad_users) || 0
           const pAds = Number(item.ad_show_cnt) || 0
           let pRev = null
           if (item.platform === 'wechat' || item.platform === 'douyin') {
@@ -833,10 +864,13 @@ Page({
             pRev = sum(pSeries)
           }
           if (!(pDau > 0 || pAds > 0 || (pRev != null && pRev > 0))) return null
+          const pPen = pDau > 0 ? Math.round((pAdUsers / pDau) * 100) : null
           return {
             platform: item.platform,
             label: item.label === 'TapTap' ? '塔普' : item.label,
             dau: formatNum(pDau),
+            adPenText: pPen !== null ? `${formatNum(pAdUsers)}人·${pPen}%` : '—',
+            adPenTone: pPen !== null ? penToneOf(pPen) : 'neutral',
             ads: formatNum(pAds),
             revenueText: pRev == null ? '—' : `¥${formatYuan(pRev)}`,
           }
@@ -851,6 +885,8 @@ Page({
         mark: String(game.display_name || '?').slice(0, 1),
         icon: icons.displaySrc(game.game_key),
         meta,
+        adPenChipText,
+        adPenChipTone,
         dauDeltaText: dauDeltaInfo ? dauDeltaInfo.text : '',
         dauDeltaUp: dauDeltaInfo ? dauDeltaInfo.up : true,
         revenueText: revenueNum == null ? '—' : `¥${formatYuan(revenueNum)}`,
@@ -858,16 +894,21 @@ Page({
         dayWxText: revenueNum == null ? '—' : `¥${formatYuan(dayWx)}`,
         dayDyText: revenueNum == null ? '—' : `¥${formatYuan(dayDy)}`,
         dayDauText: formatNum(dauNum),
+        dayAdUsersText: dauNum > 0 ? `${formatNum(adUsersNum)} (${adPenVal.toFixed(0)}%)` : '—',
         dayAdsText: formatNum(adsNum),
         spark: revenueSeries,
         platforms,
         leadPlatform: leadPlatform(game.platforms || []),
         sortDau: dauNum,
+        sortPen: adPenVal === null ? -1 : adPenVal,
         sortRevenue: revenueNum == null ? -1 : revenueNum,
       }, relMeta)
     }).sort((a, b) => {
       if (sortKey === 'revenue') {
         return (b.sortRevenue - a.sortRevenue) || (b.sortDau - a.sortDau) || a.name.localeCompare(b.name, 'zh-CN')
+      }
+      if (sortKey === 'penetration') {
+        return (b.sortPen - a.sortPen) || (b.sortDau - a.sortDau) || a.name.localeCompare(b.name, 'zh-CN')
       }
       return (b.sortDau - a.sortDau) || (b.sortRevenue - a.sortRevenue) || a.name.localeCompare(b.name, 'zh-CN')
     }).map((game, index) => Object.assign(game, { delay: `${Math.min(index, 8) * 30}ms` }))
@@ -927,10 +968,14 @@ Page({
       games,
       activityMetric,
       dauKpiLabel,
+      adUsersKpiLabel,
       adsKpiLabel,
       dauDelta,
       adsDelta,
       todayDau: formatNum(dauKpi),
+      todayAdUsers: formatNum(adUsersKpi),
+      todayAdPenText: dauKpi > 0 ? `${adPenKpi.toFixed(1)}%` : '',
+      todayAdPenTone: dauKpi > 0 ? penToneOf(adPenKpi) : 'neutral',
       todayAds: formatNum(adsKpi),
       activityCurveText,
       activityEmpty: activity.buckets.length === 0,

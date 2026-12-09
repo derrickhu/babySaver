@@ -33,9 +33,46 @@
       <view class="d-hero-stat" wx:for="{{heroStats}}" wx:key="label">
         <view class="d-hero-top">
           <text class="d-hero-k">{{item.label}}</text>
-          <text wx:if="{{item.delta.text}}" class="d-hero-d {{item.delta.tone}}">{{item.delta.text}}</text>
+          <text wx:if="{{item.pctText}}" class="d-hero-pct {{item.pctTone}} num">{{item.pctText}}</text>
+          <text wx:elif="{{item.delta && item.delta.text}}" class="d-hero-d {{item.delta.tone}}">{{item.delta.text}}</text>
         </view>
         <view class="d-hero-v num">{{item.value}}</view>
+        <view wx:if="{{item.meterPct != null}}" class="d-meter-track">
+          <view class="d-meter-fill {{item.pctTone}}" style="width: {{item.meterPct}}%;"></view>
+        </view>
+        <view wx:if="{{item.sub}}" class="d-hero-sub num">{{item.sub}}</view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 数据可信度与技术健康条 -->
+  <view wx:if="{{trustCard}}" class="card-tight d-trust d-trust-{{trustCard.status}}">
+    <view class="d-trust-head" bindtap="toggleTrust">
+      <view class="d-trust-title-row">
+        <view class="d-trust-dot d-trust-dot-{{trustCard.status}}"></view>
+        <text class="d-trust-title">{{trustCard.statusTitle}}</text>
+      </view>
+      <view class="d-trust-right">
+        <text wx:if="{{trustCard.anomalyCount}}" class="d-trust-cnt d-trust-cnt-{{trustCard.status}}">
+          {{trustCard.anomalyCount}}项{{trustOpen ? ' ▲' : ' ▼'}}
+        </text>
+        <text wx:else class="d-trust-ok">0 异常 ✓</text>
+      </view>
+    </view>
+    <view class="d-trust-chips">
+      <text
+        wx:for="{{trustCard.chips}}"
+        wx:key="text"
+        class="d-trust-chip {{item.warn ? 'warn' : ''}} num"
+      >{{item.text}}</text>
+    </view>
+    <view wx:if="{{trustOpen && trustCard.anomalies.length}}" class="d-trust-list">
+      <view class="d-trust-item" wx:for="{{trustCard.anomalies}}" wx:key="anomaly_key">
+        <text class="d-sev d-sev-{{item.severity}}">{{item.severity}}</text>
+        <view class="d-trust-copy">
+          <view class="d-trust-ititle">{{item.title}}</view>
+          <view class="d-trust-idetail">{{item.detail}}</view>
+        </view>
       </view>
     </view>
   </view>
@@ -48,16 +85,27 @@
           <view class="d-dot d-dot-scale"></view>
           <text class="d-pillar-title">运营 · 规模与参与</text>
         </view>
-        <text wx:if="{{rangeText}}" class="d-pillar-meta num">{{rangeText}}</text>
+        <text class="d-pillar-meta num">{{rangeText ? rangeText + ' · 点卡查口径' : '点卡查口径'}}</text>
       </view>
       <view class="d-kpi-grid">
-        <view class="d-kpi-tile" wx:for="{{scaleKpis}}" wx:key="label">
+        <view
+          class="d-kpi-tile"
+          hover-class="tap-scale"
+          wx:for="{{scaleKpis}}"
+          wx:key="label"
+          data-group="scaleKpis"
+          data-index="{{index}}"
+          bindtap="onTapMetric"
+        >
           <view class="d-kpi-top">
             <text class="d-kpi-label">{{item.label}}</text>
             <text wx:if="{{item.pill}}" class="badge {{item.pill.tone}} d-pill-mini">{{item.pill.label}}</text>
             <text wx:elif="{{item.delta && item.delta.text}}" class="badge {{item.delta.tone}} d-delta">{{item.delta.text}}</text>
           </view>
           <view class="d-kpi-val num">{{item.value}}</view>
+          <view wx:if="{{item.meterPct != null}}" class="d-meter-track">
+            <view class="d-meter-fill {{item.meterTone}}" style="width: {{item.meterPct}}%;"></view>
+          </view>
           <view wx:if="{{item.sub}}" class="d-kpi-sub">{{item.sub}}</view>
         </view>
       </view>
@@ -73,12 +121,23 @@
         <text wx:if="{{cohortText}}" class="d-pillar-meta num">{{cohortText}}</text>
       </view>
       <view class="d-kpi-grid">
-        <view class="d-kpi-tile" wx:for="{{retentionKpis}}" wx:key="label">
+        <view
+          class="d-kpi-tile"
+          hover-class="tap-scale"
+          wx:for="{{retentionKpis}}"
+          wx:key="label"
+          data-group="retentionKpis"
+          data-index="{{index}}"
+          bindtap="onTapMetric"
+        >
           <view class="d-kpi-top">
             <text class="d-kpi-label">{{item.label}}</text>
             <text wx:if="{{item.pill}}" class="badge {{item.pill.tone}} d-pill-mini">{{item.pill.label}}</text>
           </view>
           <view class="d-kpi-val num">{{item.value}}</view>
+          <view wx:if="{{item.meterPct != null}}" class="d-meter-track">
+            <view class="d-meter-fill {{item.meterTone}}" style="width: {{item.meterPct}}%;"></view>
+          </view>
           <view wx:if="{{item.sub}}" class="d-kpi-sub">{{item.sub}}</view>
         </view>
       </view>
@@ -97,14 +156,54 @@
         </view>
       </view>
       <view class="d-kpi-grid">
-        <view class="d-kpi-tile" wx:for="{{monKpis}}" wx:key="label">
+        <view
+          class="d-kpi-tile"
+          hover-class="tap-scale"
+          wx:for="{{monKpis}}"
+          wx:key="label"
+          data-group="monKpis"
+          data-index="{{index}}"
+          bindtap="onTapMetric"
+        >
           <view class="d-kpi-top">
             <text class="d-kpi-label">{{item.label}}</text>
             <text wx:if="{{item.pill}}" class="badge {{item.pill.tone}} d-pill-mini">{{item.pill.label}}</text>
             <text wx:elif="{{item.delta && item.delta.text}}" class="badge {{item.delta.tone}} d-delta">{{item.delta.text}}</text>
           </view>
           <view class="d-kpi-val num">{{item.value}}</view>
+          <view wx:if="{{item.meterPct != null}}" class="d-meter-track">
+            <view class="d-meter-fill {{item.meterTone}}" style="width: {{item.meterPct}}%;"></view>
+          </view>
           <view wx:if="{{item.sub}}" class="d-kpi-sub">{{item.sub}}</view>
+        </view>
+      </view>
+
+      <!-- 广告观看深度分布（0次零广 → 10+次重度） -->
+      <view wx:if="{{adDepth}}" class="d-depth">
+        <view class="d-depth-head">
+          <text class="d-depth-title">广告观看深度分布</text>
+          <text class="d-depth-sub num">{{adDepth.summaryText}}</text>
+        </view>
+        <view class="d-depth-bar">
+          <view
+            wx:for="{{adDepth.bars}}"
+            wx:key="key"
+            class="d-depth-seg tone-{{item.tone}}"
+            style="width: {{item.widthPct}}%;"
+          ></view>
+        </view>
+        <view class="d-depth-grid">
+          <view
+            wx:for="{{adDepth.items}}"
+            wx:key="key"
+            class="d-depth-cell {{item.empty ? 'is-empty' : ''}}"
+          >
+            <view class="d-depth-cell-top">
+              <view class="d-depth-dot tone-{{item.tone}}"></view>
+              <text class="d-depth-lbl">{{item.label}}</text>
+            </view>
+            <view class="d-depth-cell-val num">{{item.usersText}} <text class="d-depth-pct">{{item.pctText}}</text></view>
+          </view>
         </view>
       </view>
     </view>
@@ -123,7 +222,15 @@
         <text wx:else class="d-pillar-meta">现金净口径</text>
       </view>
       <view class="d-kpi-grid">
-        <view class="d-kpi-tile" wx:for="{{pubKpis}}" wx:key="label">
+        <view
+          class="d-kpi-tile"
+          hover-class="tap-scale"
+          wx:for="{{pubKpis}}"
+          wx:key="label"
+          data-group="pubKpis"
+          data-index="{{index}}"
+          bindtap="onTapMetric"
+        >
           <view class="d-kpi-top">
             <text class="d-kpi-label">{{item.label}}</text>
             <text wx:if="{{item.pill}}" class="badge {{item.pill.tone}} d-pill-mini">{{item.pill.label}}</text>
@@ -149,10 +256,11 @@
       </view>
 
       <view class="seg d-trend-seg">
-        <view class="seg-item d-seg-sm {{trendView === 'scale' ? 'on' : ''}}" data-view="scale" bindtap="setTrendView">活跃新增</view>
+        <view class="seg-item d-seg-sm {{trendView === 'scale' ? 'on' : ''}}" data-view="scale" bindtap="setTrendView">日活看广</view>
+        <view class="seg-item d-seg-sm {{trendView === 'ad_pen' ? 'on' : ''}}" data-view="ad_pen" bindtap="setTrendView">渗透率</view>
         <view class="seg-item d-seg-sm {{trendView === 'revenue' ? 'on' : ''}}" data-view="revenue" bindtap="setTrendView">日收入</view>
-        <view class="seg-item d-seg-sm {{trendView === 'retention' ? 'on' : ''}}" data-view="retention" bindtap="setTrendView">D1次留</view>
-        <view class="seg-item d-seg-sm {{trendView === 'roas' ? 'on' : ''}}" data-view="roas" bindtap="setTrendView">回收ROAS</view>
+        <view class="seg-item d-seg-sm {{trendView === 'retention' ? 'on' : ''}}" data-view="retention" bindtap="setTrendView">次留</view>
+        <view class="seg-item d-seg-sm {{trendView === 'roas' ? 'on' : ''}}" data-view="roas" bindtap="setTrendView">ROAS</view>
       </view>
 
       <trend
@@ -226,7 +334,8 @@
 
       <view class="seg d-trend-seg">
         <view class="seg-item d-seg-sm {{ledgerTab === 'biz' ? 'on' : ''}}" data-tab="biz" bindtap="setLedgerTab">经营变现</view>
-        <view class="seg-item d-seg-sm {{ledgerTab === 'payback' ? 'on' : ''}}" data-tab="payback" bindtap="setLedgerTab">留存与回本</view>
+        <view class="seg-item d-seg-sm {{ledgerTab === 'ad' ? 'on' : ''}}" data-tab="ad" bindtap="setLedgerTab">广告渗透</view>
+        <view class="seg-item d-seg-sm {{ledgerTab === 'payback' ? 'on' : ''}}" data-tab="payback" bindtap="setLedgerTab">留存回本</view>
       </view>
 
       <!-- 模式 1：经营变现（日期/DAU/新增/收入/ARPDAU/eCPM） -->
@@ -262,7 +371,40 @@
         </view>
       </view>
 
-      <!-- 模式 2：留存与回本（日期/消耗/CPI/次留/7留/ROAS） -->
+      <!-- 模式 2：广告渗透（日期/DAU/看广人数/渗透率/总曝光/人均） -->
+      <view wx:elif="{{ledgerTab === 'ad'}}" class="d-pb-table">
+        <view class="d-pb-row d-pb-head">
+          <text class="c-date">日期</text>
+          <text class="c-num">DAU</text>
+          <text class="c-num">看广</text>
+          <text class="c-num">渗透率</text>
+          <text class="c-num">曝光</text>
+          <text class="c-num">人均</text>
+        </view>
+        <view class="d-pb-row d-pb-sum">
+          <text class="c-date">汇总</text>
+          <text class="c-num num">{{ledger.summary.dauText}}</text>
+          <text class="c-num num">{{ledger.summary.adUsersText}}</text>
+          <text class="c-num num">{{ledger.summary.adPenText}}</text>
+          <text class="c-num num">{{ledger.summary.adShowText}}</text>
+          <text class="c-num num">{{ledger.summary.impsText}}</text>
+        </view>
+        <view
+          class="d-pb-row {{item.liveDay ? 'live' : ''}}"
+          wx:for="{{ledger.rows}}"
+          wx:key="date"
+          wx:if="{{showAllRows || index < 7}}"
+        >
+          <text class="c-date">{{item.dateShort}}</text>
+          <text class="c-num num">{{item.dauText}}</text>
+          <text class="c-num num">{{item.adUsersText}}</text>
+          <text class="c-num num {{item.adPenTone}}">{{item.adPenText}}</text>
+          <text class="c-num num">{{item.adShowText}}</text>
+          <text class="c-num num">{{item.impsText}}</text>
+        </view>
+      </view>
+
+      <!-- 模式 3：留存与回本（日期/消耗/CPI/次留/7留/ROAS） -->
       <view wx:else class="d-pb-table">
         <view class="d-pb-row d-pb-head">
           <text class="c-date">日期</text>
@@ -300,4 +442,30 @@
       </view>
     </view>
   </block>
+
+  <!-- 指标口径解释底窗（点击任意指标卡弹出） -->
+  <view wx:if="{{metricSheet}}" class="d-sheet-mask" bindtap="closeMetricSheet">
+    <view class="d-sheet-panel" catchtap="noop">
+      <view class="d-sheet-head">
+        <view>
+          <view class="d-sheet-title">{{metricSheet.label}}</view>
+          <view class="d-sheet-val num">{{metricSheet.value}}</view>
+        </view>
+        <view class="d-sheet-close" bindtap="closeMetricSheet">✕</view>
+      </view>
+      <view wx:if="{{metricSheet.sub}}" class="d-sheet-sub num">{{metricSheet.sub}}</view>
+      <view class="d-sheet-block">
+        <view class="d-sheet-k">计算口径与公式</view>
+        <view class="d-sheet-v">{{metricSheet.formula}}</view>
+      </view>
+      <view class="d-sheet-block">
+        <view class="d-sheet-k">数据来源</view>
+        <view class="d-sheet-v">{{metricSheet.source}}</view>
+      </view>
+      <view wx:if="{{metricSheet.benchmark}}" class="d-sheet-block">
+        <view class="d-sheet-k">行业参考标准</view>
+        <view class="d-sheet-v">{{metricSheet.benchmark}}</view>
+      </view>
+    </view>
+  </view>
 </view>

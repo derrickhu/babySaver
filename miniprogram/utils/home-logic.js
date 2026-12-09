@@ -254,13 +254,14 @@ function sliceActivity(source, indexes) {
     buckets: indexes.map((index) => buckets[index]),
     dau: sliceMetric(source && source.dau, indexes),
     ad_show: sliceMetric(source && source.ad_show, indexes),
+    ad_users: sliceMetric(source && source.ad_users, indexes),
   }
 }
 
 function activityBundle(data, grain, metric) {
   const empty = {
     buckets: [], labels: [], longLabels: [], primary: [],
-    dauGames: [], adsGames: [], dauTotal: [], adsTotal: [], byMonth: false,
+    dauGames: [], adsGames: [], dauTotal: [], adsTotal: [], adUsersTotal: [], byMonth: false,
   }
   if (!data) return empty
   const byMonth = grain === 'year'
@@ -291,6 +292,7 @@ function activityBundle(data, grain, metric) {
     adsGames: (source.ad_show && source.ad_show.games) || [],
     dauTotal: (source.dau && source.dau.total) || [],
     adsTotal: (source.ad_show && source.ad_show.total) || [],
+    adUsersTotal: (source.ad_users && source.ad_users.total) || [],
     byMonth,
   }
 }
@@ -321,8 +323,9 @@ function lookupGameDayActivity(activityDaily, gameKey, dateKey) {
   }
   const dau = pickVal(activityDaily.dau && activityDaily.dau.games, idx)
   const ads = pickVal(activityDaily.ad_show && activityDaily.ad_show.games, idx)
+  const adUsers = pickVal(activityDaily.ad_users && activityDaily.ad_users.games, idx)
   const prevDau = idx > 0 ? pickVal(activityDaily.dau && activityDaily.dau.games, idx - 1) : null
-  return { dau, ads, prevDau }
+  return { dau, ads, adUsers, prevDau }
 }
 
 function lookupTotalDayRevenue(dailyTrend, channel, dateKey) {
@@ -351,9 +354,11 @@ function lookupTotalDayActivity(activityDaily, dateKey) {
   if (idx < 0) return null
   const dau = Number(((activityDaily.dau && activityDaily.dau.total) || [])[idx]) || 0
   const ads = Number(((activityDaily.ad_show && activityDaily.ad_show.total) || [])[idx]) || 0
+  const adUsers = Number(((activityDaily.ad_users && activityDaily.ad_users.total) || [])[idx]) || 0
   const prevDau = idx > 0 ? Number(((activityDaily.dau && activityDaily.dau.total) || [])[idx - 1]) || 0 : null
   const prevAds = idx > 0 ? Number(((activityDaily.ad_show && activityDaily.ad_show.total) || [])[idx - 1]) || 0 : null
-  return { dau, ads, prevDau, prevAds }
+  const prevAdUsers = idx > 0 ? Number(((activityDaily.ad_users && activityDaily.ad_users.total) || [])[idx - 1]) || 0 : null
+  return { dau, ads, adUsers, prevDau, prevAds, prevAdUsers }
 }
 
 function formatShortSignedPct(curr, prev) {
@@ -396,11 +401,13 @@ function buildInspectorActivitySummary(bundle, index, metric) {
   const label = bundle.longLabels[index] || bundle.buckets[index] || ''
   const dau = Number(bundle.dauTotal[index]) || 0
   const ads = Number(bundle.adsTotal[index]) || 0
+  const adUsers = Number((bundle.adUsersTotal || [])[index]) || 0
   const series = metric === 'ads' ? bundle.adsTotal : bundle.dauTotal
   const curr = Number(series[index]) || 0
   const prev = index > 0 ? Number(series[index - 1]) || 0 : null
   const delta = computeDeltaPill(curr, prev, bundle.byMonth ? '较上月 ' : '较前日 ')
-  const baseSub = `日活 ${formatNum(dau)} 人 · 曝光 ${formatNum(ads)} 次`
+  const penSeg = adUsers > 0 && dau > 0 ? ` · 看广 ${formatNum(adUsers)}人(${((adUsers / dau) * 100).toFixed(0)}%)` : ''
+  const baseSub = `日活 ${formatNum(dau)} 人${penSeg} · 曝光 ${formatNum(ads)} 次`
   return {
     show: true,
     index,

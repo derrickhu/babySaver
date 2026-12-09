@@ -177,6 +177,13 @@
           </view>
           <view class="h-kpi">
             <view class="h-kpi-head">
+              <text class="h-kpi-k">{{adUsersKpiLabel}}</text>
+              <text wx:if="{{todayAdPenText}}" class="h-kpi-pen {{todayAdPenTone}} num">{{todayAdPenText}}</text>
+            </view>
+            <text class="h-kpi-v num">{{todayAdUsers}}<text class="h-kpi-u"> 人</text></text>
+          </view>
+          <view class="h-kpi">
+            <view class="h-kpi-head">
               <text class="h-kpi-k">{{adsKpiLabel}}</text>
               <text wx:if="{{adsDelta.text}}" class="h-kpi-delta {{adsDelta.up ? 'up' : 'down'}}">{{adsDelta.text}}</text>
             </view>
@@ -285,8 +292,9 @@
       <text class="sec-badge">{{gamesNote}}</text>
     </view>
     <view class="h-grain h-sort-seg">
-      <view class="h-g {{sortKey === 'dau' ? 'on' : ''}}" data-v="dau" bindtap="onSortMode">按日活</view>
-      <view class="h-g {{sortKey === 'revenue' ? 'on' : ''}}" data-v="revenue" bindtap="onSortMode">按收入</view>
+      <view class="h-g {{sortKey === 'dau' ? 'on' : ''}}" data-v="dau" bindtap="onSortMode">日活</view>
+      <view class="h-g {{sortKey === 'penetration' ? 'on' : ''}}" data-v="penetration" bindtap="onSortMode">渗透</view>
+      <view class="h-g {{sortKey === 'revenue' ? 'on' : ''}}" data-v="revenue" bindtap="onSortMode">收入</view>
     </view>
   </view>
 
@@ -305,7 +313,10 @@
           <text wx:if="{{item.relBadgeText}}" class="h-rel-pill tone-{{item.relBadgeTone}}">{{item.relBadgeText}}</text>
           <text wx:if="{{item.dauDeltaText}}" class="h-game-delta {{item.dauDeltaUp ? 'up' : 'down'}}">{{item.dauDeltaText}}</text>
         </view>
-        <view class="h-game-meta num">{{item.meta}}</view>
+        <view class="h-game-meta-row">
+          <text class="h-game-meta num">{{item.meta}}</text>
+          <text wx:if="{{item.adPenChipText}}" class="h-adpen-chip {{item.adPenChipTone}} num">{{item.adPenChipText}}</text>
+        </view>
       </view>
       <view class="h-game-side">
         <view class="h-game-rev num">{{item.revenueText}}</view>
@@ -342,8 +353,9 @@
     <view class="h-plats" wx:if="{{isToday && item.platforms.length}}">
       <view class="h-plat h-plat-head">
         <text class="h-plat-name">平台</text>
-        <text>今日日活</text>
-        <text>今日曝光</text>
+        <text>日活</text>
+        <text>看广/渗透</text>
+        <text>曝光</text>
         <text>{{item.revLabel}}</text>
       </view>
       <view
@@ -360,6 +372,7 @@
           <text>{{p.label}}</text>
         </view>
         <text class="h-plat-num num">{{p.dau}}</text>
+        <text class="h-plat-num h-plat-pen {{p.adPenTone}} num">{{p.adPenText}}</text>
         <text class="h-plat-num num">{{p.ads}}</text>
         <text class="h-plat-num h-plat-money num">{{p.revenueText}}</text>
       </view>
@@ -372,8 +385,8 @@
         <text class="h-hist-v num">{{item.dayWxText}}</text>
       </view>
       <view class="h-hist-cell">
-        <text class="h-hist-k">抖音收入</text>
-        <text class="h-hist-v num">{{item.dayDyText}}</text>
+        <text class="h-hist-k">看广/渗透</text>
+        <text class="h-hist-v num">{{item.dayAdUsersText}}</text>
       </view>
       <view class="h-hist-cell">
         <text class="h-hist-k">全端日活</text>

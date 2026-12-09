@@ -118,6 +118,10 @@ test('home-logic resolves Today, Yesterday, 1st-of-month chart widening, and day
         total: [2000, 3200, 4000, 2400],
         games: [{ game_key: 'duanju', display_name: '翻盘女王', values: [2000, 3200, 4000, 2400] }],
       },
+      ad_users: {
+        total: [300, 480, 620, 360],
+        games: [{ game_key: 'duanju', display_name: '翻盘女王', values: [300, 480, 620, 360] }],
+      },
     },
   }
 
@@ -153,7 +157,9 @@ test('home-logic resolves Today, Yesterday, 1st-of-month chart widening, and day
   })
 
   const gAct = logic.lookupGameDayActivity(sampleData.activity_daily, 'duanju', '2026-12-08')
-  assert.deepEqual(gAct, { dau: 1000, ads: 4000, prevDau: 800 })
+  assert.deepEqual(gAct, { dau: 1000, ads: 4000, adUsers: 620, prevDau: 800 })
+  const tAct = logic.lookupTotalDayActivity(sampleData.activity_daily, '2026-12-08')
+  assert.deepEqual(tAct, { dau: 1000, ads: 4000, adUsers: 620, prevDau: 800, prevAds: 3200, prevAdUsers: 480 })
 
   // 1st-of-month edge case: yesterday is in previous month -> auto-widens mtd to month30
   const firstDayData = Object.assign({}, sampleData, {

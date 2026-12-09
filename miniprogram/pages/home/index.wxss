@@ -339,6 +339,18 @@
   color: #BE123C;
 }
 
+.h-kpi-pen {
+  font-size: 21rpx;
+  font-weight: 700;
+  padding: 1rpx 10rpx;
+  border-radius: 999rpx;
+}
+
+.h-kpi-pen.good { background: #ECFDF5; color: #047857; }
+.h-kpi-pen.warn { background: #FFFBEB; color: #B45309; }
+.h-kpi-pen.bad { background: #FFF1F2; color: #BE123C; }
+.h-kpi-pen.neutral { background: #F1F5F9; color: #475569; }
+
 .h-kpi-v {
   margin-top: 4rpx;
   font-size: 36rpx;
@@ -598,11 +610,33 @@
   color: #BE123C;
 }
 
+.h-game-meta-row {
+  margin-top: 5rpx;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8rpx;
+}
+
 .h-game-meta {
-  margin-top: 4rpx;
-  font-size: 24rpx;
+  font-size: 23rpx;
   color: #475569;
 }
+
+.h-adpen-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2rpx 10rpx;
+  border-radius: 999rpx;
+  font-size: 21rpx;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.h-adpen-chip.good { background: #ECFDF5; color: #047857; }
+.h-adpen-chip.warn { background: #FFFBEB; color: #B45309; }
+.h-adpen-chip.bad { background: #FFF1F2; color: #BE123C; }
+.h-adpen-chip.neutral { background: #F1F5F9; color: #475569; }
 
 .h-game-side {
   text-align: right;
@@ -631,12 +665,21 @@
 
 .h-plat {
   display: grid;
-  grid-template-columns: 1.1fr 0.9fr 1fr 1.1fr;
+  grid-template-columns: 0.95fr 0.65fr 1.25fr 0.72fr 1.05fr;
   align-items: center;
   padding: 6rpx 0;
-  font-size: 24rpx;
+  font-size: 23rpx;
   color: #334155;
 }
+
+.h-plat-pen {
+  font-weight: 700;
+}
+
+.h-plat-pen.good { color: #047857; }
+.h-plat-pen.warn { color: #B45309; }
+.h-plat-pen.bad { color: #BE123C; }
+.h-plat-pen.neutral { color: #64748B; }
 
 .h-plat text:not(.h-plat-name) {
   text-align: right;

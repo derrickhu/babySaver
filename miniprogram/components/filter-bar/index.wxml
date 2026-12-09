@@ -1,9 +1,10 @@
 <view class="fbar">
-  <scroll-view class="fbar-games" scroll-x enable-flex show-scrollbar="{{false}}">
+  <scroll-view class="fbar-games" scroll-x enable-flex scroll-with-animation scroll-into-view="{{activeGameAnchor}}" show-scrollbar="{{false}}">
     <view class="fbar-game-row">
       <view
         wx:for="{{games}}"
         wx:key="gameKey"
+        id="fg-{{item.gameKey}}"
         class="gchip {{filter.gameKey === item.gameKey ? 'on' : ''}}"
         hover-class="tap-fade"
         data-field="gameKey"

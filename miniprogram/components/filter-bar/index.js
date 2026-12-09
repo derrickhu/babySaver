@@ -12,6 +12,7 @@ Component({
     platforms: PLATFORMS,
     windows: OPTIONS,
     filter: { gameKey: 'hotpot', platform: 'wechat', windowKey: 'today' },
+    activeGameAnchor: 'fg-hotpot',
   },
   lifetimes: {
     attached() {
@@ -25,7 +26,8 @@ Component({
   },
   methods: {
     sync() {
-      this.setData({ filter: filterStore.read() })
+      const filter = filterStore.read()
+      this.setData({ filter, activeGameAnchor: `fg-${filter.gameKey}` })
     },
     pick(event) {
       const field = event.currentTarget.dataset.field
@@ -33,7 +35,10 @@ Component({
       const patch = {}
       patch[field] = value
       const filter = filterStore.write(patch)
-      this.setData({ filter })
+      try {
+        if (wx.vibrateShort) wx.vibrateShort({ type: 'light' })
+      } catch (e) {}
+      this.setData({ filter, activeGameAnchor: `fg-${filter.gameKey}` })
       this.triggerEvent('change', filter)
     },
   },
