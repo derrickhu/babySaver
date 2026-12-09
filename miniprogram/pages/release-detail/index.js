@@ -39,7 +39,7 @@ function getStageMeta(item, platform) {
     if (isDy) {
       return { text: isAutoPub ? '审核中 · 自动发' : '审核中', tone: 'amber' }
     }
-    return { text: '已提审', tone: 'amber' }
+    return { text: '审核中', tone: 'amber' }
   }
   if (stage === 'audit_approved') {
     return { text: '待发外网', tone: 'purple' }
@@ -464,7 +464,27 @@ Page({
         const channelReady = Boolean(runnerOnline || (isDy && dl.third_party_authorized))
 
         const rawReleases = res.releases || []
-        const releases = rawReleases.slice(0, 6).map((item) => {
+        // 永远保留所有处于审核中/待发外网的在途记录，避免被后续新上传的开发版挤出前 6 条
+        const seenIds = {}
+        const pinnedReleases = []
+        rawReleases.slice(0, 6).forEach((item) => {
+          if (item && item.id && !seenIds[item.id]) {
+            seenIds[item.id] = true
+            pinnedReleases.push(item)
+          }
+        })
+        rawReleases.forEach((item) => {
+          if (
+            item &&
+            item.id &&
+            !seenIds[item.id] &&
+            (item.stage === 'audit_submitted' || item.stage === 'audit_approved' || item.stage === 'gray_releasing')
+          ) {
+            seenIds[item.id] = true
+            pinnedReleases.push(item)
+          }
+        })
+        const releases = pinnedReleases.map((item) => {
           const st = getStageMeta(item, platform)
           const stage = item.stage || ''
           const autoPublishOnApprove = isDy && item.wx_audit_status === 'submitted_auto_publish'

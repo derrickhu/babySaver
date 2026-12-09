@@ -8,6 +8,7 @@ const { formatNum, formatYuan } = require('../../utils/format')
 const session = require('../../utils/session')
 const scroll = require('../../utils/scroll')
 const diag = require('../../utils/diag')
+const { resolvePlatformReleaseState } = require('../../utils/release-quick')
 const {
   dayLabel,
   dayLong,
@@ -134,6 +135,141 @@ function hapticLight() {
   }
 }
 
+function buildHomeReleaseAlerts(rows) {
+  const alerts = []
+  ;(rows || []).forEach((row) => {
+    if (!row || !row.game_key) return
+    const name = row.display_name || row.game_key
+    ;['wechat', 'douyin'].forEach((platform) => {
+      const st = resolvePlatformReleaseState(row, platform)
+      const platLabel = platform === 'douyin' ? '抖音' : '微信'
+      if (st.isReadyPublish) {
+        alerts.push({
+          key: `${row.game_key}:${platform}`,
+          gameKey: row.game_key,
+          name,
+          platform,
+          platLabel,
+          version: st.auditVersion || st.latestVersion,
+          statusText: '待发外网',
+          elapsedText: '',
+          tone: 'purple',
+          rank: 0,
+        })
+      } else if (st.isInAudit) {
+        alerts.push({
+          key: `${row.game_key}:${platform}`,
+          gameKey: row.game_key,
+          name,
+          platform,
+          platLabel,
+          version: st.auditVersion || st.latestVersion,
+          statusText: '审核中',
+          elapsedText: st.elapsedText,
+          tone: 'amber',
+          rank: 1,
+        })
+      }
+    })
+  })
+  return alerts.sort((a, b) => (a.rank - b.rank) || a.name.localeCompare(b.name, 'zh-CN'))
+}
+
+function buildGameReleaseMeta(row) {
+  const base = {
+    relBadgeText: '',
+    relBadgeTone: '',
+    relSubNote: '',
+    relPlatform: 'wechat',
+    isInAudit: false,
+    isReadyPublish: false,
+    canQuickSubmit: false,
+    submitReleaseId: 0,
+    submitVersion: '',
+    submitDesc: '',
+    submitPlatform: 'wechat',
+    submitBtnText: '快速提审',
+  }
+  if (!row) return base
+  const wx = resolvePlatformReleaseState(row, 'wechat')
+  const dy = resolvePlatformReleaseState(row, 'douyin')
+
+  if (wx.isReadyPublish) {
+    const ver = wx.auditVersion || wx.latestVersion
+    return Object.assign(base, {
+      relBadgeText: '待发外网',
+      relBadgeTone: 'purple',
+      relSubNote: `微信${ver ? ` v${ver}` : ''} 已过审待发外网${wx.hasNewerTrial ? ` · 新包 v${wx.latestVersion}` : ''}`,
+      relPlatform: 'wechat',
+      isReadyPublish: true,
+    })
+  }
+  if (dy.isReadyPublish) {
+    const ver = dy.auditVersion || dy.latestVersion
+    return Object.assign(base, {
+      relBadgeText: '抖音待发',
+      relBadgeTone: 'purple',
+      relSubNote: `抖音${ver ? ` v${ver}` : ''} 已过审待发外网${dy.hasNewerTrial ? ` · 新包 v${dy.latestVersion}` : ''}`,
+      relPlatform: 'douyin',
+      isReadyPublish: true,
+    })
+  }
+  if (wx.isInAudit) {
+    const ver = wx.auditVersion || wx.latestVersion
+    return Object.assign(base, {
+      relBadgeText: '审核中',
+      relBadgeTone: 'amber',
+      relSubNote: `微信${ver ? ` v${ver}` : ''} 审核中${wx.elapsedText ? ` · 已等${wx.elapsedText}` : ''}${wx.hasNewerTrial ? ` · 新包 v${wx.latestVersion}` : ''}`,
+      relPlatform: 'wechat',
+      isInAudit: true,
+    })
+  }
+  if (dy.isInAudit) {
+    const ver = dy.auditVersion || dy.latestVersion
+    return Object.assign(base, {
+      relBadgeText: '抖音审核中',
+      relBadgeTone: 'amber',
+      relSubNote: `抖音${ver ? ` v${ver}` : ''} 审核中${dy.elapsedText ? ` · 已等${dy.elapsedText}` : ''}${dy.hasNewerTrial ? ` · 新包 v${dy.latestVersion}` : ''}`,
+      relPlatform: 'douyin',
+      isInAudit: true,
+    })
+  }
+  if (wx.canQuickSubmit) {
+    return Object.assign(base, {
+      relBadgeText: '待提审',
+      relBadgeTone: 'blue',
+      relPlatform: 'wechat',
+      canQuickSubmit: true,
+      submitReleaseId: wx.submitReleaseId,
+      submitVersion: wx.submitVersion,
+      submitDesc: wx.submitDesc,
+      submitPlatform: 'wechat',
+      submitBtnText: '快速提审',
+    })
+  }
+  if (dy.canQuickSubmit) {
+    return Object.assign(base, {
+      relBadgeText: '抖音待审',
+      relBadgeTone: 'blue',
+      relPlatform: 'douyin',
+      canQuickSubmit: true,
+      submitReleaseId: dy.submitReleaseId,
+      submitVersion: dy.submitVersion,
+      submitDesc: dy.submitDesc,
+      submitPlatform: 'douyin',
+      submitBtnText: '抖音提审',
+    })
+  }
+  if (wx.isRejected || dy.isRejected) {
+    return Object.assign(base, {
+      relBadgeText: '未通过',
+      relBadgeTone: 'red',
+      relPlatform: wx.isRejected ? 'wechat' : 'douyin',
+    })
+  }
+  return base
+}
+
 Page({
   data: {
     loading: true,
@@ -191,6 +327,8 @@ Page({
     trendInspect: { show: false },
     activityInspect: { show: false },
     onlineInspect: { show: false },
+    releaseAlerts: [],
+    activeJobBanner: null,
   },
 
   onLoad() {
@@ -259,7 +397,7 @@ Page({
   },
 
   onPullDownRefresh() {
-    this.load().finally(() => wx.stopPullDownRefresh())
+    this.load(true).finally(() => wx.stopPullDownRefresh())
   },
 
   onPageScroll(event) {
@@ -497,9 +635,46 @@ Page({
   },
 
   onRelease(event) {
-    const key = event.currentTarget.dataset.key
+    const ds = (event && event.currentTarget && event.currentTarget.dataset) || {}
+    const key = ds.key
     if (!key) return
-    wx.navigateTo({ url: `/pages/release-detail/index?gameKey=${encodeURIComponent(key)}` })
+    const platform = ds.platform || 'wechat'
+    wx.navigateTo({
+      url: `/pages/release-detail/index?gameKey=${encodeURIComponent(key)}&platform=${encodeURIComponent(platform)}`,
+    })
+  },
+
+  onGoReleasesTab() {
+    wx.switchTab({ url: '/pages/releases/index' })
+  },
+
+  onQuickSubmitAudit(event) {
+    const ds = (event && event.currentTarget && event.currentTarget.dataset) || {}
+    const modal = this.selectComponent && this.selectComponent('#jobModal')
+    if (!modal || !modal.submitQuickAudit) return
+    modal.submitQuickAudit({
+      releaseId: Number(ds.id || 0),
+      displayName: ds.name || ds.key || '小游戏',
+      platform: ds.platform || 'wechat',
+      version: ds.ver || '',
+      description: ds.desc || '',
+    })
+  },
+
+  onJobBannerChange(event) {
+    const banner = (event && event.detail && event.detail.banner) || null
+    this.setData({ activeJobBanner: banner })
+  },
+
+  reopenActiveJob() {
+    const modal = this.selectComponent && this.selectComponent('#jobModal')
+    if (modal && modal.reopenBanner && this.data.activeJobBanner) {
+      modal.reopenBanner(this.data.activeJobBanner)
+    }
+  },
+
+  onQuickJobDone() {
+    this.loadReleaseOverview(true)
   },
 
   onIconError(event) {
@@ -668,7 +843,9 @@ Page({
         }).filter(Boolean)
         : []
 
-      return {
+      const relMeta = buildGameReleaseMeta(this._releaseByGame && this._releaseByGame[game.game_key])
+
+      return Object.assign({
         key: game.game_key,
         name: game.display_name,
         mark: String(game.display_name || '?').slice(0, 1),
@@ -687,7 +864,7 @@ Page({
         leadPlatform: leadPlatform(game.platforms || []),
         sortDau: dauNum,
         sortRevenue: revenueNum == null ? -1 : revenueNum,
-      }
+      }, relMeta)
     }).sort((a, b) => {
       if (sortKey === 'revenue') {
         return (b.sortRevenue - a.sortRevenue) || (b.sortDau - a.sortDau) || a.name.localeCompare(b.name, 'zh-CN')
@@ -963,7 +1140,39 @@ Page({
 
   /* ---------- Network Load ---------- */
 
-  load() {
+  applyReleaseOverview(rows) {
+    const byGame = {}
+    ;(rows || []).forEach((row) => {
+      if (row && row.game_key) byGame[row.game_key] = row
+    })
+    this._releaseByGame = byGame
+    const releaseAlerts = buildHomeReleaseAlerts(rows)
+    if (this._raw) {
+      this.setData({ releaseAlerts })
+      this.refreshView()
+    } else {
+      this.setData({ releaseAlerts })
+    }
+  },
+
+  loadReleaseOverview(refreshRemote) {
+    const rSeq = (this._relSeq || 0) + 1
+    this._relSeq = rSeq
+    const query = refreshRemote ? { refresh: '1' } : undefined
+    return api
+      .get('/api/manage/releases/overview', query)
+      .then((res) => {
+        if (rSeq !== this._relSeq) return
+        if (!res || res.ok === false || !Array.isArray(res.games)) return
+        session.save('home_releases', { games: res.games })
+        this.applyReleaseOverview(res.games)
+      })
+      .catch(() => {
+        // release status is auxiliary on home; never block KPI dashboard
+      })
+  },
+
+  load(refreshRemote) {
     const seq = (this._seq || 0) + 1
     this._seq = seq
     this._iconMark = ''
@@ -971,6 +1180,17 @@ Page({
     this._channel = this._channel || 'total'
     this._grain = this._grain || 'mtd'
     this._activityMetric = this._activityMetric || 'dau'
+    if (!this._releaseByGame) {
+      const cachedRel = session.take('home_releases')
+      if (cachedRel && Array.isArray(cachedRel.games)) {
+        const byGame = {}
+        cachedRel.games.forEach((row) => {
+          if (row && row.game_key) byGame[row.game_key] = row
+        })
+        this._releaseByGame = byGame
+        this.setData({ releaseAlerts: buildHomeReleaseAlerts(cachedRel.games) })
+      }
+    }
     const cached = !this._raw && session.take('home')
     if (cached && cached.raw) {
       this._raw = cached.raw
@@ -979,6 +1199,7 @@ Page({
     this.setData(this._raw
       ? { refreshing: true, error: '' }
       : { loading: true, refreshing: true, error: '' })
+    this.loadReleaseOverview(Boolean(refreshRemote))
     return api.get('/api/realtime/home-dau').then((data) => {
       if (seq !== this._seq) return
       if (!data || data.ok === false) throw new Error((data && data.error) || '总览加载失败')

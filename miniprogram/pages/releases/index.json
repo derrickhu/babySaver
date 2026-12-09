@@ -1,4 +1,7 @@
 {
   "navigationBarTitleText": "版本管理",
-  "enablePullDownRefresh": true
+  "enablePullDownRefresh": true,
+  "usingComponents": {
+    "release-job-modal": "/components/release-job-modal/index"
+  }
 }

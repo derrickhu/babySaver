@@ -1,0 +1,79 @@
+<view wx:if="{{jobModal.visible}}" class="rjm-mask" bindtap="closeModal">
+  <view class="rjm-sheet" catchtap="noop">
+    <view class="rjm-head">
+      <view class="rjm-head-l">
+        <view class="rjm-title-row">
+          <text class="rjm-title">{{jobModal.actionLabel}}</text>
+          <text wx:if="{{jobModal.gameName}}" class="rjm-game">{{jobModal.gameName}}</text>
+          <text wx:if="{{jobModal.version}}" class="rjm-ver num">v{{jobModal.version}}</text>
+        </view>
+        <view class="rjm-sub-row">
+          <text class="pill pill-{{jobModal.statusTone}}">{{jobModal.statusLabel}}</text>
+          <text wx:if="{{jobModal.autoPublish}}" class="pill pill-purple">过审自动发外网</text>
+        </view>
+      </view>
+      <view class="rjm-close" bindtap="closeModal">✕</view>
+    </view>
+
+    <view class="rjm-step">{{jobModal.stepText}}</view>
+
+    <view wx:if="{{jobModal.status === 'awaiting_scan'}}" class="rjm-qr-box">
+      <image
+        wx:if="{{jobModal.qrDataUrl}}"
+        class="rjm-qr-img"
+        src="{{jobModal.qrDataUrl}}"
+        mode="aspectFit"
+        show-menu-by-longpress="{{true}}"
+        data-src="{{jobModal.qrDataUrl}}"
+        bindtap="previewImage"
+      />
+      <view wx:else class="rjm-qr-loading">加载二维码…</view>
+      <view class="rjm-qr-hint">{{jobModal.scanHint || '请管理员扫码确认提审'}}</view>
+    </view>
+
+    <view wx:elif="{{jobModal.status === 'pending' || jobModal.status === 'running'}}" class="rjm-working">
+      <view class="rjm-spinner"></view>
+      <text class="rjm-working-txt">发版服务执行中，可后台运行…</text>
+    </view>
+
+    <view wx:elif="{{jobModal.status === 'succeeded'}}" class="rjm-done">
+      <view wx:if="{{jobModal.snapSummary}}" class="rjm-snap">{{jobModal.snapSummary}}</view>
+      <image
+        wx:if="{{jobModal.proofImageUrl}}"
+        class="rjm-proof"
+        src="{{jobModal.proofImageUrl}}"
+        mode="widthFix"
+        show-menu-by-longpress="{{true}}"
+        data-src="{{jobModal.proofImageUrl}}"
+        bindtap="previewImage"
+      />
+    </view>
+
+    <view wx:elif="{{jobModal.errorMessage}}" class="rjm-err-wrap">
+      <view class="rjm-err">{{jobModal.errorMessage}}</view>
+      <image
+        wx:if="{{jobModal.proofImageUrl}}"
+        class="rjm-proof"
+        src="{{jobModal.proofImageUrl}}"
+        mode="widthFix"
+        show-menu-by-longpress="{{true}}"
+        data-src="{{jobModal.proofImageUrl}}"
+        bindtap="previewImage"
+      />
+    </view>
+
+    <view class="rjm-foot">
+      <view
+        wx:if="{{!jobModal.finished}}"
+        class="rjm-btn danger"
+        hover-class="tap-scale"
+        bindtap="cancelJob"
+      >取消</view>
+      <view
+        class="rjm-btn {{jobModal.finished ? 'primary' : 'ghost'}}"
+        hover-class="tap-scale"
+        bindtap="closeModal"
+      >{{jobModal.finished ? '完成' : '后台运行'}}</view>
+    </view>
+  </view>
+</view>

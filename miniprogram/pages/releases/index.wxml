@@ -19,6 +19,7 @@
       >
         <text>微信 ({{wechatCount}})</text>
         <text wx:if="{{wechatReadyCount > 0}}" class="r-plat-badge purple">{{wechatReadyCount}}</text>
+        <text wx:elif="{{wechatAuditCount > 0}}" class="r-plat-badge amber">{{wechatAuditCount}}</text>
       </view>
       <view
         class="r-plat-tab {{platform === 'douyin' ? 'on' : ''}}"
@@ -27,6 +28,7 @@
       >
         <text>抖音 ({{douyinCount}})</text>
         <text wx:if="{{douyinReadyCount > 0}}" class="r-plat-badge purple">{{douyinReadyCount}}</text>
+        <text wx:elif="{{douyinAuditCount > 0}}" class="r-plat-badge amber">{{douyinAuditCount}}</text>
       </view>
     </view>
 
@@ -37,7 +39,16 @@
     </view>
   </view>
 
-  <!-- Top Action Alerts: 待发外网 & 已提审 -->
+  <!-- Active Background Job Banner -->
+  <view wx:if="{{activeJobBanner}}" class="r-job-banner" hover-class="tap-scale" bindtap="reopenActiveJob">
+    <view class="r-job-banner-l">
+      <text class="pill pill-{{activeJobBanner.statusTone}}">{{activeJobBanner.statusLabel}}</text>
+      <text class="r-job-banner-t">{{activeJobBanner.gameName}} {{activeJobBanner.stepText}}</text>
+    </view>
+    <text class="r-job-banner-go">查看 ›</text>
+  </view>
+
+  <!-- Top Action Alerts: 待发外网 & 审核中 -->
   <view wx:if="{{readyPublishList.length}}" class="r-alert-card purple">
     <view class="r-alert-head">
       <text class="r-alert-title purple">待发外网 ({{readyPublishList.length}})</text>
@@ -61,8 +72,8 @@
 
   <view wx:if="{{inAuditList.length}}" class="r-alert-card amber">
     <view class="r-alert-head">
-      <text class="r-alert-title amber">{{platform === 'douyin' ? '审核中' : '已提审'}} ({{inAuditList.length}})</text>
-      <text class="r-alert-sub">点游戏跟进或标待发外网</text>
+      <text class="r-alert-title amber">审核中 ({{inAuditList.length}})</text>
+      <text class="r-alert-sub">点游戏查看进度或标待发外网</text>
     </view>
     <view class="r-alert-chips">
       <view
@@ -74,7 +85,8 @@
         bindtap="openDetail"
       >
         <text class="r-alert-cname">{{item.display_name}}</text>
-        <text wx:if="{{item.elapsedText}}" class="r-alert-ctime">{{item.elapsedText}}</text>
+        <text wx:if="{{item.version}}" class="r-alert-ctime num">v{{item.version}}</text>
+        <text wx:if="{{item.elapsedText}}" class="r-alert-ctime">· {{item.elapsedText}}</text>
         <text class="r-alert-cgo">›</text>
       </view>
     </view>
@@ -116,7 +128,11 @@
 
   <!-- Clean Game Cards -->
   <view wx:else class="r-list">
-    <view class="card-tight r-card" wx:for="{{filteredItems}}" wx:key="game_key">
+    <view
+      class="card-tight r-card {{item.isInAudit ? 'is-audit' : item.isReadyPublish ? 'is-ready' : ''}}"
+      wx:for="{{filteredItems}}"
+      wx:key="game_key"
+    >
       <view class="r-card-head" hover-class="tap-fade" data-key="{{item.game_key}}" bindtap="openDetail">
         <image wx:if="{{item.icon}}" class="r-icon" src="{{item.icon}}" mode="aspectFill" />
         <view wx:else class="r-icon mono">{{item.mark}}</view>
@@ -132,8 +148,11 @@
         <text class="r-chevron">›</text>
       </view>
 
-      <!-- Action Row -->
-      <view class="r-actions" wx:if="{{platform === 'douyin'}}">
+      <!-- Action Row: Douyin -->
+      <view
+        class="r-actions {{(item.canQuickSubmit || item.isInAudit || item.isReadyPublish) ? 'r-actions-4' : ''}}"
+        wx:if="{{platform === 'douyin'}}"
+      >
         <view
           class="r-act trial"
           hover-class="tap-scale"
@@ -148,14 +167,45 @@
           bindtap="copyShortUrl"
         >短链</view>
         <view
+          wx:if="{{item.canQuickSubmit}}"
+          class="r-act submit"
+          hover-class="tap-scale"
+          data-id="{{item.submitReleaseId}}"
+          data-key="{{item.game_key}}"
+          data-name="{{item.display_name}}"
+          data-ver="{{item.submitVersion}}"
+          data-desc="{{item.submitDesc}}"
+          bindtap="onQuickSubmitAudit"
+        >快速提审</view>
+        <view
+          wx:elif="{{item.isInAudit}}"
+          class="r-act audit-act"
+          hover-class="tap-scale"
+          data-key="{{item.game_key}}"
+          bindtap="onQuickDouyinSync"
+        >查进度</view>
+        <view
+          wx:elif="{{item.isReadyPublish}}"
+          class="r-act publish-act"
+          hover-class="tap-scale"
+          data-id="{{item.activeReleaseId}}"
+          data-name="{{item.display_name}}"
+          data-ver="{{item.activeVersion}}"
+          bindtap="onQuickDouyinPublish"
+        >发外网</view>
+        <view
           class="r-act manage"
           hover-class="tap-scale"
           data-key="{{item.game_key}}"
           bindtap="openDetail"
-        >发布 ›</view>
+        >{{(item.canQuickSubmit || item.isInAudit || item.isReadyPublish) ? '详情' : '发布 ›'}}</view>
       </view>
 
-      <view class="r-actions" wx:else>
+      <!-- Action Row: WeChat -->
+      <view
+        class="r-actions {{(item.canQuickSubmit || item.isInAudit || item.isReadyPublish) ? 'r-actions-4' : ''}}"
+        wx:else
+      >
         <view
           class="r-act trial"
           hover-class="tap-scale"
@@ -173,11 +223,40 @@
           bindtap="launchGame"
         >正式版</view>
         <view
+          wx:if="{{item.canQuickSubmit}}"
+          class="r-act submit"
+          hover-class="tap-scale"
+          data-id="{{item.submitReleaseId}}"
+          data-key="{{item.game_key}}"
+          data-name="{{item.display_name}}"
+          data-ver="{{item.submitVersion}}"
+          data-desc="{{item.submitDesc}}"
+          bindtap="onQuickSubmitAudit"
+        >快速提审</view>
+        <view
+          wx:elif="{{item.isInAudit}}"
+          class="r-act audit-act"
+          hover-class="tap-scale"
+          data-id="{{item.activeReleaseId}}"
+          data-name="{{item.display_name}}"
+          data-ver="{{item.activeVersion}}"
+          bindtap="onQuickMarkApproved"
+        >标过审</view>
+        <view
+          wx:elif="{{item.isReadyPublish}}"
+          class="r-act publish-act"
+          hover-class="tap-scale"
+          data-id="{{item.activeReleaseId}}"
+          data-name="{{item.display_name}}"
+          data-ver="{{item.activeVersion}}"
+          bindtap="onQuickMarkReleased"
+        >标已发</view>
+        <view
           class="r-act manage"
           hover-class="tap-scale"
           data-key="{{item.game_key}}"
           bindtap="openDetail"
-        >发布 ›</view>
+        >{{(item.canQuickSubmit || item.isInAudit || item.isReadyPublish) ? '详情' : '发布 ›'}}</view>
       </view>
     </view>
   </view>
@@ -232,4 +311,11 @@
       </view>
     </view>
   </view>
+
+  <!-- Quick Submit Audit Live Job Modal -->
+  <release-job-modal
+    id="jobModal"
+    bindbannerchange="onJobBannerChange"
+    binddone="onQuickJobDone"
+  />
 </view>

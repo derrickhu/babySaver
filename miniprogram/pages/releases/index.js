@@ -2,15 +2,17 @@ const api = require('../../utils/api')
 const auth = require('../../utils/auth')
 const icons = require('../../utils/game-icon')
 const { findGame } = require('../../utils/games')
+const { resolvePlatformReleaseState } = require('../../utils/release-quick')
 const diag = require('../../utils/diag')
 
 const STAGE_META = {
   trial_uploaded: { text: '待提审', tone: 'blue' },
   trial_verified: { text: '待提审', tone: 'blue' },
-  audit_submitted: { text: '已提审', tone: 'amber' },
+  audit_submitted: { text: '审核中', tone: 'amber' },
   audit_approved: { text: '待发外网', tone: 'purple' },
+  gray_releasing: { text: '灰度中', tone: 'purple' },
   released: { text: '已发外网', tone: 'green' },
-  rejected: { text: '待提审', tone: 'red' },
+  rejected: { text: '待重提', tone: 'red' },
 }
 
 function shortDate(ts) {
@@ -24,137 +26,121 @@ function shortDate(ts) {
   return `${m}-${day} ${h}:${min}`
 }
 
-function formatElapsed(ts) {
-  if (!ts) return ''
-  const diffMin = Math.max(0, Math.floor((Date.now() - Number(ts)) / 60000))
-  if (diffMin < 1) return '刚刚'
-  if (diffMin < 60) return `${diffMin}分钟`
-  const hours = Math.floor(diffMin / 60)
-  if (hours < 24) return `${hours}小时`
-  const days = Math.floor(hours / 24)
-  const rem = hours % 24
-  return rem > 0 ? `${days}天${rem}小时` : `${days}天`
-}
-
-function getActionRank(stage, dyAuditStatus) {
-  if (stage === 'audit_approved' || dyAuditStatus === 0) return 0
-  if (stage === 'audit_submitted' || dyAuditStatus === 2) return 1
-  if (stage === 'rejected' || dyAuditStatus === 1) return 2
-  if (stage === 'trial_uploaded' || stage === 'trial_verified') return 3
-  if (stage === 'released') return 4
+function getActionRank(state) {
+  if (state.isReadyPublish) return 0
+  if (state.isInAudit) return 1
+  if (state.isRejected) return 2
+  if (state.canQuickSubmit) return 3
+  if (state.stage === 'released') return 4
   return 5
 }
 
-function mapWechatRow(row) {
-  const wl = row.wechat_live || {}
-  const rel = row.latest_release || null
+function mapPlatformRow(row, platform) {
+  const isDy = platform === 'douyin'
   const local = findGame(row.game_key)
   const displayName = row.display_name || (local && local.displayName) || row.game_key
-  const stage = (rel && rel.stage) || ''
-  const expVer = (rel && rel.version) || wl.exp_version || ''
-  const onlineVer = wl.online_version || ''
-  const rollbackVer = wl.last_rollback_version || ''
-  const updatedAt = Number((rel && rel.updated_at) || wl.exp_commit_time || 0)
+  const st = resolvePlatformReleaseState(row, platform)
+  const live = st.live || {}
+  const updatedAt = Number((st.effective && st.effective.updated_at) || live.exp_commit_time || 0)
   const expTime = shortDate(updatedAt)
-  const elapsedText = stage === 'audit_submitted' ? formatElapsed(updatedAt) : ''
-  const meta = rel && STAGE_META[stage] ? STAGE_META[stage] : null
-  const isReadyPublish = stage === 'audit_approved'
-  const isInAudit = stage === 'audit_submitted'
-
-  const onlineTag = onlineVer ? `线上 v${onlineVer}` : rollbackVer ? `历史 v${rollbackVer}` : ''
-  let subText = ''
-  if (isReadyPublish) {
-    subText = [onlineTag, expVer ? `v${expVer} 待发外网` : '待发外网'].filter(Boolean).join(' · ')
-  } else if (isInAudit && elapsedText) {
-    subText = [onlineTag, expVer ? `v${expVer}` : '', `已提审 ${elapsedText}`].filter(Boolean).join(' · ')
-  } else if (stage === 'released') {
-    subText = [onlineVer ? `线上 v${onlineVer}` : expVer ? `线上 v${expVer}` : '', expTime].filter(Boolean).join(' · ')
-  } else {
-    subText = [onlineTag, expVer && expVer !== onlineVer ? `最新 v${expVer}` : '', expTime].filter(Boolean).join(' · ')
-  }
-  if (!subText) subText = row.game_key
-
-  return {
-    game_key: row.game_key,
-    display_name: displayName,
-    mark: String(displayName || '?').slice(0, 1),
-    wechat_app_id: row.wechat_app_id || wl.app_id || (local && local.wechatAppId) || '',
-    douyin_app_id: row.douyin_app_id || (local && local.douyinAppId) || '',
-    icon: icons.displaySrc(row.game_key),
-    version: expVer,
-    onlineVersion: onlineVer,
-    stage,
-    updatedAt,
-    elapsedText,
-    isReadyPublish,
-    isInAudit,
-    actionRank: getActionRank(stage, null),
-    badgeText: meta ? meta.text : onlineVer ? '已发外网' : expVer ? '待提审' : '暂无版本',
-    badgeTone: meta ? meta.tone : onlineVer ? 'green' : expVer ? 'blue' : 'muted',
-    subText,
-    qrShortUrl: '',
-  }
-}
-
-function mapDouyinRow(row) {
-  const dl = row.douyin_live || {}
-  const rel = row.latest_douyin_release || null
-  const local = findGame(row.game_key)
-  const displayName = row.display_name || (local && local.displayName) || row.game_key
-  const douyinAppId = row.douyin_app_id || dl.app_id || (local && local.douyinAppId) || ''
-  const stage = (rel && rel.stage) || ''
-  const expVer = (rel && rel.version) || dl.exp_version || ''
-  const updatedAt = Number((rel && rel.updated_at) || dl.exp_commit_time || 0)
-  const expTime = shortDate(updatedAt)
-  const qrShortUrl = dl.exp_qr_short_url || (rel && rel.qr_short_url) || ''
-  const dyStatus = dl.audit_status && typeof dl.audit_status.status === 'number' ? dl.audit_status.status : null
-  const isReadyPublish = stage === 'audit_approved' || dyStatus === 0
-  const isInAudit = !isReadyPublish && (stage === 'audit_submitted' || dyStatus === 2)
-  const elapsedText = isInAudit ? formatElapsed(updatedAt) : ''
 
   let badgeText = '暂无版本'
   let badgeTone = 'muted'
-  if (isReadyPublish) {
+  if (st.isReadyPublish) {
     badgeText = '待发外网'
     badgeTone = 'purple'
-  } else if (dl.audit_status && dl.audit_status.status_label) {
-    badgeText = dl.audit_status.status_label
-    badgeTone = dyStatus === 1 ? 'red' : 'amber'
-  } else if (rel && STAGE_META[stage]) {
-    badgeText = STAGE_META[stage].text
-    badgeTone = STAGE_META[stage].tone
-  } else if (dl.online_version) {
+  } else if (st.isInAudit) {
+    badgeText = '审核中'
+    badgeTone = 'amber'
+  } else if (st.isRejected) {
+    badgeText = '未通过'
+    badgeTone = 'red'
+  } else if (st.effective && STAGE_META[st.stage]) {
+    badgeText = STAGE_META[st.stage].text
+    badgeTone = STAGE_META[st.stage].tone
+  } else if (st.onlineVersion) {
     badgeText = '已发外网'
     badgeTone = 'green'
-  } else if (expVer) {
+  } else if (st.latestVersion) {
     badgeText = '待提审'
     badgeTone = 'blue'
   }
 
+  const onlineTag = st.onlineVersion
+    ? `线上 v${st.onlineVersion}`
+    : !isDy && live.last_rollback_version
+      ? `历史 v${live.last_rollback_version}`
+      : ''
+
+  let subText = ''
+  if (st.isReadyPublish) {
+    subText = [
+      st.auditVersion ? `v${st.auditVersion} 待发外网` : '待发外网',
+      st.hasNewerTrial ? `新包 v${st.latestVersion}` : '',
+      onlineTag,
+    ]
+      .filter(Boolean)
+      .join(' · ')
+  } else if (st.isInAudit) {
+    const auditSeg = st.auditVersion
+      ? `v${st.auditVersion} 审核中${st.elapsedText ? ` ${st.elapsedText}` : ''}`
+      : `审核中${st.elapsedText ? ` ${st.elapsedText}` : ''}`
+    subText = [
+      auditSeg,
+      st.hasNewerTrial ? `新包 v${st.latestVersion}` : '',
+      onlineTag,
+    ]
+      .filter(Boolean)
+      .join(' · ')
+  } else if (st.stage === 'released') {
+    subText = [
+      st.onlineVersion ? `线上 v${st.onlineVersion}` : st.latestVersion ? `线上 v${st.latestVersion}` : '',
+      expTime,
+    ]
+      .filter(Boolean)
+      .join(' · ')
+  } else {
+    subText = [
+      st.latestVersion && st.latestVersion !== st.onlineVersion ? `待审 v${st.latestVersion}` : st.latestVersion ? `v${st.latestVersion}` : '',
+      onlineTag,
+      expTime,
+    ]
+      .filter(Boolean)
+      .join(' · ')
+  }
+  if (!subText) subText = row.game_key
+
+  const qrShortUrl = isDy
+    ? live.exp_qr_short_url || (st.latest && st.latest.qr_short_url) || ''
+    : ''
+
   return {
     game_key: row.game_key,
     display_name: displayName,
     mark: String(displayName || '?').slice(0, 1),
-    wechat_app_id: row.wechat_app_id || '',
-    douyin_app_id: douyinAppId,
+    wechat_app_id: row.wechat_app_id || (!isDy && live.app_id) || (local && local.wechatAppId) || '',
+    douyin_app_id: row.douyin_app_id || (isDy && live.app_id) || (local && local.douyinAppId) || '',
     icon: icons.displaySrc(row.game_key),
-    version: expVer,
-    stage,
+    version: st.auditVersion || st.latestVersion,
+    auditVersion: st.auditVersion,
+    latestVersion: st.latestVersion,
+    onlineVersion: st.onlineVersion,
+    hasNewerTrial: st.hasNewerTrial,
+    stage: st.stage,
     updatedAt,
-    elapsedText,
-    isReadyPublish,
-    isInAudit,
-    actionRank: getActionRank(stage, dyStatus),
+    elapsedText: st.elapsedText,
+    isReadyPublish: st.isReadyPublish,
+    isInAudit: st.isInAudit,
+    canQuickSubmit: st.canQuickSubmit,
+    submitReleaseId: st.submitReleaseId,
+    submitVersion: st.submitVersion,
+    submitDesc: st.submitDesc,
+    activeReleaseId: st.activeReleaseId,
+    activeVersion: st.activeVersion,
+    actionRank: getActionRank(st),
     badgeText,
     badgeTone,
-    subText:
-      [
-        dl.online_version ? `线上 v${dl.online_version}` : '',
-        expVer ? `v${expVer}` : '',
-        isInAudit && elapsedText ? `审核中 ${elapsedText}` : expTime,
-      ]
-        .filter(Boolean)
-        .join(' · ') || row.game_key,
+    subText,
     qrShortUrl,
   }
 }
@@ -176,9 +162,12 @@ Page({
     wechatCount: 0,
     douyinCount: 0,
     wechatReadyCount: 0,
+    wechatAuditCount: 0,
     douyinReadyCount: 0,
+    douyinAuditCount: 0,
     readyPublishList: [],
     inAuditList: [],
+    activeJobBanner: null,
     items: [],
     skelItems: [1, 2, 3, 4],
     filteredItems: [],
@@ -225,9 +214,11 @@ Page({
     const runnerActiveForPlatform = Boolean(
       isDy ? rs.douyin_online || rs.douyinOnline : rs.wechat_online || rs.wechatOnline,
     )
-    const wxItems = (rawGames || []).map(mapWechatRow)
-    const dyRaw = (rawGames || []).filter((r) => Boolean(r.douyin_app_id || r.latest_douyin_release))
-    const dyItems = dyRaw.map(mapDouyinRow)
+    const wxItems = (rawGames || []).map((r) => mapPlatformRow(r, 'wechat'))
+    const dyRaw = (rawGames || []).filter((r) =>
+      Boolean(r.douyin_app_id || r.latest_douyin_release || r.active_douyin_audit_release),
+    )
+    const dyItems = dyRaw.map((r) => mapPlatformRow(r, 'douyin'))
 
     const sortByAction = (arr) =>
       arr.slice().sort((a, b) => {
@@ -241,14 +232,14 @@ Page({
       .map((x) => ({
         game_key: x.game_key,
         display_name: x.display_name,
-        version: x.version,
+        version: x.auditVersion || x.version,
       }))
     const inAuditList = items
       .filter((x) => x.isInAudit)
       .map((x) => ({
         game_key: x.game_key,
         display_name: x.display_name,
-        version: x.version,
+        version: x.auditVersion || x.version,
         elapsedText: x.elapsedText,
       }))
 
@@ -266,7 +257,9 @@ Page({
       wechatCount: wxItems.length,
       douyinCount: dyItems.length,
       wechatReadyCount: wxItems.filter((x) => x.isReadyPublish).length,
+      wechatAuditCount: wxItems.filter((x) => x.isInAudit).length,
       douyinReadyCount: dyItems.filter((x) => x.isReadyPublish).length,
+      douyinAuditCount: dyItems.filter((x) => x.isInAudit).length,
       readyPublishList,
       inAuditList,
       items,
@@ -324,6 +317,139 @@ Page({
     this.setData({
       keyword: '',
       filteredItems: this.applyFilter(this.data.items, ''),
+    })
+  },
+
+  getJobModal() {
+    return this.selectComponent('#jobModal')
+  },
+
+  onJobBannerChange(e) {
+    const banner = (e && e.detail && e.detail.banner) || null
+    this.setData({ activeJobBanner: banner })
+  },
+
+  reopenActiveJob() {
+    const modal = this.getJobModal()
+    if (modal && this.data.activeJobBanner) {
+      modal.reopenBanner(this.data.activeJobBanner)
+    }
+  },
+
+  onQuickJobDone() {
+    this.load(true)
+  },
+
+  onQuickSubmitAudit(event) {
+    const ds = event.currentTarget.dataset || {}
+    const modal = this.getJobModal()
+    if (!modal) return
+    modal.submitQuickAudit({
+      releaseId: Number(ds.id || 0),
+      gameKey: ds.key || '',
+      displayName: ds.name || ds.key || '小游戏',
+      platform: this.data.platform || 'wechat',
+      version: ds.ver || '',
+      description: ds.desc || '',
+    })
+  },
+
+  onQuickMarkApproved(event) {
+    const ds = event.currentTarget.dataset || {}
+    const id = Number(ds.id || 0)
+    const ver = ds.ver || ''
+    const name = ds.name || '小游戏'
+    const modal = this.getJobModal()
+    if (!id || !modal) return
+    wx.showModal({
+      title: `标记 ${name} 待发外网？`,
+      content: `确认微信 v${ver} 已通过审核，待去公众平台发布。`,
+      confirmText: '确认过审',
+      confirmColor: '#7C3AED',
+      success: (m) => {
+        if (!m.confirm) return
+        modal.executeAction(
+          '更新状态…',
+          () =>
+            api.post(`/api/manage/releases/${id}/sync-stage`, {
+              stage: 'audit_approved',
+              note: `v${ver} 审核通过，待去微信公众平台发布外网`,
+              actor: '胡毅(小程序)',
+              source: 'miniprogram',
+            }),
+          '已标过审',
+        )
+      },
+    })
+  },
+
+  onQuickMarkReleased(event) {
+    const ds = event.currentTarget.dataset || {}
+    const id = Number(ds.id || 0)
+    const ver = ds.ver || ''
+    const name = ds.name || '小游戏'
+    const modal = this.getJobModal()
+    if (!id || !modal) return
+    wx.showModal({
+      title: `标记 ${name} 已发外网？`,
+      content: `确认 v${ver} 已在微信公众平台发布上线。`,
+      confirmText: '确认已发',
+      confirmColor: '#059669',
+      success: (m) => {
+        if (!m.confirm) return
+        modal.executeAction(
+          '更新状态…',
+          () =>
+            api.post(`/api/manage/releases/${id}/publish`, {
+              mode: 'full',
+              confirm_wx_released: true,
+              sync_runtime_control: true,
+              actor: '胡毅(小程序)',
+              source: 'miniprogram',
+            }),
+          '已标已发',
+        )
+      },
+    })
+  },
+
+  onQuickDouyinSync(event) {
+    const ds = event.currentTarget.dataset || {}
+    const gameKey = ds.key || ''
+    const modal = this.getJobModal()
+    if (!gameKey || !modal) return
+    modal.executeAction('刷新进度…', () =>
+      api.post(`/api/manage/releases/${encodeURIComponent(gameKey)}/runner-sync`, {
+        platform: 'douyin',
+        actor: '胡毅(小程序)',
+        source: 'miniprogram',
+      }),
+    )
+  },
+
+  onQuickDouyinPublish(event) {
+    const ds = event.currentTarget.dataset || {}
+    const id = Number(ds.id || 0)
+    const ver = ds.ver || ''
+    const name = ds.name || '小游戏'
+    const modal = this.getJobModal()
+    if (!id || !modal) return
+    wx.showModal({
+      title: `发布 ${name} 外网？`,
+      content: `确认将抖音 v${ver} 全量发布上线。`,
+      confirmText: '立即发布',
+      confirmColor: '#059669',
+      success: (m) => {
+        if (!m.confirm) return
+        modal.executeAction('发布外网…', () =>
+          api.post(`/api/manage/releases/${id}/publish`, {
+            mode: 'full',
+            sync_runtime_control: true,
+            actor: '胡毅(小程序)',
+            source: 'miniprogram',
+          }),
+        )
+      },
     })
   },
 

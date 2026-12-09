@@ -59,6 +59,44 @@
     </view>
   </view>
 
+  <!-- Active Quick-Audit Job Banner -->
+  <view wx:if="{{activeJobBanner}}" class="h-job-banner" hover-class="tap-scale" bindtap="reopenActiveJob">
+    <view class="h-job-dot"></view>
+    <view class="h-job-copy">
+      <text class="h-job-title">{{activeJobBanner.gameName}} · {{activeJobBanner.actionLabel}}{{activeJobBanner.version ? ' v' + activeJobBanner.version : ''}}</text>
+      <text class="h-job-sub">{{activeJobBanner.stepText}}</text>
+    </view>
+    <text class="h-job-go">{{activeJobBanner.status === 'awaiting_scan' ? '去扫码 ›' : '查看 ›'}}</text>
+  </view>
+
+  <!-- Compact In-Audit / Ready-to-Publish Alert Strip -->
+  <view wx:if="{{releaseAlerts.length}}" class="card-tight h-rel-alert">
+    <view class="h-rel-alert-head">
+      <view class="h-rel-alert-title-wrap">
+        <view class="h-rel-alert-dot"></view>
+        <text class="h-rel-alert-title">审核与发版动态</text>
+        <text class="h-rel-alert-cnt num">{{releaseAlerts.length}}</text>
+      </view>
+      <view class="h-rel-alert-all" hover-class="tap-scale" bindtap="onGoReleasesTab">版本管理 ›</view>
+    </view>
+    <view class="h-rel-alert-list">
+      <view
+        wx:for="{{releaseAlerts}}"
+        wx:key="key"
+        class="h-rel-alert-row tone-{{item.tone}}"
+        hover-class="tap-scale"
+        data-key="{{item.gameKey}}"
+        data-platform="{{item.platform}}"
+        bindtap="onRelease"
+      >
+        <text class="h-rel-pill tone-{{item.tone}}">{{item.statusText}}</text>
+        <text class="h-rel-alert-name">{{item.name}}</text>
+        <text class="h-rel-alert-meta num">{{item.platLabel}}{{item.version ? ' v' + item.version : ''}}{{item.elapsedText ? ' · ' + item.elapsedText : ''}}</text>
+        <text class="h-rel-alert-arrow">›</text>
+      </view>
+    </view>
+  </view>
+
   <!-- Revenue Trend Sheet -->
   <view class="card h-sheet">
     <view class="h-sheet-head">
@@ -253,7 +291,7 @@
   </view>
 
   <view
-    class="card-tight h-game"
+    class="card-tight h-game {{item.isReadyPublish ? 'is-ready' : item.isInAudit ? 'is-audit' : ''}}"
     wx:for="{{games}}"
     wx:key="key"
     style="animation-delay: {{item.delay}}"
@@ -264,6 +302,7 @@
       <view class="h-game-copy">
         <view class="h-game-name-row">
           <text class="h-game-name">{{item.name}}</text>
+          <text wx:if="{{item.relBadgeText}}" class="h-rel-pill tone-{{item.relBadgeTone}}">{{item.relBadgeText}}</text>
           <text wx:if="{{item.dauDeltaText}}" class="h-game-delta {{item.dauDeltaUp ? 'up' : 'down'}}">{{item.dauDeltaText}}</text>
         </view>
         <view class="h-game-meta num">{{item.meta}}</view>
@@ -272,6 +311,19 @@
         <view class="h-game-rev num">{{item.revenueText}}</view>
         <view class="h-game-rev-k">{{item.revLabel}}</view>
       </view>
+    </view>
+
+    <view
+      wx:if="{{item.relSubNote}}"
+      class="h-rel-strip tone-{{item.relBadgeTone}}"
+      hover-class="tap-scale"
+      data-key="{{item.key}}"
+      data-platform="{{item.relPlatform}}"
+      bindtap="onRelease"
+    >
+      <view class="h-rel-strip-dot tone-{{item.relBadgeTone}}"></view>
+      <text class="h-rel-strip-text num">{{item.relSubNote}}</text>
+      <text class="h-rel-strip-go">进度 ›</text>
     </view>
 
     <spark
@@ -333,9 +385,33 @@
       </view>
     </view>
 
-    <view class="h-game-actions">
-      <view class="h-act-btn" hover-class="tap-scale" bindtap="onGame" data-key="{{item.key}}">{{gameDashBtnText}}</view>
-      <view class="h-act-btn rel" hover-class="tap-scale" bindtap="onRelease" data-key="{{item.key}}">版本管理 ›</view>
+    <view class="h-game-actions {{item.canQuickSubmit ? 'cols-3' : ''}}">
+      <view class="h-act-btn" hover-class="tap-scale" bindtap="onGame" data-key="{{item.key}}">{{item.canQuickSubmit ? '核心大盘' : gameDashBtnText}}</view>
+      <view
+        wx:if="{{item.canQuickSubmit}}"
+        class="h-act-btn submit"
+        hover-class="tap-scale"
+        data-id="{{item.submitReleaseId}}"
+        data-key="{{item.key}}"
+        data-name="{{item.name}}"
+        data-platform="{{item.submitPlatform}}"
+        data-ver="{{item.submitVersion}}"
+        data-desc="{{item.submitDesc}}"
+        bindtap="onQuickSubmitAudit"
+      >{{item.submitBtnText}}</view>
+      <view
+        class="h-act-btn {{item.isReadyPublish ? 'ready' : item.isInAudit ? 'audit' : 'rel'}}"
+        hover-class="tap-scale"
+        bindtap="onRelease"
+        data-key="{{item.key}}"
+        data-platform="{{item.relPlatform}}"
+      >{{item.isReadyPublish ? '待发外网 ›' : item.isInAudit ? '审核中 ›' : (item.canQuickSubmit ? '版本管理' : '版本管理 ›')}}</view>
     </view>
   </view>
+
+  <release-job-modal
+    id="jobModal"
+    bindbannerchange="onJobBannerChange"
+    binddone="onQuickJobDone"
+  />
 </view>

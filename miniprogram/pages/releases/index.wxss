@@ -850,3 +850,77 @@
   color: #94A3B8;
   line-height: 1;
 }
+
+.r-plat-badge.amber {
+  background: #F59E0B;
+}
+
+.r-card.is-audit {
+  border: 1.5rpx solid #FCD34D;
+  background: linear-gradient(180deg, #FFFDF5 0%, #FFFFFF 44%);
+}
+
+.r-card.is-ready {
+  border: 1.5rpx solid #C4B5FD;
+  background: linear-gradient(180deg, #FAF8FF 0%, #FFFFFF 44%);
+}
+
+.r-actions.r-actions-4 {
+  grid-template-columns: 0.92fr 0.92fr 1.32fr 0.78fr;
+  gap: 8rpx;
+}
+
+.r-act.submit {
+  background: linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%);
+  color: #FFFFFF;
+  box-shadow: 0 6rpx 16rpx rgba(37, 99, 235, 0.24);
+}
+
+.r-act.audit-act {
+  background: #FEF3C7;
+  color: #92400E;
+  border: 1rpx solid #FCD34D;
+}
+
+.r-act.publish-act {
+  background: linear-gradient(135deg, #059669 0%, #047857 100%);
+  color: #FFFFFF;
+}
+
+.r-job-banner {
+  margin-bottom: 16rpx;
+  padding: 16rpx 20rpx;
+  border-radius: 20rpx;
+  background: #EFF6FF;
+  border: 1rpx solid #93C5FD;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+
+.r-job-banner-l {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+}
+
+.r-job-banner-t {
+  flex: 1;
+  min-width: 0;
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #1E3A8A;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.r-job-banner-go {
+  font-size: 24rpx;
+  font-weight: 700;
+  color: #2563EB;
+  flex-shrink: 0;
+}
