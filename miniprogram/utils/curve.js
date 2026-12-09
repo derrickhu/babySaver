@@ -121,6 +121,7 @@ function drawTrend(ctx, width, height, spec) {
   const overlays = spec.overlays || []
   const labels = spec.labels || []
   const active = spec.active
+  const pinned = spec.pinned
   const color = spec.color || '#2563EB'
   const axis = spec.axis || 'yuan'
   const count = Math.max(labels.length, primary.length, 1)
@@ -222,22 +223,44 @@ function drawTrend(ctx, width, height, spec) {
 
   const lastPart = primaryParts[primaryParts.length - 1]
   const last = lastPart && lastPart[lastPart.length - 1]
-  if (last && (active == null || active === last.index)) dot(ctx, last.x, last.y, color, 3.5)
+  if (last && (active == null || active === last.index) && (pinned == null || pinned === last.index)) {
+    dot(ctx, last.x, last.y, color, 3.5)
+  }
+  if (pinned != null && ys[pinned] != null && pinned !== active) {
+    ctx.save()
+    ctx.strokeStyle = hexAlpha(color, 0.36)
+    ctx.lineWidth = 1.2
+    if (ctx.setLineDash) ctx.setLineDash([4, 3])
+    ctx.beginPath()
+    ctx.moveTo(xs[pinned], pad.t)
+    ctx.lineTo(xs[pinned], pad.t + plotH)
+    ctx.stroke()
+    ctx.restore()
+    ctx.beginPath()
+    ctx.fillStyle = hexAlpha(color, 0.18)
+    ctx.arc(xs[pinned], ys[pinned], 9, 0, Math.PI * 2)
+    ctx.fill()
+    dot(ctx, xs[pinned], ys[pinned], color, 4.5)
+  }
   if (active != null && ys[active] != null) {
     ctx.save()
-    ctx.strokeStyle = hexAlpha(color, 0.45)
-    ctx.lineWidth = 1
+    ctx.strokeStyle = hexAlpha(color, 0.55)
+    ctx.lineWidth = 1.2
     if (ctx.setLineDash) ctx.setLineDash([3, 3])
     ctx.beginPath()
     ctx.moveTo(xs[active], pad.t)
     ctx.lineTo(xs[active], pad.t + plotH)
     ctx.stroke()
     ctx.restore()
+    ctx.beginPath()
+    ctx.fillStyle = hexAlpha(color, 0.16)
+    ctx.arc(xs[active], ys[active], 10, 0, Math.PI * 2)
+    ctx.fill()
     dot(ctx, xs[active], ys[active], color, 5.5)
     if (spec.activeText) drawPill(ctx, xs[active], ys[active], spec.activeText, color, width)
   }
 
-  return { xs, ys, lines, top: pad.t, bottom: pad.t + plotH }
+  return { xs, ys, lines, top: pad.t, bottom: pad.t + plotH, left: pad.l, right: width - pad.r }
 }
 
 function distToSegment(x1, y1, x2, y2, x, y) {
@@ -278,11 +301,11 @@ function nearestOnCurve(xs, ys, x, y, maxDist) {
   return best
 }
 
-function drawSpark(ctx, width, height, values, color, active) {
+function drawSpark(ctx, width, height, values, color, active, pinned) {
   ctx.clearRect(0, 0, width, height)
   const series = values || []
-  if (!series.length || width < 4 || height < 4) return { xs: [], ys: [] }
-  const pad = 4
+  if (!series.length || width < 4 || height < 4) return { xs: [], ys: [], top: 0, bottom: height }
+  const pad = 5
   let max = 0
   series.forEach((value) => { if (value > max) max = value })
   if (!(max > 0)) max = 1
@@ -308,10 +331,22 @@ function drawSpark(ctx, width, height, values, color, active) {
     traceSmooth(ctx, pts)
     ctx.stroke()
   }
+  if (pinned != null && pinned >= 0 && pinned !== active && pts[pinned]) {
+    const p = pts[pinned]
+    ctx.save()
+    ctx.strokeStyle = hexAlpha(color, 0.35)
+    ctx.lineWidth = 1
+    ctx.beginPath()
+    ctx.moveTo(p.x, pad)
+    ctx.lineTo(p.x, height - pad)
+    ctx.stroke()
+    ctx.restore()
+    dot(ctx, p.x, p.y, color, 2.9)
+  }
   const picked = active != null && active >= 0 ? pts[active] : pts[pts.length - 1]
   if (picked && active != null && active >= 0) {
     ctx.save()
-    ctx.strokeStyle = hexAlpha(color, 0.45)
+    ctx.strokeStyle = hexAlpha(color, 0.5)
     ctx.lineWidth = 1
     ctx.beginPath()
     ctx.moveTo(picked.x, pad)
@@ -319,8 +354,10 @@ function drawSpark(ctx, width, height, values, color, active) {
     ctx.stroke()
     ctx.restore()
   }
-  if (picked) dot(ctx, picked.x, picked.y, color, active != null && active >= 0 ? 3.2 : 2.2)
-  return { xs: pts.map((point) => point.x), ys: pts.map((point) => point.y) }
+  if (picked && (pinned == null || pinned < 0 || (active != null && active >= 0))) {
+    dot(ctx, picked.x, picked.y, color, active != null && active >= 0 ? 3.2 : 2.2)
+  }
+  return { xs: pts.map((point) => point.x), ys: pts.map((point) => point.y), top: 0, bottom: height }
 }
 
 function nearest(xs, x) {

@@ -3,13 +3,20 @@
     type="2d"
     id="spark"
     class="spark"
+    disable-scroll="{{lockScroll}}"
     bindtouchstart="onTouch"
     bindtouchmove="onTouch"
     bindtouchend="onTouch"
     bindtouchcancel="onTouch"
   ></canvas>
-  <view wx:if="{{tipShow}}" class="spark-tip" style="left: {{tipLeft}}px; top: {{tipTop}}px;">
-    <view class="spark-tip-date">{{tipDate}}</view>
-    <view class="spark-tip-val">¥{{tipValue}}</view>
+  <view wx:if="{{tipShow}}" class="spark-tip" style="left: {{tipLeft}}px; top: {{tipTop}}px;" catchtap="onTipTap">
+    <view class="spark-tip-top">
+      <view class="spark-tip-date">{{tipDate}}</view>
+      <view class="spark-tip-close" catchtap="onCloseTip">✕</view>
+    </view>
+    <view class="spark-tip-row">
+      <view class="spark-tip-val num">¥{{tipValue}}</view>
+      <view wx:if="{{canFocus}}" class="spark-tip-go">看全游 ›</view>
+    </view>
   </view>
 </view>

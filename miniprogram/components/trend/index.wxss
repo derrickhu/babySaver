@@ -28,13 +28,35 @@
 
 .tip {
   margin-top: 12rpx;
-  padding: 12rpx 18rpx;
+  padding: 12rpx 16rpx;
   border-radius: 16rpx;
   background: #F8FAFC;
   border: 1rpx solid #E2E8F0;
   color: #0B1220;
   font-size: 24rpx;
   line-height: 1.5;
-  white-space: pre-line;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
   font-variant-numeric: tabular-nums;
+}
+
+.tip-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.tip-close {
+  flex-shrink: 0;
+  width: 44rpx;
+  height: 44rpx;
+  border-radius: 999rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #E2E8F0;
+  color: #475569;
+  font-size: 22rpx;
+  font-weight: 700;
 }

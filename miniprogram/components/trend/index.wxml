@@ -9,9 +9,12 @@
   id="trend"
   class="trend"
   disable-scroll="{{lockScroll}}"
-  catchtouchstart="onScrub"
-  catchtouchmove="onScrub"
-  catchtouchend="onScrub"
-  catchtouchcancel="onScrub"
+  bindtouchstart="onScrub"
+  bindtouchmove="onScrub"
+  bindtouchend="onScrub"
+  bindtouchcancel="onScrub"
 ></canvas>
-<view wx:if="{{tip}}" class="tip">{{tip}}</view>
+<view wx:if="{{tip}}" class="tip">
+  <text class="tip-text">{{tip}}</text>
+  <view class="tip-close" bindtap="clearPick">✕</view>
+</view>

@@ -1,7 +1,117 @@
 .home {
   min-height: 100vh;
-  padding: 20rpx 24rpx 176rpx;
+  padding: 14rpx 24rpx 176rpx;
   padding-bottom: calc(156rpx + env(safe-area-inset-bottom));
+}
+
+/* Sticky Top Date Command Bar */
+.h-datebar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  padding: 10rpx 12rpx;
+  margin-bottom: 16rpx;
+  border-radius: 22rpx;
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(14px);
+  border: 1rpx solid rgba(15, 23, 42, 0.08);
+  box-shadow: 0 8rpx 24rpx rgba(15, 23, 42, 0.07);
+}
+
+.h-datebar.is-hist {
+  background: rgba(239, 246, 255, 0.96);
+  border-color: rgba(37, 99, 235, 0.28);
+  box-shadow: 0 10rpx 26rpx rgba(37, 99, 235, 0.12);
+}
+
+.h-mode-seg {
+  display: flex;
+  align-items: center;
+  padding: 4rpx;
+  border-radius: 16rpx;
+  background: #EEF2F7;
+  gap: 4rpx;
+}
+
+.h-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  height: 60rpx;
+  padding: 0 18rpx;
+  border-radius: 13rpx;
+  font-size: 25rpx;
+  font-weight: 600;
+  color: #475569;
+  white-space: nowrap;
+}
+
+.h-mode-btn.on {
+  background: #0F172A;
+  color: #FFFFFF;
+  box-shadow: 0 4rpx 12rpx rgba(15, 23, 42, 0.16);
+}
+
+.h-datebar.is-hist .h-mode-btn.on {
+  background: #2563EB;
+  color: #FFFFFF;
+}
+
+.h-mode-live-dot {
+  width: 10rpx;
+  height: 10rpx;
+  border-radius: 50%;
+  background: #34D399;
+}
+
+.h-mode-sub {
+  font-size: 21rpx;
+  font-weight: 600;
+  opacity: 0.78;
+}
+
+.h-stepper {
+  display: flex;
+  align-items: center;
+  gap: 4rpx;
+  padding: 4rpx;
+  border-radius: 16rpx;
+  background: #F8FAFC;
+  border: 1rpx solid #E2E8F0;
+}
+
+.h-step-btn {
+  width: 52rpx;
+  height: 54rpx;
+  border-radius: 12rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 32rpx;
+  font-weight: 700;
+  color: #0F172A;
+  background: #FFFFFF;
+  box-shadow: 0 2rpx 6rpx rgba(15, 23, 42, 0.06);
+}
+
+.h-step-btn.is-disabled {
+  color: #CBD5E1;
+  background: transparent;
+  box-shadow: none;
+}
+
+.h-step-date {
+  min-width: 82rpx;
+  text-align: center;
+  font-size: 23rpx;
+  font-weight: 700;
+  color: #1E293B;
+  padding: 0 6rpx;
+  white-space: nowrap;
 }
 
 /* Executive Hero */
@@ -14,14 +124,14 @@
 
 .h-hero-label {
   font-size: 26rpx;
-  color: rgba(255, 255, 255, 0.9);
+  color: rgba(255, 255, 255, 0.92);
   font-weight: 500;
 }
 
 .h-live-tag {
   font-size: 23rpx;
   font-weight: 600;
-  padding: 6rpx 14rpx;
+  padding: 6rpx 16rpx;
   border-radius: 999rpx;
   color: #E2E8F0;
   background: rgba(255, 255, 255, 0.14);
@@ -32,13 +142,43 @@
   background: rgba(16, 185, 129, 0.22);
 }
 
-.h-hero-val {
+.h-live-tag.back {
+  color: #FFFFFF;
+  background: rgba(59, 130, 246, 0.45);
+  border: 1rpx solid rgba(147, 197, 253, 0.45);
+}
+
+.h-hero-val-row {
   margin-top: 10rpx;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 12rpx;
+}
+
+.h-hero-val {
   font-size: 66rpx;
   font-weight: 700;
   line-height: 1.06;
   letter-spacing: -1.6rpx;
   color: #FFFFFF;
+}
+
+.h-hero-delta {
+  font-size: 23rpx;
+  font-weight: 600;
+  padding: 4rpx 14rpx;
+  border-radius: 999rpx;
+}
+
+.h-hero-delta.up {
+  color: #A7F3D0;
+  background: rgba(16, 185, 129, 0.22);
+}
+
+.h-hero-delta.down {
+  color: #FECDD3;
+  background: rgba(225, 29, 72, 0.26);
 }
 
 .h-hero-split {
@@ -171,9 +311,32 @@
   flex-direction: column;
 }
 
+.h-kpi-head {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+}
+
 .h-kpi-k {
   font-size: 24rpx;
   color: #475569;
+}
+
+.h-kpi-delta {
+  font-size: 21rpx;
+  font-weight: 600;
+  padding: 1rpx 10rpx;
+  border-radius: 999rpx;
+}
+
+.h-kpi-delta.up {
+  background: #ECFDF5;
+  color: #047857;
+}
+
+.h-kpi-delta.down {
+  background: #FFF1F2;
+  color: #BE123C;
 }
 
 .h-kpi-v {
@@ -221,32 +384,64 @@
   color: #BE123C;
 }
 
-.tip {
-  position: absolute;
-  min-width: 168rpx;
-  padding: 10rpx 16rpx;
-  border-radius: 14rpx;
-  background: rgba(15, 23, 42, 0.94);
-  color: #FFFFFF;
-  pointer-events: none;
-  box-shadow: 0 10rpx 24rpx rgba(15, 23, 42, 0.25);
+/* Docked Chart Inspector Strip */
+.h-inspect {
+  margin-top: 12rpx;
+  padding: 12rpx 16rpx;
+  border-radius: 16rpx;
+  background: #F8FAFC;
+  border: 1rpx solid #DCE5F2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
 }
 
-.tip-date {
-  font-size: 22rpx;
-  color: rgba(255, 255, 255, 0.9);
+.h-inspect-copy {
+  flex: 1;
+  min-width: 0;
 }
 
-.tip-val {
-  margin-top: 2rpx;
-  font-size: 26rpx;
+.h-inspect-title {
+  font-size: 25rpx;
   font-weight: 700;
+  color: #0B1220;
 }
 
-.tip-sub {
+.h-inspect-sub {
   margin-top: 2rpx;
   font-size: 22rpx;
-  color: rgba(255, 255, 255, 0.9);
+  color: #475569;
+}
+
+.h-inspect-actions {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+}
+
+.h-inspect-go {
+  padding: 8rpx 16rpx;
+  border-radius: 12rpx;
+  background: #2563EB;
+  color: #FFFFFF;
+  font-size: 22rpx;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.h-inspect-close {
+  width: 46rpx;
+  height: 46rpx;
+  border-radius: 999rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #E2E8F0;
+  color: #475569;
+  font-size: 22rpx;
+  font-weight: 700;
 }
 
 .h-legend {
@@ -266,8 +461,8 @@
 
 .h-hint {
   margin-left: auto;
-  color: #475569;
-  font-size: 23rpx;
+  color: #64748B;
+  font-size: 22rpx;
 }
 
 .swatch {
@@ -310,6 +505,19 @@
   margin-top: 24rpx;
   margin-bottom: 14rpx;
   padding: 0 4rpx;
+}
+
+.h-games-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  flex: 1;
+  min-width: 0;
+}
+
+.h-sort-seg .h-g {
+  padding: 6rpx 14rpx;
+  font-size: 22rpx;
 }
 
 .h-game {
@@ -370,6 +578,24 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.h-game-delta {
+  font-size: 20rpx;
+  font-weight: 600;
+  padding: 2rpx 10rpx;
+  border-radius: 999rpx;
+  flex-shrink: 0;
+}
+
+.h-game-delta.up {
+  background: #ECFDF5;
+  color: #047857;
+}
+
+.h-game-delta.down {
+  background: #FFF1F2;
+  color: #BE123C;
 }
 
 .h-game-meta {
@@ -448,6 +674,35 @@
 }
 
 .h-plat-money {
+  font-weight: 700;
+  color: #0B1220;
+}
+
+/* Historical / Yesterday single-day settlement card */
+.h-hist-box {
+  margin-top: 14rpx;
+  padding: 14rpx 16rpx;
+  border-radius: 18rpx;
+  background: #F8FAFC;
+  border: 1rpx solid #E2E8F0;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10rpx;
+}
+
+.h-hist-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+
+.h-hist-k {
+  font-size: 21rpx;
+  color: #64748B;
+}
+
+.h-hist-v {
+  font-size: 24rpx;
   font-weight: 700;
   color: #0B1220;
 }

@@ -1,4 +1,6 @@
-const { drawTrend, nearest } = require('../../utils/curve')
+const { drawTrend } = require('../../utils/curve')
+const { createGestureTracker } = require('../../utils/chart-touch')
+const scroll = require('../../utils/scroll')
 
 function tipNumber(axis, value) {
   if (value === null || value === undefined || !Number.isFinite(Number(value))) return '-'
@@ -20,6 +22,22 @@ Component({
   data: { tip: '', lockScroll: false },
 
   lifetimes: {
+    attached() {
+      this._tracker = createGestureTracker({
+        padLeft: 16,
+        padRight: 16,
+        yMargin: 18,
+        onScrollLock: (lockScroll) => {
+          if (this.data.lockScroll !== lockScroll) this.setData({ lockScroll })
+        },
+        onScrub: (index) => {
+          this.pick(index)
+        },
+        onTap: (index, currentActive) => {
+          this.pick(index === currentActive ? null : index)
+        },
+      })
+    },
     ready() {
       this._ready = true
       this.draw()
@@ -68,33 +86,36 @@ Component({
           color: first.color || '#1F4B99',
           axis,
         })
+        this.createSelectorQuery().select('#trend').boundingClientRect((rect) => {
+          if (!rect || !rect.width) return
+          rect.scrollTop = scroll.get()
+          this._rect = rect
+        }).exec()
       })
     },
 
     pick(index) {
       if (index === this._active) return
       this._active = index
+      if (index == null || index < 0) {
+        if (this.data.tip) this.setData({ tip: '' })
+        this.draw(true)
+        return
+      }
       const axis = this.data.axis || 'count'
       const label = (this.data.labels || [])[index] || ''
       const parts = (this.data.series || []).map((item) => `${item.name} ${tipNumber(axis, (item.values || [])[index])}`)
-      this.setData({ tip: [label].concat(parts).filter(Boolean).join('\n') })
+      this.setData({ tip: [label].concat(parts).filter(Boolean).join(' · ') })
       this.draw(true)
     },
 
+    clearPick() {
+      this.pick(null)
+    },
+
     onScrub(event) {
-      const touch = (event.touches && event.touches[0]) || (event.changedTouches && event.changedTouches[0])
-      if (!touch || !this._plot || !this._plot.xs.length || typeof touch.x !== 'number') {
-        if (event.type !== 'touchmove' && this.data.lockScroll) this.setData({ lockScroll: false })
-        return
-      }
-      const index = nearest(this._plot.xs, touch.x)
-      if (event.type === 'touchstart' || event.type === 'touchmove') {
-        const show = () => this.pick(index)
-        if (!this.data.lockScroll) this.setData({ lockScroll: true }, show)
-        else show()
-        return
-      }
-      if (this.data.lockScroll) this.setData({ lockScroll: false })
+      if (!this._tracker || !this._plot || !this._plot.xs.length) return
+      this._tracker.handle(event, this._rect, this._plot, this._active)
     },
   },
 })

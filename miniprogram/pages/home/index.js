@@ -2,11 +2,33 @@ const api = require('../../utils/api')
 const icons = require('../../utils/game-icon')
 const auth = require('../../utils/auth')
 const filterStore = require('../../utils/filter')
-const { drawTrend, nearestOnCurve } = require('../../utils/curve')
+const { drawTrend } = require('../../utils/curve')
+const { createGestureTracker } = require('../../utils/chart-touch')
 const { formatNum, formatYuan } = require('../../utils/format')
 const session = require('../../utils/session')
 const scroll = require('../../utils/scroll')
 const diag = require('../../utils/diag')
+const {
+  dayLabel,
+  dayLong,
+  dayWithWeekday,
+  sum,
+  average,
+  resolveDateTarget,
+  stepDateTarget,
+  canStepDate,
+  computeDeltaPill,
+  resolveChartGrain,
+  seriesBundle,
+  activityBundle,
+  lookupGameDayRevenue,
+  lookupGameDayActivity,
+  lookupTotalDayRevenue,
+  lookupTotalDayActivity,
+  formatShortSignedPct,
+  buildInspectorRevenueSummary,
+  buildInspectorActivitySummary,
+} = require('../../utils/home-logic')
 
 const COLORS = {
   total: '#2563EB',
@@ -14,147 +36,18 @@ const COLORS = {
   douyin: '#E11D48',
 }
 
-function dayLabel(value) {
-  const parts = String(value || '').split('-')
-  if (parts.length < 3) return value
-  return `${Number(parts[1])}/${Number(parts[2])}`
-}
+const RANGE_NAME = { mtd: '当月', month30: '近30天', year: '近一年' }
 
-function dayLong(value) {
-  const parts = String(value || '').split('-')
-  if (parts.length < 3) return value
-  return `${Number(parts[1])}月${Number(parts[2])}日`
-}
-
-function monthLabel(value) {
-  const parts = String(value || '').split('-')
-  if (parts.length < 2) return value
-  return `${parts[0].slice(2)}年${Number(parts[1])}月`
-}
-
-function monthLong(value) {
-  const parts = String(value || '').split('-')
-  if (parts.length < 2) return value
-  return `${parts[0]}年${Number(parts[1])}月`
-}
-
-function pickAt(values, indexes) {
-  return indexes.map((index) => (values || [])[index] || 0)
-}
-
-function pickGames(games, indexes) {
-  return (games || []).map((game) => ({
-    game_key: game.game_key,
-    display_name: game.display_name,
-    revenue: pickAt(game.revenue, indexes),
-  }))
-}
-
-function sliceDaily(daily, indexes) {
-  const days = (daily && daily.days) || []
-  return {
-    days: indexes.map((index) => days[index]),
-    total: pickAt(daily && daily.total, indexes),
-    games: pickGames(daily && daily.games, indexes),
-    wechat: {
-      total: pickAt(daily && daily.wechat && daily.wechat.total, indexes),
-      games: pickGames(daily && daily.wechat && daily.wechat.games, indexes),
-    },
-    douyin: {
-      total: pickAt(daily && daily.douyin && daily.douyin.total, indexes),
-      games: pickGames(daily && daily.douyin && daily.douyin.games, indexes),
-    },
-  }
-}
-
-function zeroGames(list) {
-  return (list || []).map((game) => ({
-    game_key: game.game_key,
-    display_name: game.display_name,
-    revenue: [0],
-  }))
-}
-
-function oneDay(data, dateKey) {
-  const daily = data.daily_trend
-  const days = (daily && daily.days) || []
-  const index = dateKey ? days.indexOf(dateKey) : -1
-  if (index >= 0) return sliceDaily(daily, [index])
-  const games = zeroGames((daily && daily.games) || data.games)
-  return {
-    days: dateKey ? [dateKey] : [],
-    total: [0],
-    games,
-    wechat: {
-      total: [0],
-      games: zeroGames(daily && daily.wechat && daily.wechat.games),
-    },
-    douyin: {
-      total: [0],
-      games: zeroGames(daily && daily.douyin && daily.douyin.games),
-    },
-  }
-}
-
-function trendSource(data, grain) {
-  if (grain === 'year') return { source: data.monthly_trend, byMonth: true }
-  const daily = data.daily_trend
-  if (grain === 'month30') return { source: daily, byMonth: false }
-  if (grain === 'yesterday') return { source: oneDay(data, data.month_t1_date), byMonth: false }
-  const days = (daily && daily.days) || []
-  const monthKey = String(data.month_from_date || '').slice(0, 7)
-  const indexes = []
-  days.forEach((day, index) => {
-    if (monthKey && String(day).slice(0, 7) === monthKey) indexes.push(index)
-  })
-  return { source: sliceDaily(daily, indexes), byMonth: false }
-}
-
-function seriesBundle(data, channel, grain) {
-  const empty = {
-    buckets: [], labels: [], longLabels: [], primary: [], total: [], wechat: [], douyin: [],
-    games: [], wechatGames: [], douyinGames: [], byMonth: false,
-  }
-  const picked = trendSource(data, grain)
-  const source = picked.source
-  if (!source) return empty
-  const byMonth = picked.byMonth
-  const buckets = (byMonth ? source.months : source.days) || []
-  const total = source.total || []
-  const wechat = (source.wechat && source.wechat.total) || []
-  const douyin = (source.douyin && source.douyin.total) || []
-  const wechatGames = (source.wechat && source.wechat.games) || []
-  const douyinGames = (source.douyin && source.douyin.games) || []
-  const games = channel === 'wechat' ? wechatGames : channel === 'douyin' ? douyinGames : (source.games || [])
-  const primary = channel === 'wechat' ? wechat : channel === 'douyin' ? douyin : total
-  return {
-    buckets,
-    labels: buckets.map((bucket) => (byMonth ? monthLabel(bucket) : dayLabel(bucket))),
-    longLabels: buckets.map((bucket) => (byMonth ? monthLong(bucket) : dayLong(bucket))),
-    primary,
-    total,
-    wechat,
-    douyin,
-    games,
-    wechatGames,
-    douyinGames,
-    byMonth,
-  }
+function clockOf(label) {
+  const text = String(label || '')
+  const time = text.indexOf(' ') >= 0 ? text.split(' ').pop() : text
+  return time || text
 }
 
 function findRevenue(games, gameKey) {
   const found = (games || []).find((item) => item.game_key === gameKey)
   return (found && found.revenue) || []
 }
-
-function atSeries(games, gameKey, index) {
-  const found = (games || []).find((item) => item.game_key === gameKey)
-  const values = (found && (found.values || found.revenue)) || []
-  const n = Number(values[index])
-  return Number.isFinite(n) ? n : 0
-}
-
-const RANGE_NAME = { yesterday: '昨日', mtd: '当月', month30: '近一月', year: '近一年' }
 
 function channelSeries(daily, channel) {
   if (!daily) return []
@@ -163,111 +56,22 @@ function channelSeries(daily, channel) {
   return daily.total || []
 }
 
-function dayNote(data, channel, dateKey, missingText) {
+function latestDayTrendNote(data, channel) {
   const daily = data.daily_trend
   const days = (daily && daily.days) || []
-  const index = dateKey ? days.indexOf(dateKey) : -1
-  if (index < 0) return { text: missingText, up: true }
+  const t1 = data.month_t1_date
+  const index = t1 ? days.indexOf(t1) : days.length - 1
+  if (index < 0) return { text: '', up: true }
   const series = channelSeries(daily, channel)
   const curr = Number(series[index]) || 0
   const prev = index > 0 ? Number(series[index - 1]) || 0 : 0
-  if (!prev) return { text: `¥${formatYuan(curr)}`, up: curr >= 0 }
+  if (!prev) return { text: `昨日 ¥${formatYuan(curr)}`, up: curr >= 0 }
   const pct = ((curr - prev) / prev) * 100
   const sign = pct > 0 ? '+' : ''
   return {
-    text: `¥${formatYuan(curr)} · 较前一日 ${sign}${pct.toFixed(1)}%`,
+    text: `昨日 ¥${formatYuan(curr)} · 较前日 ${sign}${pct.toFixed(1)}%`,
     up: pct >= 0,
   }
-}
-
-function endNote(values, byMonth) {
-  if (!values || values.length < 2) return { text: '', up: true }
-  const curr = Number(values[values.length - 1]) || 0
-  const prev = Number(values[values.length - 2]) || 0
-  const word = byMonth ? '较上月' : '较前一日'
-  if (!prev) return { text: `最新 ¥${formatYuan(curr)}`, up: curr >= 0 }
-  const pct = ((curr - prev) / prev) * 100
-  const sign = pct > 0 ? '+' : ''
-  return {
-    text: `最新 ¥${formatYuan(curr)} · ${word} ${sign}${pct.toFixed(1)}%`,
-    up: pct >= 0,
-  }
-}
-
-function sum(values) {
-  return (values || []).reduce((total, value) => total + (Number(value) || 0), 0)
-}
-
-function average(values) {
-  if (!values || !values.length) return 0
-  return Math.round(sum(values) / values.length)
-}
-
-function sliceMetric(metric, indexes) {
-  if (!metric) return { total: [], games: [] }
-  return {
-    total: pickAt(metric.total, indexes),
-    games: (metric.games || []).map((game) => ({
-      game_key: game.game_key,
-      display_name: game.display_name,
-      values: pickAt(game.values, indexes),
-    })),
-  }
-}
-
-function sliceActivity(source, indexes) {
-  const buckets = (source && source.buckets) || []
-  return {
-    buckets: indexes.map((index) => buckets[index]),
-    dau: sliceMetric(source && source.dau, indexes),
-    ad_show: sliceMetric(source && source.ad_show, indexes),
-  }
-}
-
-function activitySource(data, grain) {
-  if (grain === 'year') return { source: data.activity_monthly, byMonth: true }
-  const daily = data.activity_daily
-  if (grain === 'month30') return { source: daily, byMonth: false }
-  if (grain === 'yesterday') {
-    const buckets = (daily && daily.buckets) || []
-    const index = data.month_t1_date ? buckets.indexOf(data.month_t1_date) : -1
-    return { source: sliceActivity(daily, index >= 0 ? [index] : []), byMonth: false }
-  }
-  const buckets = (daily && daily.buckets) || []
-  const monthKey = String(data.month_from_date || '').slice(0, 7)
-  const indexes = []
-  buckets.forEach((day, index) => {
-    if (monthKey && String(day).slice(0, 7) === monthKey) indexes.push(index)
-  })
-  return { source: sliceActivity(daily, indexes), byMonth: false }
-}
-
-function activityBundle(data, grain, metric) {
-  const empty = { buckets: [], labels: [], longLabels: [], primary: [], byMonth: false }
-  if (!data) return empty
-  const picked = activitySource(data, grain)
-  const source = picked.source
-  if (!source) return empty
-  const branch = metric === 'ads' ? source.ad_show : source.dau
-  const buckets = source.buckets || []
-  const byMonth = picked.byMonth
-  return {
-    buckets,
-    labels: buckets.map((bucket) => (byMonth ? monthLabel(bucket) : dayLabel(bucket))),
-    longLabels: buckets.map((bucket) => (byMonth ? monthLong(bucket) : dayLong(bucket))),
-    primary: (branch && branch.total) || [],
-    dauGames: (source.dau && source.dau.games) || [],
-    adsGames: (source.ad_show && source.ad_show.games) || [],
-    dauTotal: (source.dau && source.dau.total) || [],
-    adsTotal: (source.ad_show && source.ad_show.total) || [],
-    byMonth,
-  }
-}
-
-function clockOf(label) {
-  const text = String(label || '')
-  const time = text.indexOf(' ') >= 0 ? text.split(' ').pop() : text
-  return time || text
 }
 
 function onlineBundle(data) {
@@ -300,8 +104,8 @@ function todayTotals(data) {
   const dau = Number(data && data.today_total_dau)
   const ads = Number(data && data.today_total_ad_show)
   return {
-    dau: Number.isFinite(dau) ? dau : games.reduce((total, game) => total + (Number(game.total_dau) || 0), 0),
-    ads: Number.isFinite(ads) ? ads : games.reduce((total, game) => total + (Number(game.total_ad_show) || 0), 0),
+    dau: Number.isFinite(dau) ? dau : games.reduce((acc, g) => acc + (Number(g.total_dau) || 0), 0),
+    ads: Number.isFinite(ads) ? ads : games.reduce((acc, g) => acc + (Number(g.total_ad_show) || 0), 0),
   }
 }
 
@@ -322,47 +126,112 @@ function leadPlatform(platforms) {
   return (best && best.platform) || 'wechat'
 }
 
+function hapticLight() {
+  try {
+    if (wx.vibrateShort) wx.vibrateShort({ type: 'light' })
+  } catch (e) {
+    // ignore unsupported environments
+  }
+}
+
 Page({
   data: {
     loading: true,
     refreshing: false,
     error: '',
     empty: false,
-    pinned: false,
+    isToday: true,
+    isYesterday: false,
+    yesterdayShort: '',
+    focusDate: '',
+    focusDateChip: '今日',
+    canStepPrev: false,
+    canStepNext: false,
     heroLabel: '当月收入',
     heroValue: '-',
     heroWx: '-',
     heroDy: '-',
+    heroDelta: { text: '', up: true },
     trendNote: '',
     trendUp: true,
     channel: 'total',
     grain: 'mtd',
-    gamesNote: '按当日日活',
+    sortKey: 'dau',
+    byMonth: false,
+    gamesHeadline: '旗下游戏',
+    gamesNote: '今日实时',
+    gameDashBtnText: '核心大盘 ›',
     chartTitle: '当月收入',
-    focused: false,
-    scrubHint: '点曲线看某一天',
+    scrubHint: '左右轻划查某天 · 不会误改下方列表',
     rangeText: '-',
     sparkColor: COLORS.total,
-    tip: { show: false, left: 0, top: 0, date: '', value: '' },
+    sparkPinnedIndex: -1,
+    buckets: [],
     labels: [],
-    sparkKey: '',
-    sparkIndex: -1,
+    longLabels: [],
     games: [],
     activityMetric: 'dau',
     dauKpiLabel: '今日总日活',
     adsKpiLabel: '今日总曝光',
+    dauDelta: { text: '', up: true },
+    adsDelta: { text: '', up: true },
     todayDau: '-',
     todayAds: '-',
     activityCurveText: '',
     activityEmpty: false,
-    activityHint: '点曲线看某一天',
-    activityTip: { show: false, left: 0, top: 0, date: '', value: '' },
+    activityHint: '左右轻划查某天 · 点「看该日全游」可锁定',
     onlineNow: '-',
     onlinePeak: '',
     onlinePeakAt: '',
     onlineEmpty: false,
-    onlineHint: '点曲线看某一时刻，点空白取消',
-    onlineTip: { show: false, left: 0, top: 0, date: '', value: '' },
+    onlineHint: '左右轻划查某一时刻',
+    trendLockScroll: false,
+    activityLockScroll: false,
+    onlineLockScroll: false,
+    trendInspect: { show: false },
+    activityInspect: { show: false },
+    onlineInspect: { show: false },
+  },
+
+  onLoad() {
+    this._viewMode = this._viewMode || 'today'
+    this._customDate = this._customDate || ''
+    this._sortKey = this._sortKey || 'dau'
+    this._initTrackers()
+  },
+
+  _initTrackers() {
+    if (this._trendTracker) return
+    this._trendTracker = createGestureTracker({
+      padLeft: 16,
+      padRight: 16,
+      yMargin: 18,
+      onScrollLock: (trendLockScroll) => {
+        if (this.data.trendLockScroll !== trendLockScroll) this.setData({ trendLockScroll })
+      },
+      onScrub: (index) => this.inspectTrend(index),
+      onTap: (index, current) => this.inspectTrend(index === current ? null : index),
+    })
+    this._activityTracker = createGestureTracker({
+      padLeft: 16,
+      padRight: 16,
+      yMargin: 18,
+      onScrollLock: (activityLockScroll) => {
+        if (this.data.activityLockScroll !== activityLockScroll) this.setData({ activityLockScroll })
+      },
+      onScrub: (index) => this.inspectActivity(index),
+      onTap: (index, current) => this.inspectActivity(index === current ? null : index),
+    })
+    this._onlineTracker = createGestureTracker({
+      padLeft: 16,
+      padRight: 16,
+      yMargin: 18,
+      onScrollLock: (onlineLockScroll) => {
+        if (this.data.onlineLockScroll !== onlineLockScroll) this.setData({ onlineLockScroll })
+      },
+      onScrub: (index) => this.inspectOnline(index),
+      onTap: (index, current) => this.inspectOnline(index === current ? null : index),
+    })
   },
 
   onShow() {
@@ -397,8 +266,91 @@ Page({
     scroll.set(event.scrollTop)
   },
 
+  /* ---------- Sticky Top Date Switcher Actions ---------- */
+
+  onPickToday() {
+    if (this._viewMode === 'today') return
+    this._viewMode = 'today'
+    this._customDate = ''
+    this._trendInspectIdx = null
+    this._activityInspectIdx = null
+    hapticLight()
+    this.refreshView()
+  },
+
+  onPickYesterday() {
+    const yesterdayKey = this._raw && this._raw.month_t1_date
+    if (!yesterdayKey) return
+    if (this._viewMode === 'yesterday') return
+    this._viewMode = 'yesterday'
+    this._customDate = yesterdayKey
+    this._trendInspectIdx = null
+    this._activityInspectIdx = null
+    hapticLight()
+    this.refreshView()
+  },
+
+  onStepPrev() {
+    if (!this._raw) return
+    const next = stepDateTarget(this._raw, this._viewMode, this._customDate, -1)
+    if (!next) return
+    this._viewMode = next.viewMode
+    this._customDate = next.customDate
+    this._trendInspectIdx = null
+    this._activityInspectIdx = null
+    hapticLight()
+    this.refreshView()
+  },
+
+  onStepNext() {
+    if (!this._raw) return
+    const next = stepDateTarget(this._raw, this._viewMode, this._customDate, 1)
+    if (!next) return
+    this._viewMode = next.viewMode
+    this._customDate = next.customDate
+    this._trendInspectIdx = null
+    this._activityInspectIdx = null
+    hapticLight()
+    this.refreshView()
+  },
+
+  onLockInspectDay(event) {
+    const bucket = event.currentTarget.dataset.bucket
+    if (!bucket) return
+    this.applyLockedDate(bucket)
+  },
+
+  onSparkPickDay(event) {
+    const bucket = event.detail && event.detail.bucket
+    if (!bucket) return
+    this.applyLockedDate(bucket)
+  },
+
+  applyLockedDate(bucket) {
+    const data = this._raw
+    if (!data) return
+    if (bucket === data.date_key) {
+      this._viewMode = 'today'
+      this._customDate = ''
+    } else if (bucket === data.month_t1_date) {
+      this._viewMode = 'yesterday'
+      this._customDate = bucket
+    } else {
+      this._viewMode = 'day'
+      this._customDate = bucket
+    }
+    this._trendInspectIdx = null
+    this._activityInspectIdx = null
+    hapticLight()
+    this.refreshView()
+  },
+
+  /* ---------- Chart Window / Metric / Sort Toggles ---------- */
+
   onChannel(event) {
-    this._channel = event.currentTarget.dataset.v
+    const next = event.currentTarget.dataset.v
+    if (!next || next === this._channel) return
+    this._channel = next
     this.refreshView()
   },
 
@@ -406,100 +358,8 @@ Page({
     const next = event.currentTarget.dataset.v
     if (!next || next === this._grain) return
     this._grain = next
-    this._focusBucket = ''
-    this._active = null
-    this._activityActive = null
-    this._onlineActive = null
-    this._sparkKey = ''
-    this._sparkIndex = -1
-    this.refreshView()
-  },
-
-  onHold() {},
-
-  onBlank() {
-    if (this._pickedAt && Date.now() - this._pickedAt < 350) return
-    if (!this._focusBucket && this._active == null && !this._sparkKey && this._activityActive == null && this._onlineActive == null) return
-    this._focusBucket = ''
-    this._active = null
-    this._sparkKey = ''
-    this._sparkIndex = -1
-    this._activityActive = null
-    this._onlineActive = null
-    this.refreshView()
-  },
-
-  localTouch(event, rect) {
-    const touch = (event.touches && event.touches[0]) || (event.changedTouches && event.changedTouches[0])
-    return scroll.pointIn(touch, rect)
-  },
-
-  hitIndex(plot, point) {
-    if (!point || !plot || !plot.xs || !plot.xs.length) return -1
-    return nearestOnCurve(plot.xs, plot.lines || plot.ys, point.x, point.y, 36)
-  },
-
-  trackScrub(event, rect, plot, onHit) {
-    const point = this.localTouch(event, rect)
-    const index = this.hitIndex(plot, point)
-    if (event.type === 'touchstart') {
-      this._originX = point ? point.x : 0
-      this._originY = point ? point.y : 0
-      this._moved = false
-      this._scrollGesture = false
-      this._tracking = index >= 0
-      this._pendingIndex = index
-      return
-    }
-    if (event.type === 'touchmove') {
-      if (point) {
-        const dx = Math.abs(point.x - this._originX)
-        const dy = Math.abs(point.y - this._originY)
-        if (dx > 8 || dy > 8) this._moved = true
-        if (dy > 10 && dy > dx) this._scrollGesture = true
-      }
-      if (this._scrollGesture || !this._tracking || index < 0) return
-      this._pendingIndex = index
-      onHit(index)
-      return
-    }
-    const tracking = this._tracking
-    const moved = this._moved
-    const scrollGesture = this._scrollGesture
-    const pending = this._pendingIndex
-    this._tracking = false
-    this._moved = false
-    this._scrollGesture = false
-    if (event.type === 'touchcancel' || scrollGesture) return
-    if (tracking && pending >= 0) onHit(pending)
-    else if (!tracking && !moved) this.onBlank()
-  },
-
-  selectDay(bucket, spark) {
-    const sameDay = this._focusBucket === bucket && this._onlineActive == null
-    const sameSpark = !spark
-      ? !this._sparkKey
-      : this._sparkKey === spark.key && this._sparkIndex === spark.index
-    if (!bucket || (sameDay && sameSpark)) return
-    this._focusBucket = bucket
-    this._onlineActive = null
-    this._sparkKey = spark ? spark.key : ''
-    this._sparkIndex = spark ? spark.index : -1
-    this._pickedAt = Date.now()
-    try { wx.vibrateShort({ type: 'light' }) } catch (error) { /* 模拟器可能没有振动 */ }
-    this.refreshView()
-  },
-
-  selectOnline(index) {
-    if (this._onlineActive === index && !this._focusBucket) return
-    this._focusBucket = ''
-    this._active = null
-    this._activityActive = null
-    this._onlineActive = index
-    this._sparkKey = ''
-    this._sparkIndex = -1
-    this._pickedAt = Date.now()
-    try { wx.vibrateShort({ type: 'light' }) } catch (error) { /* 模拟器可能没有振动 */ }
+    this._trendInspectIdx = null
+    this._activityInspectIdx = null
     this.refreshView()
   },
 
@@ -507,36 +367,111 @@ Page({
     const next = event.currentTarget.dataset.v
     if (!next || next === this._activityMetric) return
     this._activityMetric = next
-    this._activityActive = null
+    this._activityInspectIdx = null
     this.refreshView()
   },
 
-  onActivityScrub(event) {
-    this.trackScrub(event, this._activityRect, this._activityPlot, (index) => {
-      const bucket = this._activityBundle && this._activityBundle.buckets[index]
-      if (bucket) this.selectDay(bucket)
-    })
+  onSortMode(event) {
+    const next = event.currentTarget.dataset.v
+    if (!next || next === this._sortKey) return
+    this._sortKey = next
+    hapticLight()
+    this.refreshView()
   },
 
-  onOnlineScrub(event) {
-    this.trackScrub(event, this._onlineRect, this._onlinePlot, (index) => {
-      this.selectOnline(index)
+  /* ---------- Non-Destructive In-Chart Inspection ---------- */
+
+  inspectTrend(index) {
+    const bundle = this._bundle
+    if (index == null || index < 0 || !bundle || !bundle.buckets.length) {
+      if (this._trendInspectIdx != null) {
+        this._trendInspectIdx = null
+        this.setData({ trendInspect: { show: false } })
+        this.drawChart()
+      }
+      return
+    }
+    if (this._trendInspectIdx === index) return
+    this._trendInspectIdx = index
+    const summary = buildInspectorRevenueSummary(bundle, index, this._channel || 'total')
+    this.setData({ trendInspect: summary })
+    this.drawChart()
+  },
+
+  onClearTrendInspect() {
+    this.inspectTrend(null)
+  },
+
+  inspectActivity(index) {
+    const bundle = this._activityBundle
+    if (index == null || index < 0 || !bundle || !bundle.buckets.length) {
+      if (this._activityInspectIdx != null) {
+        this._activityInspectIdx = null
+        this.setData({ activityInspect: { show: false } })
+        this.drawActivityChart()
+      }
+      return
+    }
+    if (this._activityInspectIdx === index) return
+    this._activityInspectIdx = index
+    const summary = buildInspectorActivitySummary(bundle, index, this._activityMetric || 'dau')
+    this.setData({ activityInspect: summary })
+    this.drawActivityChart()
+  },
+
+  onClearActivityInspect() {
+    this.inspectActivity(null)
+  },
+
+  inspectOnline(index) {
+    const bundle = this._onlineBundle
+    if (index == null || index < 0 || !bundle || !bundle.primary.length) {
+      if (this._onlineInspectIdx != null) {
+        this._onlineInspectIdx = null
+        this.setData({ onlineInspect: { show: false } })
+        this.drawOnlineChart()
+      }
+      return
+    }
+    if (this._onlineInspectIdx === index) return
+    this._onlineInspectIdx = index
+    const timeText = bundle.longLabels[index] || bundle.labels[index] || ''
+    const val = Number(bundle.primary[index]) || 0
+    this.setData({
+      onlineInspect: {
+        show: true,
+        index,
+        title: `${timeText} · 同时在线 ${formatNum(val)} 人`,
+        sub: '全游最近 5 分钟活跃窗口去重汇总',
+        pillValue: `${formatNum(val)}人`,
+      },
     })
+    this.drawOnlineChart()
+  },
+
+  onClearOnlineInspect() {
+    this.inspectOnline(null)
   },
 
   onScrub(event) {
-    this.trackScrub(event, this._trendRect, this._plot, (index) => {
-      const bucket = this._bundle && this._bundle.buckets[index]
-      if (bucket) this.selectDay(bucket)
-    })
+    this._initTrackers()
+    this._trendTracker.handle(event, this._trendRect, this._plot, this._trendInspectIdx)
   },
 
-  onSpark(event) {
-    const key = event.currentTarget.dataset.key
-    const index = Number(event.detail.index)
-    const bucket = this._bundle && this._bundle.buckets[index]
-    if (!key || !bucket || !Number.isInteger(index)) return
-    this.selectDay(bucket, { key, index })
+  onActivityScrub(event) {
+    this._initTrackers()
+    this._activityTracker.handle(event, this._activityRect, this._activityPlot, this._activityInspectIdx)
+  },
+
+  onOnlineScrub(event) {
+    this._initTrackers()
+    this._onlineTracker.handle(event, this._onlineRect, this._onlinePlot, this._onlineInspectIdx)
+  },
+
+  /* ---------- Navigation ---------- */
+
+  _dashWindowKey() {
+    return this.data.isYesterday ? 'yesterday' : 'today'
   },
 
   onGame(event) {
@@ -545,7 +480,7 @@ Page({
     filterStore.write({
       gameKey: key,
       platform: (game && game.leadPlatform) || 'wechat',
-      windowKey: 'today',
+      windowKey: this._dashWindowKey(),
     })
     wx.switchTab({ url: '/pages/dashboard/index' })
   },
@@ -553,7 +488,11 @@ Page({
   onPlatform(event) {
     const key = event.currentTarget.dataset.key
     const platform = event.currentTarget.dataset.platform
-    filterStore.write({ gameKey: key, platform, windowKey: 'today' })
+    filterStore.write({
+      gameKey: key,
+      platform,
+      windowKey: this._dashWindowKey(),
+    })
     wx.switchTab({ url: '/pages/dashboard/index' })
   },
 
@@ -596,173 +535,239 @@ Page({
     })
   },
 
+  /* ---------- View Model Builder ---------- */
+
   refreshView() {
     const data = this._raw
     if (!data) return
+
     const channel = this._channel || 'total'
-    const grain = this._grain || 'mtd'
-    const bundle = seriesBundle(data, channel, grain)
+    const rawGrain = this._grain === 'yesterday' ? 'mtd' : (this._grain || 'mtd')
+    const target = resolveDateTarget(data, this._viewMode || 'today', this._customDate || '')
+    this._viewMode = target.viewMode
+    this._customDate = target.isToday ? '' : target.focusDate
+
+    const effectiveGrain = resolveChartGrain(rawGrain, target)
+    const bundle = seriesBundle(data, channel, effectiveGrain)
     this._bundle = bundle
-    const note = grain === 'yesterday'
-      ? dayNote(data, channel, data.month_t1_date, '还没有昨日结算')
-      : endNote(bundle.primary, bundle.byMonth)
-    const rangeName = RANGE_NAME[grain] || '当月'
-    const dayWord = bundle.byMonth ? '月' : '天'
+
     const activityMetric = this._activityMetric || 'dau'
-    const activity = activityBundle(data, grain, activityMetric)
+    const activity = activityBundle(data, effectiveGrain, activityMetric)
     this._activityBundle = activity
+
     const today = todayTotals(data)
     const online = onlineBundle(data)
     this._onlineBundle = online
-    if (!online.primary.length) this._onlineActive = null
-    else if (this._onlineActive != null && this._onlineActive >= online.primary.length) {
-      this._onlineActive = online.primary.length - 1
+
+    if (this._trendInspectIdx != null && this._trendInspectIdx >= bundle.buckets.length) {
+      this._trendInspectIdx = null
     }
-    let focusBucket = this._onlineActive != null ? '' : (this._focusBucket || '')
-    let revenueIndex = focusBucket ? bundle.buckets.indexOf(focusBucket) : -1
-    let activityIndex = focusBucket ? activity.buckets.indexOf(focusBucket) : -1
-    if (focusBucket && revenueIndex < 0 && activityIndex < 0) {
-      focusBucket = ''
-      revenueIndex = -1
-      activityIndex = -1
+    if (this._activityInspectIdx != null && this._activityInspectIdx >= activity.buckets.length) {
+      this._activityInspectIdx = null
     }
-    this._focusBucket = focusBucket
-    this._active = revenueIndex >= 0 ? revenueIndex : null
-    this._activityActive = activityIndex >= 0 ? activityIndex : null
-    const focused = !!focusBucket
-    const pinned = this._active != null
-    const activityCurveText = activity.buckets.length === 0
-      ? ''
-      : activityMetric === 'ads'
-        ? `曲线区间合计 ${formatNum(sum(activity.primary))} 次`
-        : activity.byMonth
-          ? `曲线最新月活 ${formatNum(activity.primary[activity.primary.length - 1] || 0)} 人`
-          : activity.primary.length <= 1
-            ? `曲线 ${formatNum(activity.primary[0] || 0)} 人`
-            : `曲线日均 ${formatNum(average(activity.primary))} 人`
-    const hero = pinned
-      ? this.pointHero(bundle, revenueIndex, channel)
-      : focused
-        ? {
-          heroLabel: `${activity.longLabels[activityIndex] || focusBucket} · 收入未结算`,
-          heroValue: '-',
-          heroWx: '-',
-          heroDy: '-',
-        }
-        : this.rangeHero(data, bundle, grain, channel)
-    const dayName = focused
-      ? (revenueIndex >= 0 ? bundle.longLabels[revenueIndex] : activity.longLabels[activityIndex])
-      : ''
+    if (this._onlineInspectIdx != null && this._onlineInspectIdx >= online.primary.length) {
+      this._onlineInspectIdx = null
+    }
+
+    const pinnedRevenueIdx = !target.isToday && !bundle.byMonth
+      ? bundle.buckets.indexOf(target.focusDate)
+      : -1
+    const pinnedActivityIdx = !target.isToday && !activity.byMonth
+      ? activity.buckets.indexOf(target.focusDate)
+      : -1
+    this._pinnedRevenueIdx = pinnedRevenueIdx >= 0 ? pinnedRevenueIdx : null
+    this._pinnedActivityIdx = pinnedActivityIdx >= 0 ? pinnedActivityIdx : null
+
+    const hero = this.buildHero(data, bundle, rawGrain, channel, target)
+    const dayRevNote = latestDayTrendNote(data, channel)
+    const stepState = canStepDate(data, this._viewMode, this._customDate)
+
+    // Activity KPIs match target date (Today vs Yesterday/Historical)
+    let dauKpi = today.dau
+    let adsKpi = today.ads
+    let dauDelta = { text: '', up: true }
+    let adsDelta = { text: '', up: true }
+    let dauKpiLabel = '今日总日活'
+    let adsKpiLabel = '今日总曝光'
+
+    if (target.isToday) {
+      const yAct = target.yesterdayKey
+        ? lookupTotalDayActivity(data.activity_daily, target.yesterdayKey)
+        : null
+      if (yAct) {
+        dauDelta = computeDeltaPill(today.dau, yAct.dau, '较昨日 ')
+        adsDelta = computeDeltaPill(today.ads, yAct.ads, '较昨日 ')
+      }
+    } else {
+      const dayAct = lookupTotalDayActivity(data.activity_daily, target.focusDate)
+      const short = dayLabel(target.focusDate)
+      dauKpiLabel = target.isYesterday ? `昨日总日活 (${short})` : `${short} 总日活`
+      adsKpiLabel = target.isYesterday ? `昨日总曝光 (${short})` : `${short} 总曝光`
+      if (dayAct) {
+        dauKpi = dayAct.dau
+        adsKpi = dayAct.ads
+        dauDelta = computeDeltaPill(dayAct.dau, dayAct.prevDau, '较前日 ')
+        adsDelta = computeDeltaPill(dayAct.ads, dayAct.prevAds, '较前日 ')
+      } else {
+        dauKpi = 0
+        adsKpi = 0
+      }
+    }
+
+    const sortKey = this._sortKey || 'dau'
+    const dayPrefix = target.isYesterday ? '昨日' : dayLabel(target.focusDate)
     const games = (data.games || []).map((game) => {
       const revenueSeries = findRevenue(bundle.games, game.game_key)
       const wxSeries = findRevenue(bundle.wechatGames, game.game_key)
       const dySeries = findRevenue(bundle.douyinGames, game.game_key)
-      let revenueNum = sum(revenueSeries)
-      let revLabel = rangeName
+
       let dauNum = Number(game.total_dau) || 0
       let adsNum = Number(game.total_ad_show) || 0
+      let revenueNum = sum(revenueSeries)
+      let revLabel = RANGE_NAME[effectiveGrain] || '当月'
+      let dayWx = 0
+      let dayDy = 0
+      let dauDeltaInfo = null
       let meta = `今日日活 ${formatNum(dauNum)} · 曝光 ${formatNum(adsNum)}`
-      const sortOrder = Number(game.total_dau) || 0
-      let sortRevenue = revenueNum
-      let sortDau = dauNum
-      if (focused) {
-        if (revenueIndex >= 0) {
-          revenueNum = Number(revenueSeries[revenueIndex]) || 0
-          revLabel = bundle.labels[revenueIndex] || dayName
-          sortRevenue = revenueNum
+
+      if (!target.isToday) {
+        const gAct = lookupGameDayActivity(data.activity_daily, game.game_key, target.focusDate)
+        const gRev = lookupGameDayRevenue(data.daily_trend, game.game_key, target.focusDate)
+        dauNum = gAct ? gAct.dau : 0
+        adsNum = gAct ? gAct.ads : 0
+        if (gAct && gAct.prevDau != null) dauDeltaInfo = formatShortSignedPct(gAct.dau, gAct.prevDau)
+        if (gRev) {
+          revenueNum = gRev.total
+          dayWx = gRev.wechat
+          dayDy = gRev.douyin
+          revLabel = `${dayPrefix}收入`
         } else {
           revenueNum = null
-          revLabel = '当天未结算'
-          sortRevenue = -1
+          revLabel = target.focusDate === target.todayKey ? '今日未结算' : '暂无结算'
         }
-        if (activityIndex >= 0 && !this._sparkKey) {
-          dauNum = atSeries(activity.dauGames, game.game_key, activityIndex)
-          adsNum = atSeries(activity.adsGames, game.game_key, activityIndex)
-          sortDau = dauNum
-          meta = `${dayName} 日活 ${formatNum(dauNum)} · 曝光 ${formatNum(adsNum)}`
-        } else if (!this._sparkKey) {
-          meta = dayName
-        }
+        meta = `${dayPrefix}日活 ${formatNum(dauNum)} · 曝光 ${formatNum(adsNum)}`
       }
-      if (this._onlineActive != null) {
-        const onlineNum = atSeries(online.games, game.game_key, this._onlineActive)
-        meta = `${online.longLabels[this._onlineActive] || online.labels[this._onlineActive] || ''} 在线 ${formatNum(onlineNum)}`
-        sortDau = onlineNum
-      }
-      const platforms = (game.platforms || []).map((item) => {
-        const dau = Number(item.dau) || 0
-        const ads = Number(item.ad_show_cnt) || 0
-        let revenueNum = null
-        if (item.platform === 'wechat' || item.platform === 'douyin') {
-          const series = item.platform === 'wechat' ? wxSeries : dySeries
-          if (focused && revenueIndex < 0) revenueNum = null
-          else revenueNum = revenueIndex >= 0 ? Number(series[revenueIndex]) || 0 : sum(series)
-        }
-        if (!(dau > 0 || ads > 0 || (revenueNum != null && revenueNum > 0))) return null
-        return {
-          platform: item.platform,
-          label: item.label === 'TapTap' ? '塔普' : item.label,
-          dau: formatNum(dau),
-          ads: formatNum(ads),
-          revenueText: revenueNum == null ? '—' : `¥${formatYuan(revenueNum)}`,
-        }
-      }).filter(Boolean)
+
+      const platforms = target.isToday
+        ? (game.platforms || []).map((item) => {
+          const pDau = Number(item.dau) || 0
+          const pAds = Number(item.ad_show_cnt) || 0
+          let pRev = null
+          if (item.platform === 'wechat' || item.platform === 'douyin') {
+            const pSeries = item.platform === 'wechat' ? wxSeries : dySeries
+            pRev = sum(pSeries)
+          }
+          if (!(pDau > 0 || pAds > 0 || (pRev != null && pRev > 0))) return null
+          return {
+            platform: item.platform,
+            label: item.label === 'TapTap' ? '塔普' : item.label,
+            dau: formatNum(pDau),
+            ads: formatNum(pAds),
+            revenueText: pRev == null ? '—' : `¥${formatYuan(pRev)}`,
+          }
+        }).filter(Boolean)
+        : []
+
       return {
         key: game.game_key,
         name: game.display_name,
         mark: String(game.display_name || '?').slice(0, 1),
         icon: icons.displaySrc(game.game_key),
         meta,
+        dauDeltaText: dauDeltaInfo ? dauDeltaInfo.text : '',
+        dauDeltaUp: dauDeltaInfo ? dauDeltaInfo.up : true,
         revenueText: revenueNum == null ? '—' : `¥${formatYuan(revenueNum)}`,
         revLabel,
+        dayWxText: revenueNum == null ? '—' : `¥${formatYuan(dayWx)}`,
+        dayDyText: revenueNum == null ? '—' : `¥${formatYuan(dayDy)}`,
+        dayDauText: formatNum(dauNum),
+        dayAdsText: formatNum(adsNum),
         spark: revenueSeries,
         platforms,
         leadPlatform: leadPlatform(game.platforms || []),
-        sortOrder,
-        sortRevenue,
-        sortDau,
+        sortDau: dauNum,
+        sortRevenue: revenueNum == null ? -1 : revenueNum,
       }
-    }).sort((a, b) => (
-      (b.sortOrder - a.sortOrder) || a.name.localeCompare(b.name, 'zh-CN')
-    )).map((game, index) => Object.assign(game, { delay: `${index * 40}ms` }))
-    const dauKpi = focused && activityIndex >= 0 ? Number(activity.dauTotal[activityIndex]) || 0 : today.dau
-    const adsKpi = focused && activityIndex >= 0 ? Number(activity.adsTotal[activityIndex]) || 0 : today.ads
+    }).sort((a, b) => {
+      if (sortKey === 'revenue') {
+        return (b.sortRevenue - a.sortRevenue) || (b.sortDau - a.sortDau) || a.name.localeCompare(b.name, 'zh-CN')
+      }
+      return (b.sortDau - a.sortDau) || (b.sortRevenue - a.sortRevenue) || a.name.localeCompare(b.name, 'zh-CN')
+    }).map((game, index) => Object.assign(game, { delay: `${Math.min(index, 8) * 30}ms` }))
+
+    const rangeName = RANGE_NAME[effectiveGrain] || '当月'
+    const activityCurveText = activity.buckets.length === 0
+      ? ''
+      : activityMetric === 'ads'
+        ? `曲线区间合计 ${formatNum(sum(activity.primary))} 次`
+        : activity.byMonth
+          ? `最新月活 ${formatNum(activity.primary[activity.primary.length - 1] || 0)} 人`
+          : `曲线日均 ${formatNum(average(activity.primary))} 人`
+
+    const trendInspect = this._trendInspectIdx != null
+      ? buildInspectorRevenueSummary(bundle, this._trendInspectIdx, channel)
+      : { show: false }
+    const activityInspect = this._activityInspectIdx != null
+      ? buildInspectorActivitySummary(activity, this._activityInspectIdx, activityMetric)
+      : { show: false }
+
+    const focusDateChip = target.isToday
+      ? `今日 ${dayLabel(target.todayKey)}`
+      : target.isYesterday
+        ? `昨日 ${dayLabel(target.focusDate)}`
+        : dayLabel(target.focusDate)
+
     this.setData(Object.assign({
       channel,
-      grain,
-      pinned,
-      focused: focused || this._onlineActive != null,
-      chartTitle: `${rangeName}收入`,
-      scrubHint: bundle.buckets.length <= 1 ? '' : `点曲线看这一${dayWord}，点空白取消`,
+      grain: effectiveGrain,
+      sortKey,
+      byMonth: bundle.byMonth,
+      isToday: target.isToday,
+      isYesterday: target.isYesterday,
+      yesterdayShort: target.yesterdayKey ? dayLabel(target.yesterdayKey) : '',
+      focusDate: target.focusDate,
+      focusDateChip,
+      canStepPrev: stepState.canPrev,
+      canStepNext: stepState.canNext,
+      chartTitle: `${rangeName}收入走势`,
+      scrubHint: bundle.buckets.length <= 1 ? '' : '左右轻划或轻点可查单日 · 不会误改列表',
+      buckets: bundle.buckets,
       labels: bundle.labels,
       longLabels: bundle.longLabels,
-      sparkKey: this._sparkKey || '',
-      sparkIndex: this._sparkIndex == null ? -1 : this._sparkIndex,
+      sparkPinnedIndex: pinnedRevenueIdx,
       rangeText: formatYuan(sum(bundle.primary)),
-      trendNote: pinned ? '' : note.text,
-      trendUp: note.up,
+      trendNote: dayRevNote.text,
+      trendUp: dayRevNote.up,
       sparkColor: COLORS[channel] || COLORS.total,
       empty: bundle.buckets.length === 0,
-      gamesNote: '按当日日活',
+      gamesHeadline: target.isToday
+        ? '旗下游戏'
+        : target.isYesterday
+          ? `昨日各游表现 (${dayLabel(target.focusDate)})`
+          : `${dayLong(target.focusDate)} 各游表现`,
+      gamesNote: target.isToday ? '今日实时' : '单日结算+活跃',
+      gameDashBtnText: target.isYesterday ? '昨日大盘 ›' : '核心大盘 ›',
       games,
-      tip: pinned ? this.data.tip : { show: false, left: 0, top: 0, date: '', value: '', extra: '' },
       activityMetric,
-      dauKpiLabel: focused && activityIndex >= 0 ? `${activity.longLabels[activityIndex]}日活` : '今日总日活',
-      adsKpiLabel: focused && activityIndex >= 0 ? `${activity.longLabels[activityIndex]}曝光` : '今日总曝光',
+      dauKpiLabel,
+      adsKpiLabel,
+      dauDelta,
+      adsDelta,
       todayDau: formatNum(dauKpi),
       todayAds: formatNum(adsKpi),
       activityCurveText,
       activityEmpty: activity.buckets.length === 0,
       activityHint: activity.buckets.length <= 1
-        ? '时间跟上面的昨日、当月一致'
-        : `点曲线看这一${activity.byMonth ? '月' : '天'}，点空白取消`,
-      activityTip: this._activityActive != null ? this.data.activityTip : { show: false, left: 0, top: 0, date: '', value: '' },
+        ? ''
+        : '左右轻划可查每天 · 需点「看该日全游」才切换',
       onlineNow: formatNum(online.now),
       onlinePeak: online.primary.length ? formatNum(online.peak) : '',
       onlinePeakAt: online.peakLabel ? clockOf(online.peakLabel) : '',
       onlineEmpty: online.primary.length === 0,
-      onlineHint: online.primary.length <= 1 ? '' : '点曲线看某一时刻，点空白取消',
-      onlineTip: this._onlineActive != null ? this.data.onlineTip : { show: false, left: 0, top: 0, date: '', value: '' },
+      onlineHint: online.primary.length <= 1 ? '' : '左右轻划查某一时刻',
+      trendInspect,
+      activityInspect,
+      onlineInspect: this._onlineInspectIdx != null ? this.data.onlineInspect : { show: false },
     }, hero), () => {
       this.drawChart()
       this.drawActivityChart()
@@ -771,31 +776,46 @@ Page({
     })
   },
 
-  rangeHero(data, bundle, grain, channel) {
-    const rangeName = RANGE_NAME[grain] || '当月'
-    const scope = channel === 'wechat' ? '微信' : channel === 'douyin' ? '抖音' : ''
-    const until = grain === 'mtd' && data.month_t1_date
-      ? ` · 截至 ${data.month_t1_date}`
-      : grain === 'yesterday' && data.month_t1_date
-        ? ` · ${data.month_t1_date}`
+  buildHero(data, bundle, grain, channel, target) {
+    if (target.isToday) {
+      const rangeName = RANGE_NAME[grain] || '当月'
+      const scope = channel === 'wechat' ? '微信' : channel === 'douyin' ? '抖音' : ''
+      const until = grain === 'mtd' && data.month_t1_date
+        ? ` · 截至 ${dayLabel(data.month_t1_date)}`
         : ''
+      return {
+        heroLabel: `${rangeName}${scope}累计收入${until}`,
+        heroValue: formatYuan(sum(bundle.primary)),
+        heroWx: formatYuan(sum(bundle.wechat)),
+        heroDy: formatYuan(sum(bundle.douyin)),
+        heroDelta: { text: '', up: true },
+      }
+    }
+
+    const dayRev = lookupTotalDayRevenue(data.daily_trend, channel, target.focusDate)
+    const scope = channel === 'wechat' ? '微信' : channel === 'douyin' ? '抖音' : ''
+    const titlePrefix = target.isYesterday ? '昨日复盘' : dayWithWeekday(target.focusDate)
+    if (!dayRev) {
+      return {
+        heroLabel: `${titlePrefix}${scope ? ` · ${scope}` : ''} · 收入待结算`,
+        heroValue: '-',
+        heroWx: '-',
+        heroDy: '-',
+        heroDelta: { text: '', up: true },
+      }
+    }
     return {
-      heroLabel: `${rangeName}${scope}收入${until}`,
-      heroValue: formatYuan(sum(bundle.primary)),
-      heroWx: formatYuan(sum(bundle.wechat)),
-      heroDy: formatYuan(sum(bundle.douyin)),
+      heroLabel: target.isYesterday
+        ? `昨日${scope}收入 · ${dayWithWeekday(target.focusDate)}`
+        : `${dayWithWeekday(target.focusDate)}${scope ? ` · ${scope}` : ''}收入`,
+      heroValue: formatYuan(dayRev.primary),
+      heroWx: formatYuan(dayRev.wechat),
+      heroDy: formatYuan(dayRev.douyin),
+      heroDelta: computeDeltaPill(dayRev.primary, dayRev.prevPrimary, '较前日 '),
     }
   },
 
-  pointHero(bundle, index, channel) {
-    const channelName = channel === 'wechat' ? '微信' : channel === 'douyin' ? '抖音' : '收入'
-    return {
-      heroLabel: `${bundle.longLabels[index] || ''} · ${channelName}`,
-      heroValue: formatYuan(bundle.primary[index] || 0),
-      heroWx: formatYuan(bundle.wechat[index] || 0),
-      heroDy: formatYuan(bundle.douyin[index] || 0),
-    }
-  },
+  /* ---------- Canvas Rendering ---------- */
 
   ensureCanvas() {
     if (this._ctx && this._cssWidth) return Promise.resolve()
@@ -831,15 +851,19 @@ Page({
           { values: bundle.douyin, color: COLORS.douyin, width: 1.5 },
         ]
         : []
+      const activeText = this._trendInspectIdx != null
+        ? `¥${formatYuan(bundle.primary[this._trendInspectIdx] || 0)}`
+        : ''
       this._plot = drawTrend(this._ctx, this._cssWidth, this._cssHeight, {
         primary: bundle.primary,
         overlays,
         labels: bundle.labels,
-        active: this._active,
+        active: this._trendInspectIdx,
+        activeText,
+        pinned: this._pinnedRevenueIdx,
         color: COLORS[channel] || COLORS.total,
       })
       this.rememberRect('#trend', '_trendRect')
-      this.placeTip()
     })
   },
 
@@ -849,35 +873,6 @@ Page({
       rect.scrollTop = scroll.get()
       this[field] = rect
     }).exec()
-  },
-
-  placeTip() {
-    if (this._active == null || !this._plot || !this._bundle) return
-    const index = this._active
-    const x = this._plot.xs[index]
-    const y = this._plot.ys[index]
-    if (x == null) return
-    const bundle = this._bundle
-    const channel = this._channel || 'total'
-    const tipW = channel === 'total' ? 168 : 120
-    const width = this._cssWidth || 300
-    let left = x - tipW / 2
-    left = Math.max(8, Math.min(left, width - tipW - 8))
-    let top = y - (channel === 'total' ? 72 : 54)
-    if (top < 4) top = y + 16
-    const value = formatYuan(bundle.primary[index] || 0)
-    this.setData({
-      tip: {
-        show: true,
-        left,
-        top,
-        date: bundle.longLabels[index] || '',
-        value,
-        extra: channel === 'total'
-          ? `微信 ¥${formatYuan(bundle.wechat[index] || 0)}  抖音 ¥${formatYuan(bundle.douyin[index] || 0)}`
-          : '',
-      },
-    })
   },
 
   ensureActivityCanvas() {
@@ -908,45 +903,19 @@ Page({
       sizeCanvas(this._activityCanvas, this._activityWidth, this._activityHeight, dpr)
       this._activityCtx.setTransform(dpr, 0, 0, dpr, 0, 0)
       const metric = this._activityMetric || 'dau'
+      const activeText = this._activityInspectIdx != null
+        ? `${formatNum(bundle.primary[this._activityInspectIdx] || 0)}${metric === 'ads' ? '次' : '人'}`
+        : ''
       this._activityPlot = drawTrend(this._activityCtx, this._activityWidth, this._activityHeight, {
         primary: bundle.primary,
         labels: bundle.labels,
-        active: this._activityActive,
+        active: this._activityInspectIdx,
+        activeText,
+        pinned: this._pinnedActivityIdx,
         color: metric === 'ads' ? '#EA580C' : '#059669',
         axis: 'count',
       })
       this.rememberRect('#activity', '_activityRect')
-      this.placeActivityTip()
-    })
-  },
-
-  placeActivityTip() {
-    if (this._activityActive == null || !this._activityPlot || !this._activityBundle) return
-    const index = this._activityActive
-    const x = this._activityPlot.xs[index]
-    const y = this._activityPlot.ys[index]
-    if (x == null) return
-    const tipW = 120
-    const width = this._activityWidth || 300
-    let left = x - tipW / 2
-    left = Math.max(8, Math.min(left, width - tipW - 8))
-    let top = y - 54
-    if (top < 4) top = y + 16
-    const metric = this._activityMetric || 'dau'
-    const bundle = this._activityBundle
-    const value = formatNum(bundle.primary[index] || 0)
-    const other = metric === 'ads'
-      ? `日活 ${formatNum(bundle.dauTotal[index] || 0)} 人`
-      : `曝光 ${formatNum(bundle.adsTotal[index] || 0)} 次`
-    this.setData({
-      activityTip: {
-        show: true,
-        left,
-        top,
-        date: bundle.longLabels[index] || '',
-        value: metric === 'ads' ? `${value} 次` : `${value} 人`,
-        extra: other,
-      },
     })
   },
 
@@ -977,40 +946,22 @@ Page({
       const dpr = (wx.getWindowInfo && wx.getWindowInfo().pixelRatio) || 2
       sizeCanvas(this._onlineCanvas, this._onlineWidth, this._onlineHeight, dpr)
       this._onlineCtx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      const activeText = this._onlineInspectIdx != null
+        ? `${formatNum(bundle.primary[this._onlineInspectIdx] || 0)}人`
+        : ''
       this._onlinePlot = drawTrend(this._onlineCtx, this._onlineWidth, this._onlineHeight, {
         primary: bundle.primary,
         labels: bundle.labels,
-        active: this._onlineActive,
+        active: this._onlineInspectIdx,
+        activeText,
         color: '#2563EB',
         axis: 'count',
       })
       this.rememberRect('#online', '_onlineRect')
-      this.placeOnlineTip()
     })
   },
 
-  placeOnlineTip() {
-    if (this._onlineActive == null || !this._onlinePlot || !this._onlineBundle) return
-    const index = this._onlineActive
-    const x = this._onlinePlot.xs[index]
-    const y = this._onlinePlot.ys[index]
-    if (x == null) return
-    const tipW = 108
-    const width = this._onlineWidth || 300
-    let left = x - tipW / 2
-    left = Math.max(8, Math.min(left, width - tipW - 8))
-    let top = y - 54
-    if (top < 4) top = y + 16
-    this.setData({
-      onlineTip: {
-        show: true,
-        left,
-        top,
-        date: this._onlineBundle.longLabels[index] || this._onlineBundle.labels[index] || '',
-        value: `${formatNum(this._onlineBundle.primary[index] || 0)} 人`,
-      },
-    })
-  },
+  /* ---------- Network Load ---------- */
 
   load() {
     const seq = (this._seq || 0) + 1

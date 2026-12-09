@@ -1,12 +1,52 @@
-<view class="home" bindtap="onBlank">
+<view class="home">
+  <!-- Sticky Top Date Anchor Bar: 1-tap Today / Yesterday / Day Stepper -->
+  <view class="h-datebar {{!isToday ? 'is-hist' : ''}}">
+    <view class="h-mode-seg">
+      <view
+        class="h-mode-btn {{isToday ? 'on' : ''}}"
+        hover-class="tap-scale"
+        bindtap="onPickToday"
+      >
+        <view wx:if="{{isToday}}" class="h-mode-live-dot"></view>
+        <text>今日实时</text>
+      </view>
+      <view
+        class="h-mode-btn {{isYesterday ? 'on' : ''}}"
+        hover-class="tap-scale"
+        bindtap="onPickYesterday"
+      >
+        <text>昨日复盘</text>
+        <text wx:if="{{yesterdayShort}}" class="h-mode-sub num">{{yesterdayShort}}</text>
+      </view>
+    </view>
+
+    <view class="h-stepper">
+      <view
+        class="h-step-btn {{canStepPrev ? '' : 'is-disabled'}}"
+        hover-class="{{canStepPrev ? 'tap-scale' : ''}}"
+        bindtap="onStepPrev"
+      >‹</view>
+      <view class="h-step-date num">{{focusDateChip}}</view>
+      <view
+        class="h-step-btn {{canStepNext ? '' : 'is-disabled'}}"
+        hover-class="{{canStepNext ? 'tap-scale' : ''}}"
+        bindtap="onStepNext"
+      >›</view>
+    </view>
+  </view>
+
   <!-- Executive Revenue Hero -->
   <view class="hero-dark h-hero">
     <view class="h-hero-top">
       <view class="h-hero-label">{{heroLabel}}</view>
-      <view class="h-live-tag" wx:if="{{refreshing}}">同步中…</view>
+      <view wx:if="{{!isToday}}" class="h-live-tag back" hover-class="tap-scale" bindtap="onPickToday">回今日 ↺</view>
+      <view class="h-live-tag" wx:elif="{{refreshing}}">同步中…</view>
       <view class="h-live-tag ok" wx:else>实时在线 {{onlineNow}}</view>
     </view>
-    <view class="h-hero-val num">¥{{heroValue}}</view>
+    <view class="h-hero-val-row">
+      <view class="h-hero-val num">¥{{heroValue}}</view>
+      <view wx:if="{{heroDelta.text}}" class="h-hero-delta {{heroDelta.up ? 'up' : 'down'}}">{{heroDelta.text}}</view>
+    </view>
     <view class="h-hero-split">
       <view class="h-split-box">
         <view class="h-split-k"><view class="dot dot-wx"></view>微信小游戏</view>
@@ -28,31 +68,44 @@
         <view wx:if="{{trendNote}}" class="h-trend-pill {{trendUp ? 'up' : 'down'}}">{{trendNote}}</view>
       </view>
       <view class="h-grain">
-        <view class="h-g {{grain === 'yesterday' ? 'on' : ''}}" data-v="yesterday" bindtap="onGrain">昨日</view>
         <view class="h-g {{grain === 'mtd' ? 'on' : ''}}" data-v="mtd" bindtap="onGrain">当月</view>
-        <view class="h-g {{grain === 'month30' ? 'on' : ''}}" data-v="month30" bindtap="onGrain">近月</view>
+        <view class="h-g {{grain === 'month30' ? 'on' : ''}}" data-v="month30" bindtap="onGrain">近30天</view>
         <view class="h-g {{grain === 'year' ? 'on' : ''}}" data-v="year" bindtap="onGrain">近一年</view>
       </view>
     </view>
 
-    <view class="chart-wrap" catchtap="onHold">
+    <view class="chart-wrap">
       <canvas
         type="2d"
         id="trend"
         class="chart"
+        disable-scroll="{{trendLockScroll}}"
         bindtouchstart="onScrub"
         bindtouchmove="onScrub"
         bindtouchend="onScrub"
         bindtouchcancel="onScrub"
       ></canvas>
-      <view wx:if="{{tip.show}}" class="tip" style="left: {{tip.left}}px; top: {{tip.top}}px;">
-        <view class="tip-date">{{tip.date}}</view>
-        <view class="tip-val num">¥{{tip.value}}</view>
-        <view wx:if="{{tip.extra}}" class="tip-sub">{{tip.extra}}</view>
-      </view>
       <view wx:if="{{loading && !games.length}}" class="mask">正在读取云上数据…</view>
       <view wx:elif="{{error}}" class="mask error">{{error}}</view>
       <view wx:elif="{{empty}}" class="mask">这段时间还没有收入</view>
+    </view>
+
+    <!-- Non-destructive docked inspector bar -->
+    <view wx:if="{{trendInspect.show}}" class="h-inspect">
+      <view class="h-inspect-copy">
+        <view class="h-inspect-title num">{{trendInspect.title}}</view>
+        <view class="h-inspect-sub num">{{trendInspect.sub}}</view>
+      </view>
+      <view class="h-inspect-actions">
+        <view
+          wx:if="{{trendInspect.canFocusDay && trendInspect.bucket !== focusDate}}"
+          class="h-inspect-go"
+          hover-class="tap-scale"
+          data-bucket="{{trendInspect.bucket}}"
+          bindtap="onLockInspectDay"
+        >看该日全游 ›</view>
+        <view class="h-inspect-close" hover-class="tap-scale" bindtap="onClearTrendInspect">✕</view>
+      </view>
     </view>
 
     <view class="h-legend" wx:if="{{!loading && !error && !empty}}">
@@ -78,11 +131,17 @@
         <view class="h-sheet-title">全游活跃与曝光</view>
         <view class="h-kpi-row">
           <view class="h-kpi">
-            <text class="h-kpi-k">{{dauKpiLabel}}</text>
+            <view class="h-kpi-head">
+              <text class="h-kpi-k">{{dauKpiLabel}}</text>
+              <text wx:if="{{dauDelta.text}}" class="h-kpi-delta {{dauDelta.up ? 'up' : 'down'}}">{{dauDelta.text}}</text>
+            </view>
             <text class="h-kpi-v num">{{todayDau}}<text class="h-kpi-u"> 人</text></text>
           </view>
           <view class="h-kpi">
-            <text class="h-kpi-k">{{adsKpiLabel}}</text>
+            <view class="h-kpi-head">
+              <text class="h-kpi-k">{{adsKpiLabel}}</text>
+              <text wx:if="{{adsDelta.text}}" class="h-kpi-delta {{adsDelta.up ? 'up' : 'down'}}">{{adsDelta.text}}</text>
+            </view>
             <text class="h-kpi-v num">{{todayAds}}<text class="h-kpi-u"> 次</text></text>
           </view>
         </view>
@@ -94,22 +153,35 @@
       </view>
     </view>
 
-    <view class="chart-wrap" catchtap="onHold">
+    <view class="chart-wrap">
       <canvas
         type="2d"
         id="activity"
         class="chart"
+        disable-scroll="{{activityLockScroll}}"
         bindtouchstart="onActivityScrub"
         bindtouchmove="onActivityScrub"
         bindtouchend="onActivityScrub"
         bindtouchcancel="onActivityScrub"
       ></canvas>
-      <view wx:if="{{activityTip.show}}" class="tip" style="left: {{activityTip.left}}px; top: {{activityTip.top}}px;">
-        <view class="tip-date">{{activityTip.date}}</view>
-        <view class="tip-val num">{{activityTip.value}}</view>
-        <view wx:if="{{activityTip.extra}}" class="tip-sub">{{activityTip.extra}}</view>
-      </view>
       <view wx:if="{{activityEmpty && !loading}}" class="mask">这段时间还没有{{activityMetric === 'ads' ? '曝光' : '日活'}}</view>
+    </view>
+
+    <view wx:if="{{activityInspect.show}}" class="h-inspect">
+      <view class="h-inspect-copy">
+        <view class="h-inspect-title num">{{activityInspect.title}}</view>
+        <view class="h-inspect-sub num">{{activityInspect.sub}}</view>
+      </view>
+      <view class="h-inspect-actions">
+        <view
+          wx:if="{{activityInspect.canFocusDay && activityInspect.bucket !== focusDate}}"
+          class="h-inspect-go"
+          hover-class="tap-scale"
+          data-bucket="{{activityInspect.bucket}}"
+          bindtap="onLockInspectDay"
+        >看该日全游 ›</view>
+        <view class="h-inspect-close" hover-class="tap-scale" bindtap="onClearActivityInspect">✕</view>
+      </view>
     </view>
 
     <view class="h-legend" wx:if="{{!activityEmpty}}">
@@ -139,21 +211,28 @@
       </view>
     </view>
 
-    <view class="chart-wrap" catchtap="onHold">
+    <view class="chart-wrap">
       <canvas
         type="2d"
         id="online"
         class="chart"
+        disable-scroll="{{onlineLockScroll}}"
         bindtouchstart="onOnlineScrub"
         bindtouchmove="onOnlineScrub"
         bindtouchend="onOnlineScrub"
         bindtouchcancel="onOnlineScrub"
       ></canvas>
-      <view wx:if="{{onlineTip.show}}" class="tip" style="left: {{onlineTip.left}}px; top: {{onlineTip.top}}px;">
-        <view class="tip-date">{{onlineTip.date}}</view>
-        <view class="tip-val num">{{onlineTip.value}}</view>
-      </view>
       <view wx:if="{{onlineEmpty && !loading}}" class="mask">近 24 小时还没有在线记录</view>
+    </view>
+
+    <view wx:if="{{onlineInspect.show}}" class="h-inspect">
+      <view class="h-inspect-copy">
+        <view class="h-inspect-title num">{{onlineInspect.title}}</view>
+        <view class="h-inspect-sub num">{{onlineInspect.sub}}</view>
+      </view>
+      <view class="h-inspect-actions">
+        <view class="h-inspect-close" hover-class="tap-scale" bindtap="onClearOnlineInspect">✕</view>
+      </view>
     </view>
 
     <view class="h-legend" wx:if="{{!onlineEmpty}}">
@@ -163,8 +242,14 @@
 
   <!-- Game Cards List -->
   <view class="sec-head h-games-head">
-    <text class="sec-title">旗下游戏</text>
-    <text class="sec-badge">{{gamesNote}}</text>
+    <view class="h-games-title-wrap">
+      <text class="sec-title">{{gamesHeadline}}</text>
+      <text class="sec-badge">{{gamesNote}}</text>
+    </view>
+    <view class="h-grain h-sort-seg">
+      <view class="h-g {{sortKey === 'dau' ? 'on' : ''}}" data-v="dau" bindtap="onSortMode">按日活</view>
+      <view class="h-g {{sortKey === 'revenue' ? 'on' : ''}}" data-v="revenue" bindtap="onSortMode">按收入</view>
+    </view>
   </view>
 
   <view
@@ -179,8 +264,9 @@
       <view class="h-game-copy">
         <view class="h-game-name-row">
           <text class="h-game-name">{{item.name}}</text>
+          <text wx:if="{{item.dauDeltaText}}" class="h-game-delta {{item.dauDeltaUp ? 'up' : 'down'}}">{{item.dauDeltaText}}</text>
         </view>
-        <view class="h-game-meta">{{item.meta}}</view>
+        <view class="h-game-meta num">{{item.meta}}</view>
       </view>
       <view class="h-game-side">
         <view class="h-game-rev num">{{item.revenueText}}</view>
@@ -188,26 +274,35 @@
       </view>
     </view>
 
-    <view catchtap="onHold">
-      <spark
-        values="{{item.spark}}"
-        labels="{{labels}}"
-        long-labels="{{longLabels}}"
-        color="{{sparkColor}}"
-        active="{{sparkKey === item.key ? sparkIndex : -1}}"
-        data-key="{{item.key}}"
-        bindscrub="onSpark"
-      />
-    </view>
+    <spark
+      values="{{item.spark}}"
+      labels="{{labels}}"
+      long-labels="{{longLabels}}"
+      buckets="{{buckets}}"
+      color="{{sparkColor}}"
+      pinned="{{sparkPinnedIndex}}"
+      can-focus="{{!byMonth}}"
+      data-key="{{item.key}}"
+      bindpickday="onSparkPickDay"
+    />
 
-    <view class="h-plats" wx:if="{{item.platforms.length}}">
+    <!-- Today Mode: Live Platform Breakdown -->
+    <view class="h-plats" wx:if="{{isToday && item.platforms.length}}">
       <view class="h-plat h-plat-head">
         <text class="h-plat-name">平台</text>
         <text>今日日活</text>
         <text>今日曝光</text>
         <text>{{item.revLabel}}</text>
       </view>
-      <view class="h-plat h-plat-{{p.platform}}" wx:for="{{item.platforms}}" wx:for-item="p" wx:key="platform">
+      <view
+        class="h-plat h-plat-{{p.platform}}"
+        wx:for="{{item.platforms}}"
+        wx:for-item="p"
+        wx:key="platform"
+        data-key="{{item.key}}"
+        data-platform="{{p.platform}}"
+        bindtap="onPlatform"
+      >
         <view class="h-plat-name">
           <view class="h-plat-dot"></view>
           <text>{{p.label}}</text>
@@ -218,9 +313,29 @@
       </view>
     </view>
 
+    <!-- Historical / Yesterday Mode: Exact Single-Day Channel Revenue & Activity (Zero T+0 Mixing) -->
+    <view class="h-hist-box" wx:elif="{{!isToday}}">
+      <view class="h-hist-cell">
+        <text class="h-hist-k">微信收入</text>
+        <text class="h-hist-v num">{{item.dayWxText}}</text>
+      </view>
+      <view class="h-hist-cell">
+        <text class="h-hist-k">抖音收入</text>
+        <text class="h-hist-v num">{{item.dayDyText}}</text>
+      </view>
+      <view class="h-hist-cell">
+        <text class="h-hist-k">全端日活</text>
+        <text class="h-hist-v num">{{item.dayDauText}}</text>
+      </view>
+      <view class="h-hist-cell">
+        <text class="h-hist-k">全端曝光</text>
+        <text class="h-hist-v num">{{item.dayAdsText}}</text>
+      </view>
+    </view>
+
     <view class="h-game-actions">
-      <view class="h-act-btn" hover-class="tap-scale" catchtap="onGame" data-key="{{item.key}}">核心大盘 ›</view>
-      <view class="h-act-btn rel" hover-class="tap-scale" catchtap="onRelease" data-key="{{item.key}}">版本管理 ›</view>
+      <view class="h-act-btn" hover-class="tap-scale" bindtap="onGame" data-key="{{item.key}}">{{gameDashBtnText}}</view>
+      <view class="h-act-btn rel" hover-class="tap-scale" bindtap="onRelease" data-key="{{item.key}}">版本管理 ›</view>
     </view>
   </view>
 </view>
