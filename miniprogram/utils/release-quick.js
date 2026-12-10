@@ -112,6 +112,13 @@ function resolvePlatformReleaseState(row, platform) {
 
   const auditUpdatedAt = Number((activeAudit && activeAudit.updated_at) || (effective && effective.updated_at) || 0)
   const elapsedText = isInAudit ? formatElapsed(auditUpdatedAt) : ''
+  const mpSession = !isDy ? row.wx_mp_session || null : null
+  const mpSessionAlive = Boolean(mpSession && mpSession.session_alive)
+  const mpSyncedAt = Number((mpSession && mpSession.last_synced_at) || 0)
+  const mpSyncedElapsed = mpSyncedAt ? formatElapsed(mpSyncedAt) : ''
+  const mpDraftVersions = Array.isArray(mpSession && mpSession.draft_versions)
+    ? mpSession.draft_versions
+    : []
 
   return {
     live,
@@ -133,6 +140,14 @@ function resolvePlatformReleaseState(row, platform) {
     submitDesc: (latest && latest.description) || '',
     activeReleaseId: (effective && effective.id) || 0,
     activeVersion: (effective && effective.version) || latestVersion,
+    mpSession,
+    mpSessionAlive,
+    mpSyncedAt,
+    mpSyncedElapsed,
+    mpDraftCount: mpDraftVersions.length,
+    mpDraftVersions,
+    mpRejectReason: (mpSession && mpSession.audit_reject_reason) || (live.audit_status && live.audit_status.reason) || '',
+    mpLastError: (mpSession && mpSession.last_error) || '',
   }
 }
 

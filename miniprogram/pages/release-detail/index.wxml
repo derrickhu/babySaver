@@ -70,6 +70,40 @@
       <view class="btn btn-sm btn-blue" hover-class="tap-scale" bindtap="onRefresh">重检</view>
     </view>
 
+    <!-- WeChat MP Cookie Keepalive & Drafts Card -->
+    <view wx:if="{{platform === 'wechat'}}" class="card-tight rd-mp-card {{mpSession.alive ? 'is-alive' : ''}}">
+      <view class="rd-mp-head">
+        <view class="rd-mp-left">
+          <view class="rd-mp-dot {{mpSession.alive ? 'on' : ''}}"></view>
+          <view class="rd-mp-copy">
+            <view class="rd-mp-title">
+              {{mpSession.alive ? '微信 MP 自动监控中' : (mpSession.hasRecord ? '微信 MP 会话已过期' : '未开启 MP 自动监控')}}
+            </view>
+            <view class="rd-mp-sub">
+              {{mpSession.alive
+                ? ('每4分钟自动保活续期' + (mpSession.syncedText ? (' · ' + mpSession.syncedText + '前巡检') : ''))
+                : '扫码登录一次 MP 后自动保存 Cookie，定时查过审与免登录发外网'}}
+            </view>
+          </view>
+        </view>
+        <view
+          wx:if="{{runnerOnline}}"
+          class="rd-mp-btn {{mpSession.alive ? 'ghost' : 'primary'}}"
+          hover-class="tap-scale"
+          bindtap="onRunnerSync"
+        >{{mpSession.alive ? '立即刷新' : '扫码监控'}}</view>
+      </view>
+      <view wx:if="{{mpSession.draftVersions.length}}" class="rd-mp-drafts">
+        <view class="rd-mp-drafts-k">微信 MP 开发草稿 ({{mpSession.draftVersions.length}})</view>
+        <view class="rd-mp-draft-list">
+          <view class="rd-mp-draft-chip" wx:for="{{mpSession.draftVersions}}" wx:key="version">
+            <text class="rd-mp-draft-ver num">v{{item.version}}</text>
+            <text wx:if="{{item.desc}}" class="rd-mp-draft-desc">{{item.desc}}</text>
+          </view>
+        </view>
+      </view>
+    </view>
+
     <!-- 2-Tab Switch: 发布 | 历史 -->
     <view class="seg">
       <view class="seg-item {{activeTab === 'pipeline' ? 'on' : ''}}" data-t="pipeline" bindtap="switchTab">发布</view>
@@ -109,7 +143,14 @@
             </view>
 
             <view class="rd-audit-box" wx:elif="{{item.inAudit}}">
-              <view wx:if="{{item.elapsedText}}" class="rd-audit-elapsed">已提审 {{item.elapsedText}}</view>
+              <view wx:if="{{item.elapsedText}}" class="rd-audit-elapsed">已提审 {{item.elapsedText}}{{mpSession.alive ? ' · MP每4分钟自动巡检中' : ''}}</view>
+              <view wx:if="{{runnerOnline}}" class="rd-rel-acts">
+                <view
+                  class="btn btn-block btn-primary"
+                  hover-class="tap-scale"
+                  bindtap="onRunnerSync"
+                >{{mpSession.alive ? '刷新微信实时进度' : '扫码查微信进度并开启自动监控'}}</view>
+              </view>
               <view class="rd-rel-acts">
                 <view
                   class="btn btn-sm btn-purple rd-act-grow"
@@ -117,16 +158,14 @@
                   data-id="{{item.id}}"
                   data-ver="{{item.version}}"
                   bindtap="onMarkWechatApproved"
-                >标为待发外网</view>
+                >标待发外网</view>
                 <view
                   class="btn btn-sm btn-emerald-solid rd-act-grow"
                   hover-class="tap-scale"
                   data-id="{{item.id}}"
                   data-ver="{{item.version}}"
                   bindtap="onMarkWechatReleased"
-                >已发外网</view>
-              </view>
-              <view class="rd-rel-acts">
+                >标已发</view>
                 <view
                   class="btn btn-sm btn-ghost rd-act-grow"
                   hover-class="tap-scale"
@@ -134,22 +173,33 @@
                   data-ver="{{item.version}}"
                   data-desc="{{item.description}}"
                   bindtap="openAuditModal"
-                >重新提审</view>
+                >重提审</view>
               </view>
             </view>
 
             <view class="rd-audit-box" wx:elif="{{item.canPublish}}">
-              <view class="rd-ready-note">已过审，请前往微信公众平台发布外网</view>
-              <view class="rd-rel-acts">
+              <view class="rd-ready-note">
+                {{runnerOnline
+                  ? (mpSession.alive ? '已过审 · 点下方直接复用 MP Cookie 发布外网' : '已过审 · 点下方可直接发起微信发布外网')
+                  : '已过审，请前往微信公众平台发布外网'}}
+              </view>
+              <view wx:if="{{runnerOnline}}" class="rd-rel-acts">
                 <view
                   class="btn btn-block btn-emerald-solid"
                   hover-class="tap-scale"
                   data-id="{{item.id}}"
                   data-ver="{{item.version}}"
-                  bindtap="onMarkWechatReleased"
-                >已发外网</view>
+                  bindtap="onPublishFull"
+                >发布微信外网</view>
               </view>
               <view class="rd-rel-acts">
+                <view
+                  class="btn btn-sm {{runnerOnline ? 'btn-ghost' : 'btn-emerald-solid'}} rd-act-grow"
+                  hover-class="tap-scale"
+                  data-id="{{item.id}}"
+                  data-ver="{{item.version}}"
+                  bindtap="onMarkWechatReleased"
+                >{{runnerOnline ? '仅标已发' : '已发外网'}}</view>
                 <view
                   class="btn btn-sm btn-ghost rd-act-grow"
                   hover-class="tap-scale"

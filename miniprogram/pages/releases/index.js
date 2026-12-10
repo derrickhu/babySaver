@@ -103,6 +103,7 @@ function mapPlatformRow(row, platform) {
     subText = [
       st.latestVersion && st.latestVersion !== st.onlineVersion ? `待审 v${st.latestVersion}` : st.latestVersion ? `v${st.latestVersion}` : '',
       onlineTag,
+      !isDy && st.mpDraftCount > 0 ? `草稿${st.mpDraftCount}` : '',
       expTime,
     ]
       .filter(Boolean)
@@ -137,6 +138,9 @@ function mapPlatformRow(row, platform) {
     submitDesc: st.submitDesc,
     activeReleaseId: st.activeReleaseId,
     activeVersion: st.activeVersion,
+    mpSessionAlive: st.mpSessionAlive,
+    mpSyncedElapsed: st.mpSyncedElapsed,
+    mpDraftCount: st.mpDraftCount,
     actionRank: getActionRank(st),
     badgeText,
     badgeTone,
@@ -161,6 +165,7 @@ Page({
     runnerActiveForPlatform: true,
     wechatCount: 0,
     douyinCount: 0,
+    wechatMpAliveCount: 0,
     wechatReadyCount: 0,
     wechatAuditCount: 0,
     douyinReadyCount: 0,
@@ -256,6 +261,7 @@ Page({
       runnerActiveForPlatform,
       wechatCount: wxItems.length,
       douyinCount: dyItems.length,
+      wechatMpAliveCount: wxItems.filter((x) => x.mpSessionAlive).length,
       wechatReadyCount: wxItems.filter((x) => x.isReadyPublish).length,
       wechatAuditCount: wxItems.filter((x) => x.isInAudit).length,
       douyinReadyCount: dyItems.filter((x) => x.isReadyPublish).length,
@@ -420,6 +426,70 @@ Page({
             }),
           '已标已发',
         )
+      },
+    })
+  },
+
+  onQuickWechatSync(event) {
+    const ds = event.currentTarget.dataset || {}
+    const gameKey = ds.key || ''
+    const modal = this.getJobModal()
+    if (!gameKey || !modal) return
+    if (!this.data.runnerStatus.wechatOnline) {
+      this.onQuickMarkApproved(event)
+      return
+    }
+    modal.executeAction('查微信实时进度…', () =>
+      api.post(`/api/manage/releases/${encodeURIComponent(gameKey)}/runner-sync`, {
+        platform: 'wechat',
+        actor: '胡毅(小程序)',
+        source: 'miniprogram',
+      }),
+    )
+  },
+
+  onQuickWechatPublish(event) {
+    const ds = event.currentTarget.dataset || {}
+    const id = Number(ds.id || 0)
+    const ver = ds.ver || ''
+    const name = ds.name || '小游戏'
+    const mpAlive = ds.mp === '1'
+    const modal = this.getJobModal()
+    if (!id || !modal) return
+    if (!this.data.runnerStatus.wechatOnline) {
+      this.onQuickMarkReleased(event)
+      return
+    }
+    wx.showActionSheet({
+      alertText: `${name}${ver ? ` v${ver}` : ''} 微信发外网${mpAlive ? '（已保存MP会话）' : ''}`,
+      itemList: [
+        mpAlive ? '🚀 立即发布微信外网（复用Cookie）' : '🚀 立即发布微信外网（扫码执行）',
+        '✅ 仅标记已发外网（已在后台手动发过）',
+      ],
+      success: (res) => {
+        if (res.tapIndex === 0) {
+          modal.executeAction('发布微信外网…', () =>
+            api.post(`/api/manage/releases/${id}/publish`, {
+              mode: 'full',
+              sync_runtime_control: true,
+              actor: '胡毅(小程序)',
+              source: 'miniprogram',
+            }),
+          )
+        } else if (res.tapIndex === 1) {
+          modal.executeAction(
+            '更新状态…',
+            () =>
+              api.post(`/api/manage/releases/${id}/publish`, {
+                mode: 'full',
+                confirm_wx_released: true,
+                sync_runtime_control: true,
+                actor: '胡毅(小程序)',
+                source: 'miniprogram',
+              }),
+            '已标已发',
+          )
+        }
       },
     })
   },

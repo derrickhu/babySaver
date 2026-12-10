@@ -148,7 +148,10 @@ function hapticLight() {
   }
 }
 
-function buildHomeReleaseAlerts(rows) {
+function buildHomeReleaseAlerts(rows, runnerStatus) {
+  const rs = runnerStatus || {}
+  const wxRunnerOn = Boolean(rs.wechat_online)
+  const dyRunnerOn = Boolean(rs.douyin_online)
   const alerts = []
   ;(rows || []).forEach((row) => {
     if (!row || !row.game_key) return
@@ -156,6 +159,7 @@ function buildHomeReleaseAlerts(rows) {
     ;['wechat', 'douyin'].forEach((platform) => {
       const st = resolvePlatformReleaseState(row, platform)
       const platLabel = platform === 'douyin' ? '抖音' : '微信'
+      const platRunnerOn = platform === 'douyin' ? dyRunnerOn : wxRunnerOn
       if (st.isReadyPublish) {
         alerts.push({
           key: `${row.game_key}:${platform}`,
@@ -169,7 +173,9 @@ function buildHomeReleaseAlerts(rows) {
           elapsedText: '',
           tone: 'green',
           canMarkApproved: false,
-          canMarkReleased: Boolean(platform === 'wechat' && st.activeReleaseId),
+          canMarkReleased: Boolean(st.activeReleaseId && (platform === 'wechat' || dyRunnerOn)),
+          releaseBtnText: platRunnerOn ? '发外网' : '标已发',
+          mpSessionAlive: st.mpSessionAlive,
           rank: 0,
         })
       } else if (st.isInAudit) {
@@ -184,8 +190,10 @@ function buildHomeReleaseAlerts(rows) {
           statusText: '审核中',
           elapsedText: st.elapsedText,
           tone: 'amber',
-          canMarkApproved: Boolean(platform === 'wechat' && st.activeReleaseId),
+          canMarkApproved: Boolean(st.activeReleaseId && (platform === 'wechat' || dyRunnerOn)),
+          approveBtnText: platRunnerOn ? '查进度' : '标过审',
           canMarkReleased: false,
+          mpSessionAlive: st.mpSessionAlive,
           rank: 1,
         })
       }
@@ -194,7 +202,10 @@ function buildHomeReleaseAlerts(rows) {
   return alerts.sort((a, b) => (a.rank - b.rank) || a.name.localeCompare(b.name, 'zh-CN'))
 }
 
-function buildGameReleaseMeta(row) {
+function buildGameReleaseMeta(row, runnerStatus) {
+  const rs = runnerStatus || {}
+  const wxRunnerOn = Boolean(rs.wechat_online)
+  const dyRunnerOn = Boolean(rs.douyin_online)
   const base = {
     relBadgeText: '',
     relBadgeTone: '',
@@ -205,6 +216,9 @@ function buildGameReleaseMeta(row) {
     canQuickSubmit: false,
     canQuickApprove: false,
     canQuickRelease: false,
+    approveBtnText: '✓ 标过审',
+    releaseBtnText: '✓ 标已发',
+    mpSessionAlive: false,
     activeReleaseId: 0,
     activeVersion: '',
     submitReleaseId: 0,
@@ -222,10 +236,12 @@ function buildGameReleaseMeta(row) {
     return Object.assign(base, {
       relBadgeText: '待发外网',
       relBadgeTone: 'green',
-      relSubNote: `微信${ver ? ` v${ver}` : ''} 已过审 · 待去电脑发外网${wx.hasNewerTrial ? ` · 新包 v${wx.latestVersion}` : ''}`,
+      relSubNote: `微信${ver ? ` v${ver}` : ''} 已过审 · ${wxRunnerOn ? '可直接发外网' : '待去电脑发外网'}${wx.hasNewerTrial ? ` · 新包 v${wx.latestVersion}` : ''}`,
       relPlatform: 'wechat',
       isReadyPublish: true,
       canQuickRelease: Boolean(wx.activeReleaseId),
+      releaseBtnText: wxRunnerOn ? '发外网' : '✓ 标已发',
+      mpSessionAlive: wx.mpSessionAlive,
       activeReleaseId: wx.activeReleaseId || 0,
       activeVersion: ver,
     })
@@ -238,6 +254,8 @@ function buildGameReleaseMeta(row) {
       relSubNote: `抖音${ver ? ` v${ver}` : ''} 已过审待发外网${dy.hasNewerTrial ? ` · 新包 v${dy.latestVersion}` : ''}`,
       relPlatform: 'douyin',
       isReadyPublish: true,
+      canQuickRelease: Boolean(dy.activeReleaseId && dyRunnerOn),
+      releaseBtnText: '发外网',
       activeReleaseId: dy.activeReleaseId || 0,
       activeVersion: ver,
     })
@@ -247,10 +265,12 @@ function buildGameReleaseMeta(row) {
     return Object.assign(base, {
       relBadgeText: '审核中',
       relBadgeTone: 'amber',
-      relSubNote: `微信${ver ? ` v${ver}` : ''} 审核中${wx.elapsedText ? ` · 已等${wx.elapsedText}` : ''}${wx.hasNewerTrial ? ` · 新包 v${wx.latestVersion}` : ''}`,
+      relSubNote: `微信${ver ? ` v${ver}` : ''} 审核中${wx.elapsedText ? ` · 已等${wx.elapsedText}` : ''}${wx.mpSessionAlive ? ' · MP自动监控中' : ''}${wx.hasNewerTrial ? ` · 新包 v${wx.latestVersion}` : ''}`,
       relPlatform: 'wechat',
       isInAudit: true,
       canQuickApprove: Boolean(wx.activeReleaseId),
+      approveBtnText: wxRunnerOn ? '查进度' : '✓ 标过审',
+      mpSessionAlive: wx.mpSessionAlive,
       activeReleaseId: wx.activeReleaseId || 0,
       activeVersion: ver,
     })
@@ -263,6 +283,10 @@ function buildGameReleaseMeta(row) {
       relSubNote: `抖音${ver ? ` v${ver}` : ''} 审核中${dy.elapsedText ? ` · 已等${dy.elapsedText}` : ''}${dy.hasNewerTrial ? ` · 新包 v${dy.latestVersion}` : ''}`,
       relPlatform: 'douyin',
       isInAudit: true,
+      canQuickApprove: Boolean(dy.activeReleaseId && dyRunnerOn),
+      approveBtnText: '查进度',
+      activeReleaseId: dy.activeReleaseId || 0,
+      activeVersion: ver,
     })
   }
   if (wx.canQuickSubmit) {
@@ -702,9 +726,70 @@ Page({
     const id = Number(ds.id || 0)
     const ver = ds.ver || ''
     const name = ds.name || '小游戏'
+    const gameKey = ds.key || ''
+    const platform = ds.platform === 'douyin' ? 'douyin' : 'wechat'
     const modal = this.selectComponent && this.selectComponent('#jobModal')
-    if (!id || !modal || !modal.executeAction) return
+    if (!modal || !modal.executeAction) return
+    const rs = this._runnerStatus || {}
+    const platRunnerOn = Boolean(platform === 'douyin' ? rs.douyin_online : rs.wechat_online)
     hapticLight()
+    if (platform === 'douyin' && gameKey && platRunnerOn) {
+      modal.executeAction('查抖音实时进度…', () =>
+        api.post(`/api/manage/releases/${encodeURIComponent(gameKey)}/runner-sync`, {
+          platform: 'douyin',
+          actor: '胡毅(小程序)',
+          source: 'miniprogram',
+        }),
+      )
+      return
+    }
+    if (!id) return
+    if (platRunnerOn && gameKey) {
+      wx.showActionSheet({
+        alertText: `${name}${ver ? ` v${ver}` : ''} 微信审核进度`,
+        itemList: [
+          '🔄 查微信实时进度（复用Cookie/扫码）',
+          '✅ 手动标为待发外网',
+          '❌ 审核未通过（退回待提审）',
+        ],
+        success: (res) => {
+          if (res.tapIndex === 0) {
+            modal.executeAction('查微信实时进度…', () =>
+              api.post(`/api/manage/releases/${encodeURIComponent(gameKey)}/runner-sync`, {
+                platform: 'wechat',
+                actor: '胡毅(小程序)',
+                source: 'miniprogram',
+              }),
+            )
+          } else if (res.tapIndex === 1) {
+            modal.executeAction(
+              '更新为待发外网…',
+              () =>
+                api.post(`/api/manage/releases/${id}/sync-stage`, {
+                  stage: 'audit_approved',
+                  note: `v${ver} 微信已过审，待发外网`,
+                  actor: '胡毅(小程序)',
+                  source: 'miniprogram',
+                }),
+              '已标待发外网',
+            )
+          } else if (res.tapIndex === 2) {
+            modal.executeAction(
+              '退回待提审…',
+              () =>
+                api.post(`/api/manage/releases/${id}/sync-stage`, {
+                  stage: 'trial_verified',
+                  note: `v${ver} 审核未通过，退回待提审`,
+                  actor: '胡毅(小程序)',
+                  source: 'miniprogram',
+                }),
+              '已退回待提审',
+            )
+          }
+        },
+      })
+      return
+    }
     wx.showActionSheet({
       alertText: `${name}${ver ? ` v${ver}` : ''} 微信审核结果`,
       itemList: ['✅ 审核已通过（标为待发外网）', '❌ 审核未通过（退回待提审）'],
@@ -743,9 +828,48 @@ Page({
     const id = Number(ds.id || 0)
     const ver = ds.ver || ''
     const name = ds.name || '小游戏'
+    const platform = ds.platform === 'douyin' ? 'douyin' : 'wechat'
     const modal = this.selectComponent && this.selectComponent('#jobModal')
     if (!id || !modal || !modal.executeAction) return
+    const rs = this._runnerStatus || {}
+    const platRunnerOn = Boolean(platform === 'douyin' ? rs.douyin_online : rs.wechat_online)
+    const platLabel = platform === 'douyin' ? '抖音' : '微信'
     hapticLight()
+    if (platRunnerOn) {
+      wx.showActionSheet({
+        alertText: `${name}${ver ? ` v${ver}` : ''} ${platLabel}发外网`,
+        itemList: [
+          `🚀 立即发布${platLabel}外网（复用Cookie/扫码确认）`,
+          '✅ 仅标记已发外网（已在后台手动发过）',
+        ],
+        success: (res) => {
+          if (res.tapIndex === 0) {
+            modal.executeAction(`发布${platLabel}外网…`, () =>
+              api.post(`/api/manage/releases/${id}/publish`, {
+                mode: 'full',
+                sync_runtime_control: true,
+                actor: '胡毅(小程序)',
+                source: 'miniprogram',
+              }),
+            )
+          } else if (res.tapIndex === 1) {
+            modal.executeAction(
+              '更新为已发外网…',
+              () =>
+                api.post(`/api/manage/releases/${id}/publish`, {
+                  mode: 'full',
+                  confirm_wx_released: true,
+                  sync_runtime_control: true,
+                  actor: '胡毅(小程序)',
+                  source: 'miniprogram',
+                }),
+              '已标发外网',
+            )
+          }
+        },
+      })
+      return
+    }
     wx.showModal({
       title: `确认 ${name} 已发外网？`,
       content: `v${ver} 发完外网后系统通常也会自动感知；点确认立即清掉绿色「待发外网」提醒。`,
@@ -968,7 +1092,10 @@ Page({
         }).filter(Boolean)
         : []
 
-      const relMeta = buildGameReleaseMeta(this._releaseByGame && this._releaseByGame[game.game_key])
+      const relMeta = buildGameReleaseMeta(
+        this._releaseByGame && this._releaseByGame[game.game_key],
+        this._runnerStatus,
+      )
 
       return Object.assign({
         key: game.game_key,
@@ -1276,13 +1403,14 @@ Page({
 
   /* ---------- Network Load ---------- */
 
-  applyReleaseOverview(rows) {
+  applyReleaseOverview(rows, runnerStatus) {
     const byGame = {}
     ;(rows || []).forEach((row) => {
       if (row && row.game_key) byGame[row.game_key] = row
     })
     this._releaseByGame = byGame
-    const releaseAlerts = buildHomeReleaseAlerts(rows)
+    if (runnerStatus) this._runnerStatus = runnerStatus
+    const releaseAlerts = buildHomeReleaseAlerts(rows, this._runnerStatus)
     const hasReadyPublishAlert = releaseAlerts.some((a) => a.tone === 'green')
     if (this._raw) {
       this.setData({ releaseAlerts, hasReadyPublishAlert })
@@ -1301,8 +1429,8 @@ Page({
       .then((res) => {
         if (rSeq !== this._relSeq) return
         if (!res || res.ok === false || !Array.isArray(res.games)) return
-        session.save('home_releases', { games: res.games })
-        this.applyReleaseOverview(res.games)
+        session.save('home_releases', { games: res.games, runner_status: res.runner_status || {} })
+        this.applyReleaseOverview(res.games, res.runner_status || {})
       })
       .catch(() => {
         // release status is auxiliary on home; never block KPI dashboard
@@ -1325,7 +1453,8 @@ Page({
           if (row && row.game_key) byGame[row.game_key] = row
         })
         this._releaseByGame = byGame
-        const cachedAlerts = buildHomeReleaseAlerts(cachedRel.games)
+        if (cachedRel.runner_status) this._runnerStatus = cachedRel.runner_status
+        const cachedAlerts = buildHomeReleaseAlerts(cachedRel.games, this._runnerStatus)
         this.setData({
           releaseAlerts: cachedAlerts,
           hasReadyPublishAlert: cachedAlerts.some((a) => a.tone === 'green'),

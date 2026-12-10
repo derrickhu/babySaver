@@ -96,20 +96,24 @@
           wx:if="{{item.canMarkApproved}}"
           class="h-alert-act approve"
           hover-class="tap-scale"
+          data-key="{{item.gameKey}}"
+          data-platform="{{item.platform}}"
           data-id="{{item.releaseId}}"
           data-name="{{item.name}}"
           data-ver="{{item.version}}"
           catchtap="onQuickMarkApproved"
-        >标过审</view>
+        >{{item.approveBtnText || '标过审'}}</view>
         <view
           wx:elif="{{item.canMarkReleased}}"
           class="h-alert-act done"
           hover-class="tap-scale"
+          data-key="{{item.gameKey}}"
+          data-platform="{{item.platform}}"
           data-id="{{item.releaseId}}"
           data-name="{{item.name}}"
           data-ver="{{item.version}}"
           catchtap="onQuickMarkReleased"
-        >标已发</view>
+        >{{item.releaseBtnText || '标已发'}}</view>
         <text wx:else class="h-rel-alert-arrow">›</text>
       </view>
     </view>
@@ -434,20 +438,24 @@
         wx:elif="{{item.canQuickApprove}}"
         class="h-act-btn approve"
         hover-class="tap-scale"
+        data-key="{{item.key}}"
+        data-platform="{{item.relPlatform}}"
         data-id="{{item.activeReleaseId}}"
         data-name="{{item.name}}"
         data-ver="{{item.activeVersion}}"
         bindtap="onQuickMarkApproved"
-      >✓ 标过审</view>
+      >{{item.approveBtnText || '✓ 标过审'}}</view>
       <view
         wx:elif="{{item.canQuickRelease}}"
         class="h-act-btn mark-done"
         hover-class="tap-scale"
+        data-key="{{item.key}}"
+        data-platform="{{item.relPlatform}}"
         data-id="{{item.activeReleaseId}}"
         data-name="{{item.name}}"
         data-ver="{{item.activeVersion}}"
         bindtap="onQuickMarkReleased"
-      >✓ 标已发</view>
+      >{{item.releaseBtnText || '✓ 标已发'}}</view>
       <view
         class="h-act-btn {{item.isReadyPublish ? 'ready' : item.isInAudit ? 'audit' : 'rel'}}"
         hover-class="tap-scale"

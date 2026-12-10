@@ -924,3 +924,43 @@
   color: #2563EB;
   flex-shrink: 0;
 }
+
+.r-mp-bar {
+  margin-top: 14rpx;
+  display: inline-flex;
+  align-items: center;
+  gap: 10rpx;
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+  background: rgba(16, 185, 129, 0.14);
+  border: 1rpx solid rgba(167, 243, 208, 0.25);
+}
+
+.r-mp-dot {
+  width: 12rpx;
+  height: 12rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.45);
+}
+
+.r-mp-dot.on {
+  background: #34D399;
+  box-shadow: 0 0 8rpx rgba(52, 211, 153, 0.75);
+}
+
+.r-mp-txt {
+  font-size: 21rpx;
+  font-weight: 600;
+  color: rgba(236, 253, 245, 0.92);
+}
+
+.r-mp-pill {
+  font-size: 19rpx;
+  font-weight: 700;
+  color: #047857;
+  background: #ECFDF5;
+  border: 1rpx solid #A7F3D0;
+  padding: 2rpx 10rpx;
+  border-radius: 999rpx;
+  flex-shrink: 0;
+}

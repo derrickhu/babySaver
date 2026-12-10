@@ -931,3 +931,128 @@
   color: #334155;
   line-height: 1.5;
 }
+
+/* WeChat MP Cookie Keepalive & Drafts Card */
+.rd-mp-card {
+  margin-bottom: 18rpx;
+  padding: 20rpx 22rpx;
+  border: 1.5rpx solid #E2E8F0;
+  background: #FFFFFF;
+}
+
+.rd-mp-card.is-alive {
+  border-color: #A7F3D0;
+  background: linear-gradient(180deg, #F0FDF4 0%, #FFFFFF 65%);
+}
+
+.rd-mp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14rpx;
+}
+
+.rd-mp-left {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 12rpx;
+}
+
+.rd-mp-dot {
+  margin-top: 10rpx;
+  width: 14rpx;
+  height: 14rpx;
+  border-radius: 999rpx;
+  background: #94A3B8;
+  flex-shrink: 0;
+}
+
+.rd-mp-dot.on {
+  background: #10B981;
+  box-shadow: 0 0 10rpx rgba(16, 185, 129, 0.55);
+}
+
+.rd-mp-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.rd-mp-title {
+  font-size: 26rpx;
+  font-weight: 700;
+  color: #0F172A;
+}
+
+.rd-mp-sub {
+  margin-top: 4rpx;
+  font-size: 21rpx;
+  color: #475569;
+  line-height: 1.4;
+}
+
+.rd-mp-btn {
+  flex-shrink: 0;
+  padding: 12rpx 22rpx;
+  border-radius: 14rpx;
+  font-size: 23rpx;
+  font-weight: 700;
+}
+
+.rd-mp-btn.primary {
+  background: linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%);
+  color: #FFFFFF;
+}
+
+.rd-mp-btn.ghost {
+  background: #ECFDF5;
+  color: #047857;
+  border: 1rpx solid #A7F3D0;
+}
+
+.rd-mp-drafts {
+  margin-top: 16rpx;
+  padding-top: 14rpx;
+  border-top: 1rpx dashed #CBD5E1;
+}
+
+.rd-mp-drafts-k {
+  font-size: 21rpx;
+  font-weight: 600;
+  color: #475569;
+  margin-bottom: 10rpx;
+}
+
+.rd-mp-draft-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10rpx;
+}
+
+.rd-mp-draft-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  padding: 6rpx 14rpx;
+  border-radius: 12rpx;
+  background: #F1F5F9;
+  border: 1rpx solid #E2E8F0;
+  max-width: 100%;
+}
+
+.rd-mp-draft-ver {
+  font-size: 22rpx;
+  font-weight: 700;
+  color: #1E3A8A;
+  flex-shrink: 0;
+}
+
+.rd-mp-draft-desc {
+  font-size: 21rpx;
+  color: #475569;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 340rpx;
+}

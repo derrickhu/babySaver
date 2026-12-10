@@ -149,8 +149,77 @@ test('home page surfaces 1-tap mark-approved and mark-released controls for WeCh
     assert.equal(sheetCalls[0].itemList.length, 2)
     assert.match(sheetCalls[0].itemList[0], /待发外网/)
     assert.match(sheetCalls[0].itemList[1], /退回待提审/)
+
+    // When WeChat Runner is online, Home upgrades to Douyin-style 查进度 (3-option) & 发外网 (2-option)
+    inst.applyReleaseOverview(
+      [
+        {
+          game_key: 'petTower',
+          display_name: '灵宠消消塔',
+          wechat_live: { online_version: '2.21.0' },
+          wx_mp_session: {
+            session_alive: true,
+            last_synced_at: Date.now() - 120000,
+            draft_versions: [{ version: '2.30.0', desc: '优化关卡' }],
+          },
+          active_audit_release: { id: 94, version: '2.23.0', stage: 'audit_submitted', updated_at: Date.now() - 3600000 },
+          latest_release: { id: 117, version: '2.30.0', stage: 'trial_uploaded', updated_at: Date.now() },
+        },
+        {
+          game_key: 'biehuang',
+          display_name: '宋江别慌张',
+          wechat_live: { online_version: '1.0.11' },
+          wx_mp_session: { session_alive: true, last_synced_at: Date.now() - 60000, draft_versions: [] },
+          active_audit_release: { id: 105, version: '1.0.13', stage: 'audit_approved', updated_at: Date.now() - 600000 },
+          latest_release: { id: 109, version: '1.1.0', stage: 'trial_uploaded', updated_at: Date.now() },
+        },
+      ],
+      { wechat_online: true, douyin_online: true },
+    )
+
+    assert.equal(inst.data.releaseAlerts[0].releaseBtnText, '发外网')
+    assert.equal(inst.data.releaseAlerts[0].mpSessionAlive, true)
+    assert.equal(inst.data.releaseAlerts[1].approveBtnText, '查进度')
+    assert.equal(inst.data.releaseAlerts[1].mpSessionAlive, true)
+
+    inst.onQuickMarkApproved({
+      currentTarget: { dataset: { key: 'petTower', platform: 'wechat', id: 94, name: '灵宠消消塔', ver: '2.23.0' } },
+    })
+    assert.equal(sheetCalls.length, 2)
+    assert.equal(sheetCalls[1].itemList.length, 3)
+    assert.match(sheetCalls[1].itemList[0], /查微信实时进度/)
+
+    inst.onQuickMarkReleased({
+      currentTarget: { dataset: { key: 'biehuang', platform: 'wechat', id: 105, name: '宋江别慌张', ver: '1.0.13' } },
+    })
+    assert.equal(sheetCalls.length, 3)
+    assert.equal(sheetCalls[2].itemList.length, 2)
+    assert.match(sheetCalls[2].itemList[0], /立即发布微信外网/)
   } finally {
     global.Page = prevPage
     global.wx = prevWx
   }
+})
+
+test('resolvePlatformReleaseState exposes wx_mp_session keepalive & draft metadata', () => {
+  const row = {
+    game_key: 'petTower',
+    display_name: '灵宠消消塔',
+    wechat_live: { online_version: '2.22.0', audit_status: { status: 0, status_label: '过审待发外网', audit_version: '2.23.0' } },
+    wx_mp_session: {
+      session_alive: true,
+      last_synced_at: Date.now() - 180000,
+      draft_versions: [
+        { version: '2.24.0', desc: '草稿A' },
+        { version: '2.23.0', desc: '审核包' },
+      ],
+    },
+    active_audit_release: { id: 94, version: '2.23.0', stage: 'audit_approved', updated_at: Date.now() - 300000 },
+    latest_release: { id: 117, version: '2.24.0', stage: 'trial_uploaded', updated_at: Date.now() },
+  }
+  const st = resolvePlatformReleaseState(row, 'wechat')
+  assert.equal(st.isReadyPublish, true)
+  assert.equal(st.mpSessionAlive, true)
+  assert.equal(st.mpDraftCount, 2)
+  assert.ok(st.mpSyncedElapsed.length > 0)
 })

@@ -133,6 +133,14 @@ Page({
     onlineVersion: '',
     runnerOnline: false,
     channelReady: false,
+    mpSession: {
+      alive: false,
+      hasRecord: false,
+      syncedText: '',
+      accountName: '',
+      lastError: '',
+      draftVersions: [],
+    },
     qrModalVisible: false,
     wxHelperModal: {
       visible: false,
@@ -526,6 +534,21 @@ Page({
           ? (res.game && res.game.douyin_app_id) || dl.app_id || ''
           : (res.game && res.game.wechat_app_id) || wl.app_id || ''
         const onlineVersion = isDy ? dl.online_version || '' : wl.online_version || ''
+        const rawMp = !isDy ? res.wx_mp_session || null : null
+        const mpSession = {
+          alive: Boolean(rawMp && rawMp.session_alive),
+          hasRecord: Boolean(rawMp),
+          syncedText: rawMp && rawMp.last_synced_at ? fmtElapsed(rawMp.last_synced_at) : '',
+          accountName: (rawMp && rawMp.account_name) || '',
+          lastError: (rawMp && rawMp.last_error) || '',
+          draftVersions: Array.isArray(rawMp && rawMp.draft_versions)
+            ? rawMp.draft_versions.slice(0, 6).map((d) => ({
+                version: d.version || '',
+                desc: d.desc || '',
+                submitTime: d.submit_time || '',
+              }))
+            : [],
+        }
 
         this.setData({
           loading: false,
@@ -536,6 +559,7 @@ Page({
           onlineVersion,
           runnerOnline,
           channelReady,
+          mpSession,
           releases,
           logs,
           activeJobBanner: latestActiveJob ? buildJobModalState(latestActiveJob, false) : null,
@@ -758,9 +782,18 @@ Page({
   onPublishFull(e) {
     const id = e.currentTarget.dataset.id
     const ver = e.currentTarget.dataset.ver
+    const isWx = this.data.platform === 'wechat'
+    const mpAlive = Boolean(this.data.mpSession && this.data.mpSession.alive)
+    const content = isWx
+      ? mpAlive
+        ? '将直接复用已保存的微信 MP Cookie 发起全量发布（如微信要求管理员扫码确认，弹窗会实时展示二维码）。'
+        : '将通过发版服务打开微信公众平台执行全量发布（首次需扫码登录 MP，之后自动保存 Cookie 持续保活）。'
+      : '确认后立即全量发布上线。'
     wx.showModal({
-      title: `发布 v${ver} 外网？`,
-      content: '确认后立即全量发布上线。',
+      title: `发布${isWx ? '微信' : '抖音'} v${ver} 外网？`,
+      content,
+      confirmText: '立即发布',
+      confirmColor: '#059669',
       success: (m) => {
         if (!m.confirm) return
         this.runAction('发布外网…', () =>
