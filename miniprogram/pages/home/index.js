@@ -389,6 +389,8 @@ Page({
     releaseAlerts: [],
     hasReadyPublishAlert: false,
     activeJobBanner: null,
+    feedbackSummary: null,
+    feedbackBrief: '',
   },
 
   onLoad() {
@@ -708,6 +710,10 @@ Page({
 
   onGoReleasesTab() {
     wx.switchTab({ url: '/pages/releases/index' })
+  },
+
+  onOpenFeedback() {
+    wx.navigateTo({ url: '/pages/feedback/index' })
   },
 
   onQuickSubmitAudit(event) {
@@ -1439,6 +1445,34 @@ Page({
       })
   },
 
+  loadFeedbackSummary() {
+    const fSeq = (this._fbSeq || 0) + 1
+    this._fbSeq = fSeq
+    return api
+      .get('/api/manage/feedback/overview')
+      .then((res) => {
+        if (fSeq !== this._fbSeq) return
+        if (!res || res.ok === false || !res.summary) return
+        const parts = []
+        ;(res.games || []).forEach((g) => {
+          if (!g) return
+          if (g.p0_bug_count > 0) {
+            parts.push(`${g.display_name} ${g.p0_bug_count}条P0`)
+          } else if (g.valuable_count > 0) {
+            parts.push(`${g.display_name} ${g.valuable_count}条高价值`)
+          }
+        })
+        const brief = parts.length
+          ? `${parts.slice(0, 2).join(' · ')} · 点击看AI版本规划`
+          : '微信游戏圈与用户反馈自动采集中'
+        this.setData({
+          feedbackSummary: res.summary,
+          feedbackBrief: brief,
+        })
+      })
+      .catch(() => {})
+  },
+
   load(refreshRemote) {
     const seq = (this._seq || 0) + 1
     this._seq = seq
@@ -1472,6 +1506,7 @@ Page({
       ? { refreshing: true, error: '' }
       : { loading: true, refreshing: true, error: '' })
     this.loadReleaseOverview(Boolean(refreshRemote))
+    this.loadFeedbackSummary()
     return api.get('/api/realtime/home-dau').then((data) => {
       if (seq !== this._seq) return
       if (!data || data.ok === false) throw new Error((data && data.error) || '总览加载失败')

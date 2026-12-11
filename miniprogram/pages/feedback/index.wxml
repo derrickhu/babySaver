@@ -1,0 +1,268 @@
+<view class="page sub">
+  <!-- Executive Player Voice Hero -->
+  <view class="hero-dark fb-hero">
+    <view class="fb-hero-top">
+      <view>
+        <view class="fb-hero-title">玩家舆情与版本规划</view>
+        <view class="fb-hero-sub">微信游戏圈 + 用户反馈每30分钟自动采集</view>
+      </view>
+      <view class="fb-hero-acts">
+        <view class="fb-hbtn primary" hover-class="tap-scale" bindtap="onSyncNow">
+          {{syncing ? '拉取中…' : '立即拉取'}}
+        </view>
+        <view class="fb-hbtn" hover-class="tap-scale" bindtap="onRefresh">刷新</view>
+      </view>
+    </view>
+
+    <view class="fb-stats">
+      <view class="fb-stat">
+        <text class="fb-stat-v num blue">{{summary.valuable_count}}</text>
+        <text class="fb-stat-k">高价值反馈</text>
+      </view>
+      <view class="fb-stat">
+        <text class="fb-stat-v num {{summary.p0_bug_count > 0 ? 'red' : 'green'}}">{{summary.p0_bug_count}}</text>
+        <text class="fb-stat-k">P0 异常阻断</text>
+      </view>
+      <view class="fb-stat">
+        <text class="fb-stat-v num purple">{{summary.planned_count}}</text>
+        <text class="fb-stat-k">已入规划</text>
+      </view>
+      <view class="fb-stat">
+        <text class="fb-stat-v num">{{summary.player_items}}</text>
+        <text class="fb-stat-k">玩家原声</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- Horizontal Game Filter Pills -->
+  <scroll-view scroll-x="true" class="fb-game-scroll" enable-flex="true">
+    <view class="fb-game-row">
+      <view
+        class="fb-gchip {{selectedGame === 'all' ? 'on' : ''}}"
+        hover-class="tap-scale"
+        data-key="all"
+        bindtap="onSelectGame"
+      >
+        <text>全部 ({{summary.player_items}})</text>
+      </view>
+      <view
+        wx:for="{{gameChips}}"
+        wx:key="game_key"
+        class="fb-gchip {{selectedGame === item.game_key ? 'on' : ''}}"
+        hover-class="tap-scale"
+        data-key="{{item.game_key}}"
+        bindtap="onSelectGame"
+      >
+        <image wx:if="{{item.icon}}" class="fb-gchip-ico" src="{{item.icon}}" mode="aspectFill" />
+        <text>{{item.display_name}}</text>
+        <text wx:if="{{item.p0_bug_count > 0}}" class="fb-gchip-badge red">P0·{{item.p0_bug_count}}</text>
+        <text wx:elif="{{item.valuable_count > 0}}" class="fb-gchip-badge blue">{{item.valuable_count}}</text>
+        <text wx:elif="{{item.needsBind}}" class="fb-gchip-badge amber">待绑</text>
+      </view>
+    </view>
+  </scroll-view>
+
+  <!-- Needs-Bind Notice -->
+  <view wx:if="{{selectedNeedsBind}}" class="fb-warn-box">
+    <text class="fb-warn-title">「{{selectedGameName}}」游戏圈待绑定官方管理号</text>
+    <text class="fb-warn-sub">在微信公众平台「游戏能力地图 → 游戏圈 → 基础设置」绑定一次官方号，下个周期即自动拉取全部帖子与评论。</text>
+  </view>
+
+  <!-- 2-View Switcher: 玩家原声 vs AI 下版本规划 -->
+  <view class="seg fb-seg">
+    <view class="seg-item {{activeTab === 'feed' ? 'on' : ''}}" data-tab="feed" bindtap="onSwitchTab">
+      <text>玩家原声</text>
+      <text class="fb-tab-cnt num">{{items.length}}</text>
+    </view>
+    <view class="seg-item {{activeTab === 'roadmap' ? 'on' : ''}}" data-tab="roadmap" bindtap="onSwitchTab">
+      <text>AI 下版本规划</text>
+      <text wx:if="{{roadmap && roadmap.valuable_count}}" class="fb-tab-cnt num">{{roadmap.valuable_count}}</text>
+    </view>
+  </view>
+
+  <view wx:if="{{error}}" class="error-box">
+    <text class="error-text">{{error}}</text>
+    <view class="retry" bindtap="onRefresh">重试</view>
+  </view>
+
+  <!-- ================================================================ -->
+  <!-- TAB 1: 玩家原声反馈池                                              -->
+  <!-- ================================================================ -->
+  <block wx:if="{{activeTab === 'feed'}}">
+    <view class="fb-filter-row">
+      <view
+        class="fb-fchip {{filterMode === 'valuable' ? 'on' : ''}}"
+        hover-class="tap-scale"
+        data-mode="valuable"
+        bindtap="onSelectFilter"
+      >仅高价值</view>
+      <view
+        class="fb-fchip {{filterMode === 'all' ? 'on' : ''}}"
+        hover-class="tap-scale"
+        data-mode="all"
+        bindtap="onSelectFilter"
+      >全部玩家</view>
+      <view
+        class="fb-fchip {{filterMode === 'bug' ? 'on' : ''}}"
+        hover-class="tap-scale"
+        data-mode="bug"
+        bindtap="onSelectFilter"
+      >故障/异常</view>
+      <view
+        class="fb-fchip {{filterMode === 'planned' ? 'on' : ''}}"
+        hover-class="tap-scale"
+        data-mode="planned"
+        bindtap="onSelectFilter"
+      >已入规划</view>
+    </view>
+
+    <view wx:if="{{loading && !items.length}}" class="card fb-empty">加载玩家反馈中…</view>
+    <view wx:elif="{{!items.length}}" class="card fb-empty">
+      <text class="fb-empty-t">当前筛选下暂无反馈</text>
+      <text class="fb-empty-s">可切换到「全部玩家」或点右上角「立即拉取」同步微信最新帖子</text>
+    </view>
+
+    <view
+      wx:for="{{items}}"
+      wx:key="id"
+      class="card-tight fb-card {{item.priority === 'P0' && item.status !== 'resolved' ? 'is-p0' : ''}}"
+    >
+      <!-- Top Header -->
+      <view class="fb-card-head">
+        <view class="fb-card-hl">
+          <image wx:if="{{item.gameIcon}}" class="fb-card-ico" src="{{item.gameIcon}}" mode="aspectFill" />
+          <text class="fb-card-gname">{{item.gameName}}</text>
+          <text class="pill pill-{{item.sourceTone}}">{{item.sourceLabel}}</text>
+          <text class="pill pill-{{item.priorityTone}} num">{{item.priority}}·{{item.valueScore}}</text>
+        </view>
+        <text class="fb-card-time num">{{item.timeText}}</text>
+      </view>
+
+      <!-- Author + Veteran Tags + Device -->
+      <view class="fb-meta-row">
+        <text class="fb-author">{{item.authorName}}</text>
+        <text wx:if="{{item.categoryLabel}}" class="fb-mini-tag tone-{{item.categoryTone}}">{{item.categoryLabel}}</text>
+        <text wx:for="{{item.authorTags}}" wx:for-item="tg" wx:key="*this" class="fb-mini-tag tone-gold">{{tg}}</text>
+      </view>
+      <view wx:if="{{item.deviceBadge}}" class="fb-dev-line">📱 {{item.deviceBadge}}</view>
+
+      <!-- Original Quote -->
+      <view wx:if="{{item.title}}" class="fb-title">{{item.title}}</view>
+      <view class="fb-content">{{item.content}}</view>
+
+      <!-- Preview Images -->
+      <view wx:if="{{item.mediaUrls.length}}" class="fb-imgs">
+        <image
+          wx:for="{{item.mediaUrls}}"
+          wx:for-item="imgUrl"
+          wx:key="*this"
+          class="fb-img"
+          src="{{imgUrl}}"
+          mode="aspectFill"
+          data-url="{{imgUrl}}"
+          data-urls="{{item.mediaUrls}}"
+          bindtap="onPreviewMedia"
+        />
+      </view>
+
+      <!-- AI Distilled Takeaway -->
+      <view wx:if="{{item.aiSummary || item.aiAction}}" class="fb-ai-box {{item.isValuable ? 'is-val' : ''}}">
+        <view wx:if="{{item.aiSummary}}" class="fb-ai-sum">AI提炼：{{item.aiSummary}}</view>
+        <view wx:if="{{item.aiAction}}" class="fb-ai-act">建议：{{item.aiAction}}</view>
+        <view wx:if="{{item.ownerNote}}" class="fb-ai-note">备注：{{item.ownerNote}}</view>
+      </view>
+
+      <!-- Footer Stats & 1-Tap Triage -->
+      <view class="fb-card-foot">
+        <view class="fb-stats-mini num">
+          <text wx:if="{{item.viewCount > 0}}">读 {{item.viewCount}}</text>
+          <text wx:if="{{item.likeCount > 0}}">赞 {{item.likeCount}}</text>
+          <text wx:if="{{item.replyCount > 0}}">评 {{item.replyCount}}</text>
+          <text class="pill pill-{{item.statusTone}}">{{item.statusLabel}}</text>
+        </view>
+        <view
+          class="fb-act-btn"
+          hover-class="tap-scale"
+          data-id="{{item.id}}"
+          data-status="{{item.status}}"
+          data-ver="{{item.targetVersion}}"
+          bindtap="onTriageItem"
+        >处理 ▾</view>
+      </view>
+    </view>
+  </block>
+
+  <!-- ================================================================ -->
+  <!-- TAB 2: AI 下版本规划建议                                            -->
+  <!-- ================================================================ -->
+  <block wx:if="{{activeTab === 'roadmap'}}">
+    <view class="fb-rm-acts">
+      <view
+        class="btn btn-sm btn-primary fb-grow"
+        hover-class="tap-scale"
+        bindtap="onGenerateRoadmap"
+      >{{generatingRoadmap ? 'AI 生成中…' : 'AI 重新生成规划建议'}}</view>
+      <view
+        wx:if="{{roadmap}}"
+        class="btn btn-sm btn-ghost"
+        hover-class="tap-scale"
+        bindtap="onCopyRoadmap"
+      >复制文本</view>
+    </view>
+
+    <view wx:if="{{!roadmap}}" class="card fb-empty">
+      <text class="fb-empty-t">暂未生成「{{selectedGameName}}」版本规划</text>
+      <text class="fb-empty-s">点击上方按钮，由 DeepSeek 基于已筛选的高价值玩家原声生成 P0/P1/P2 规划建议。</text>
+    </view>
+
+    <block wx:else>
+      <view class="card fb-rm-summary">
+        <view class="fb-rm-head">
+          <text class="fb-rm-title">{{selectedGameName}} · 制作人总评</text>
+          <text class="pill pill-blue num">{{roadmap.valuable_count}}/{{roadmap.total_analyzed}} 高价值</text>
+        </view>
+        <view class="fb-rm-exec">{{roadmap.executive_summary}}</view>
+        <view class="fb-rm-meta num">生成于 {{roadmapTimeText}} · {{roadmap.model}}</view>
+      </view>
+
+      <!-- P0 Fixes -->
+      <view wx:if="{{roadmap.p0_fixes && roadmap.p0_fixes.length}}" class="card-tight">
+        <view class="fb-sec-hd red">🔴 P0 必修体验与兼容故障 ({{roadmap.p0_fixes.length}})</view>
+        <view wx:for="{{roadmap.p0_fixes}}" wx:key="title" class="fb-bucket">
+          <view class="fb-bucket-t">{{item.title}}</view>
+          <view class="fb-bucket-r">{{item.rationale}}</view>
+          <view class="fb-bucket-a">建议：{{item.suggested_action}}</view>
+          <view wx:if="{{item.evidence_quotes && item.evidence_quotes.length}}" class="fb-bucket-q">原声：{{item.evidence_quotes[0]}}</view>
+        </view>
+      </view>
+
+      <!-- P1 Improvements -->
+      <view wx:if="{{roadmap.p1_improvements && roadmap.p1_improvements.length}}" class="card-tight">
+        <view class="fb-sec-hd amber">🟡 P1 数值、引导与核心体验调优 ({{roadmap.p1_improvements.length}})</view>
+        <view wx:for="{{roadmap.p1_improvements}}" wx:key="title" class="fb-bucket">
+          <view class="fb-bucket-t">{{item.title}}</view>
+          <view class="fb-bucket-r">{{item.rationale}}</view>
+          <view class="fb-bucket-a">建议：{{item.suggested_action}}</view>
+          <view wx:if="{{item.evidence_quotes && item.evidence_quotes.length}}" class="fb-bucket-q">原声：{{item.evidence_quotes[0]}}</view>
+        </view>
+      </view>
+
+      <!-- P2 Wishlist -->
+      <view wx:if="{{roadmap.p2_wishlist && roadmap.p2_wishlist.length}}" class="card-tight">
+        <view class="fb-sec-hd blue">🟢 P2 新内容与玩家愿望单 ({{roadmap.p2_wishlist.length}})</view>
+        <view wx:for="{{roadmap.p2_wishlist}}" wx:key="title" class="fb-bucket">
+          <view class="fb-bucket-t">{{item.title}}</view>
+          <view class="fb-bucket-r">{{item.rationale}}</view>
+          <view class="fb-bucket-a">建议：{{item.suggested_action}}</view>
+          <view wx:if="{{item.evidence_quotes && item.evidence_quotes.length}}" class="fb-bucket-q">原声：{{item.evidence_quotes[0]}}</view>
+        </view>
+      </view>
+
+      <!-- Highlights -->
+      <view wx:if="{{roadmap.community_highlights && roadmap.community_highlights.length}}" class="card-tight">
+        <view class="fb-sec-hd green">✨ 高价值老玩家口碑亮点</view>
+        <view wx:for="{{roadmap.community_highlights}}" wx:key="*this" class="fb-hl-item">• {{item}}</view>
+      </view>
+    </block>
+  </block>
+</view>

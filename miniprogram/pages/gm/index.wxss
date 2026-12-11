@@ -517,3 +517,45 @@
   color: #1D4ED8;
   border-color: #BFDBFE;
 }
+
+/* Management Hub -> Player Feedback Quick Entry */
+.mg-fb-entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  padding: 22rpx 24rpx;
+  border-color: rgba(37, 99, 235, 0.2);
+  background: linear-gradient(135deg, #FFFFFF 0%, #F8FAFF 100%);
+}
+
+.mg-fb-l {
+  flex: 1;
+  min-width: 0;
+}
+
+.mg-fb-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10rpx;
+}
+
+.mg-fb-title {
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #0F172A;
+}
+
+.mg-fb-sub {
+  margin-top: 6rpx;
+  font-size: 22rpx;
+  color: #64748B;
+}
+
+.mg-fb-go {
+  font-size: 24rpx;
+  font-weight: 700;
+  color: #2563EB;
+  flex-shrink: 0;
+}

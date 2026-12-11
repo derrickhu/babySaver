@@ -1110,3 +1110,63 @@
   font-weight: 700;
   color: #94A3B8;
 }
+
+/* Home Player Feedback Quick Banner */
+.h-fb-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  padding: 20rpx 24rpx;
+  border-color: rgba(37, 99, 235, 0.22);
+  background: linear-gradient(135deg, #FFFFFF 0%, #F8FAFF 100%);
+}
+
+.h-fb-bar.has-p0 {
+  border-color: rgba(220, 38, 38, 0.28);
+  background: linear-gradient(135deg, #FFFFFF 0%, #FFF7F7 100%);
+}
+
+.h-fb-left {
+  flex: 1;
+  min-width: 0;
+}
+
+.h-fb-top {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  flex-wrap: wrap;
+}
+
+.h-fb-dot {
+  width: 14rpx;
+  height: 14rpx;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.h-fb-dot.red { background: #DC2626; }
+.h-fb-dot.blue { background: #2563EB; }
+
+.h-fb-title {
+  font-size: 27rpx;
+  font-weight: 700;
+  color: #0F172A;
+}
+
+.h-fb-sub {
+  margin-top: 6rpx;
+  font-size: 23rpx;
+  color: #475569;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.h-fb-go {
+  font-size: 24rpx;
+  font-weight: 700;
+  color: #2563EB;
+  flex-shrink: 0;
+}
