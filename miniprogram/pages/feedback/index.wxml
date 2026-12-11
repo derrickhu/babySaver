@@ -1,10 +1,12 @@
-<view class="page sub">
+<view class="page">
   <!-- Executive Player Voice Hero -->
   <view class="hero-dark fb-hero">
     <view class="fb-hero-top">
       <view>
         <view class="fb-hero-title">玩家舆情与版本规划</view>
-        <view class="fb-hero-sub">微信游戏圈 + 用户反馈每30分钟自动采集</view>
+        <view class="fb-hero-sub">
+          {{windowDays > 0 ? '聚焦近' + windowDays + '天 · 早期旧帖已自动归档' : '查看全部历史归档（含早期旧帖）'}}
+        </view>
       </view>
       <view class="fb-hero-acts">
         <view class="fb-hbtn primary" hover-class="tap-scale" bindtap="onSyncNow">
@@ -14,22 +16,37 @@
       </view>
     </view>
 
+    <!-- Recency Window Selector (Default: 近30天) -->
+    <view class="fb-win-bar">
+      <view
+        wx:for="{{windowOptions}}"
+        wx:key="days"
+        class="fb-win-btn {{windowDays === item.days ? 'on' : ''}}"
+        hover-class="tap-scale"
+        data-days="{{item.days}}"
+        bindtap="onSelectWindow"
+      >
+        <text>{{item.label}}</text>
+        <text wx:if="{{item.days === 0 && viewStats.archive_player_items > 0}}" class="fb-win-cnt num">{{viewStats.archive_player_items}}</text>
+      </view>
+    </view>
+
     <view class="fb-stats">
       <view class="fb-stat">
-        <text class="fb-stat-v num blue">{{summary.valuable_count}}</text>
+        <text class="fb-stat-v num blue">{{viewStats.valuable_count}}</text>
         <text class="fb-stat-k">高价值反馈</text>
       </view>
       <view class="fb-stat">
-        <text class="fb-stat-v num {{summary.p0_bug_count > 0 ? 'red' : 'green'}}">{{summary.p0_bug_count}}</text>
-        <text class="fb-stat-k">P0 异常阻断</text>
+        <text class="fb-stat-v num {{viewStats.p0_bug_count > 0 ? 'red' : 'green'}}">{{viewStats.p0_bug_count}}</text>
+        <text class="fb-stat-k">P0 异常</text>
       </view>
       <view class="fb-stat">
-        <text class="fb-stat-v num purple">{{summary.planned_count}}</text>
+        <text class="fb-stat-v num purple">{{viewStats.planned_count}}</text>
         <text class="fb-stat-k">已入规划</text>
       </view>
       <view class="fb-stat">
-        <text class="fb-stat-v num">{{summary.player_items}}</text>
-        <text class="fb-stat-k">玩家原声</text>
+        <text class="fb-stat-v num">{{viewStats.player_items}}</text>
+        <text class="fb-stat-k">{{windowDays > 0 ? '近期原声' : '历史原声'}}</text>
       </view>
     </view>
   </view>
@@ -58,6 +75,7 @@
         <text wx:if="{{item.p0_bug_count > 0}}" class="fb-gchip-badge red">P0·{{item.p0_bug_count}}</text>
         <text wx:elif="{{item.valuable_count > 0}}" class="fb-gchip-badge blue">{{item.valuable_count}}</text>
         <text wx:elif="{{item.needsBind}}" class="fb-gchip-badge amber">待绑</text>
+        <text wx:elif="{{windowDays > 0 && item.archive_player_items > 0}}" class="fb-gchip-badge muted">史{{item.archive_player_items}}</text>
       </view>
     </view>
   </scroll-view>
@@ -71,7 +89,7 @@
   <!-- 2-View Switcher: 玩家原声 vs AI 下版本规划 -->
   <view class="seg fb-seg">
     <view class="seg-item {{activeTab === 'feed' ? 'on' : ''}}" data-tab="feed" bindtap="onSwitchTab">
-      <text>玩家原声</text>
+      <text>分类反馈池</text>
       <text class="fb-tab-cnt num">{{items.length}}</text>
     </view>
     <view class="seg-item {{activeTab === 'roadmap' ? 'on' : ''}}" data-tab="roadmap" bindtap="onSwitchTab">
@@ -86,46 +104,113 @@
   </view>
 
   <!-- ================================================================ -->
-  <!-- TAB 1: 玩家原声反馈池                                              -->
+  <!-- TAB 1: 结构化分类反馈池                                            -->
   <!-- ================================================================ -->
   <block wx:if="{{activeTab === 'feed'}}">
-    <view class="fb-filter-row">
-      <view
-        class="fb-fchip {{filterMode === 'valuable' ? 'on' : ''}}"
-        hover-class="tap-scale"
-        data-mode="valuable"
-        bindtap="onSelectFilter"
-      >仅高价值</view>
-      <view
-        class="fb-fchip {{filterMode === 'all' ? 'on' : ''}}"
-        hover-class="tap-scale"
-        data-mode="all"
-        bindtap="onSelectFilter"
-      >全部玩家</view>
-      <view
-        class="fb-fchip {{filterMode === 'bug' ? 'on' : ''}}"
-        hover-class="tap-scale"
-        data-mode="bug"
-        bindtap="onSelectFilter"
-      >故障/异常</view>
-      <view
-        class="fb-fchip {{filterMode === 'planned' ? 'on' : ''}}"
-        hover-class="tap-scale"
-        data-mode="planned"
-        bindtap="onSelectFilter"
-      >已入规划</view>
+    <!-- Structured Classification Panel: Channel + 5 Root-Cause Categories + Status -->
+    <view class="card-tight fb-cls-card">
+      <view class="fb-cls-row">
+        <text class="fb-cls-label">渠道</text>
+        <scroll-view scroll-x="true" class="fb-cls-scroll" enable-flex="true">
+          <view class="fb-cls-pills">
+            <view
+              wx:for="{{channelChips}}"
+              wx:key="key"
+              class="fb-fchip {{sourceFilter === item.key ? 'on tone-' + item.tone : ''}}"
+              hover-class="tap-scale"
+              data-key="{{item.key}}"
+              bindtap="onSelectSource"
+            >
+              <text>{{item.label}}</text>
+              <text class="fb-fcnt num">{{item.count}}</text>
+            </view>
+          </view>
+        </scroll-view>
+      </view>
+
+      <view class="fb-cls-row">
+        <text class="fb-cls-label">分类</text>
+        <scroll-view scroll-x="true" class="fb-cls-scroll" enable-flex="true">
+          <view class="fb-cls-pills">
+            <view
+              wx:for="{{categoryChips}}"
+              wx:key="key"
+              class="fb-fchip {{categoryFilter === item.key ? 'on tone-' + item.tone : ''}}"
+              hover-class="tap-scale"
+              data-key="{{item.key}}"
+              bindtap="onSelectCategory"
+            >
+              <text>{{item.label}}</text>
+              <text wx:if="{{item.count > 0 || item.key === 'all'}}" class="fb-fcnt num">{{item.count}}</text>
+            </view>
+          </view>
+        </scroll-view>
+      </view>
+
+      <view class="fb-cls-row last">
+        <text class="fb-cls-label">筛选</text>
+        <scroll-view scroll-x="true" class="fb-cls-scroll" enable-flex="true">
+          <view class="fb-cls-pills">
+            <view
+              class="fb-fchip val-toggle {{valuableOnly ? 'on tone-blue' : ''}}"
+              hover-class="tap-scale"
+              bindtap="onToggleValuable"
+            >{{valuableOnly ? '✓ 仅高价值' : '含普通水帖'}}</view>
+            <view
+              wx:for="{{statusOptions}}"
+              wx:key="key"
+              class="fb-fchip {{statusFilter === item.key ? 'on tone-purple' : ''}}"
+              hover-class="tap-scale"
+              data-key="{{item.key}}"
+              bindtap="onSelectStatus"
+            >{{item.label}}</view>
+          </view>
+        </scroll-view>
+      </view>
     </view>
 
     <view wx:if="{{loading && !items.length}}" class="card fb-empty">加载玩家反馈中…</view>
+
+    <!-- Reassuring Empty State: Recent Window Clean + Archive Switch -->
+    <view wx:elif="{{!items.length && windowDays > 0 && viewStats.player_items === 0 && viewStats.archive_player_items > 0}}" class="card fb-empty fb-empty-ok">
+      <view class="fb-ok-badge">✓ 近{{windowDays}}天运行平稳</view>
+      <text class="fb-empty-t">{{selectedGameName}} 近{{windowDays}}天无新增异常与反馈</text>
+      <text class="fb-empty-s">早期历史记录共 {{viewStats.archive_player_items}} 条已默认折叠归档，如需复盘旧问题可一键展开。</text>
+      <view class="fb-empty-acts">
+        <view
+          wx:if="{{windowDays < 90}}"
+          class="btn btn-sm btn-ghost"
+          hover-class="tap-scale"
+          data-days="90"
+          bindtap="onSelectWindow"
+        >看近90天</view>
+        <view
+          class="btn btn-sm btn-primary"
+          hover-class="tap-scale"
+          data-days="0"
+          bindtap="onSelectWindow"
+        >查看历史归档 ({{viewStats.archive_player_items}})</view>
+      </view>
+    </view>
+
+    <!-- Filter-narrowed Empty State -->
+    <view wx:elif="{{!items.length && hasActiveFilter && viewStats.player_items > 0}}" class="card fb-empty">
+      <text class="fb-empty-t">当前分类筛选下暂无记录</text>
+      <text class="fb-empty-s">本时间窗内共有 {{viewStats.player_items}} 条玩家原声</text>
+      <view class="fb-empty-acts">
+        <view class="btn btn-sm btn-ghost" hover-class="tap-scale" bindtap="onResetFilters">清空筛选看全部</view>
+      </view>
+    </view>
+
     <view wx:elif="{{!items.length}}" class="card fb-empty">
-      <text class="fb-empty-t">当前筛选下暂无反馈</text>
-      <text class="fb-empty-s">可切换到「全部玩家」或点右上角「立即拉取」同步微信最新帖子</text>
+      <text class="fb-empty-t">暂未采集到玩家反馈</text>
+      <text class="fb-empty-s">点击右上角「立即拉取」同步微信游戏圈与用户反馈工单</text>
     </view>
 
     <view
       wx:for="{{items}}"
       wx:key="id"
-      class="card-tight fb-card {{item.priority === 'P0' && item.status !== 'resolved' ? 'is-p0' : ''}}"
+      class="card-tight fb-card {{item.priority === 'P0' && item.status !== 'resolved' && !item.isArchive ? 'is-p0' : ''}} {{item.isArchive ? 'is-archive' : ''}}"
     >
       <!-- Top Header -->
       <view class="fb-card-head">
@@ -133,15 +218,16 @@
           <image wx:if="{{item.gameIcon}}" class="fb-card-ico" src="{{item.gameIcon}}" mode="aspectFill" />
           <text class="fb-card-gname">{{item.gameName}}</text>
           <text class="pill pill-{{item.sourceTone}}">{{item.sourceLabel}}</text>
-          <text class="pill pill-{{item.priorityTone}} num">{{item.priority}}·{{item.valueScore}}</text>
+          <text class="pill pill-{{item.isArchive ? 'muted' : item.priorityTone}} num">{{item.priority}}·{{item.valueScore}}</text>
         </view>
         <text class="fb-card-time num">{{item.timeText}}</text>
       </view>
 
-      <!-- Author + Veteran Tags + Device -->
+      <!-- Author + Category + Archive Age + Veteran Tags -->
       <view class="fb-meta-row">
         <text class="fb-author">{{item.authorName}}</text>
         <text wx:if="{{item.categoryLabel}}" class="fb-mini-tag tone-{{item.categoryTone}}">{{item.categoryLabel}}</text>
+        <text wx:if="{{item.ageBadge}}" class="fb-mini-tag tone-archive">{{item.ageBadge}}</text>
         <text wx:for="{{item.authorTags}}" wx:for-item="tg" wx:key="*this" class="fb-mini-tag tone-gold">{{tg}}</text>
       </view>
       <view wx:if="{{item.deviceBadge}}" class="fb-dev-line">📱 {{item.deviceBadge}}</view>
@@ -201,7 +287,7 @@
         class="btn btn-sm btn-primary fb-grow"
         hover-class="tap-scale"
         bindtap="onGenerateRoadmap"
-      >{{generatingRoadmap ? 'AI 生成中…' : 'AI 重新生成规划建议'}}</view>
+      >{{generatingRoadmap ? 'AI 生成中…' : '按' + (windowDays > 0 ? '近' + windowDays + '天' : '全部历史') + '重新生成规划'}}</view>
       <view
         wx:if="{{roadmap}}"
         class="btn btn-sm btn-ghost"
@@ -212,7 +298,7 @@
 
     <view wx:if="{{!roadmap}}" class="card fb-empty">
       <text class="fb-empty-t">暂未生成「{{selectedGameName}}」版本规划</text>
-      <text class="fb-empty-s">点击上方按钮，由 DeepSeek 基于已筛选的高价值玩家原声生成 P0/P1/P2 规划建议。</text>
+      <text class="fb-empty-s">点击上方按钮，由 DeepSeek 基于当前时间窗的高价值玩家原声生成 P0/P1/P2 规划建议。</text>
     </view>
 
     <block wx:else>

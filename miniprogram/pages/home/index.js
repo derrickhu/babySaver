@@ -713,7 +713,7 @@ Page({
   },
 
   onOpenFeedback() {
-    wx.navigateTo({ url: '/pages/feedback/index' })
+    wx.switchTab({ url: '/pages/feedback/index' })
   },
 
   onQuickSubmitAudit(event) {
@@ -1449,7 +1449,7 @@ Page({
     const fSeq = (this._fbSeq || 0) + 1
     this._fbSeq = fSeq
     return api
-      .get('/api/manage/feedback/overview')
+      .get('/api/manage/feedback/overview', { days: 30 })
       .then((res) => {
         if (fSeq !== this._fbSeq) return
         if (!res || res.ok === false || !res.summary) return
@@ -1463,8 +1463,8 @@ Page({
           }
         })
         const brief = parts.length
-          ? `${parts.slice(0, 2).join(' · ')} · 点击看AI版本规划`
-          : '微信游戏圈与用户反馈自动采集中'
+          ? `${parts.slice(0, 2).join(' · ')} · 点入「舆情」看规划`
+          : '近30天暂无新增异常'
         this.setData({
           feedbackSummary: res.summary,
           feedbackBrief: brief,

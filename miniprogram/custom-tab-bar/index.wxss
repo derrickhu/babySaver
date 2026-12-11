@@ -4,7 +4,7 @@
   right: 0;
   bottom: 0;
   z-index: 99;
-  padding: 0 24rpx 24rpx;
+  padding: 0 18rpx 24rpx;
   padding-bottom: calc(16rpx + env(safe-area-inset-bottom));
   pointer-events: none;
 }
@@ -14,7 +14,7 @@
   display: flex;
   align-items: center;
   height: 112rpx;
-  padding: 8rpx 10rpx;
+  padding: 8rpx 8rpx;
   border-radius: 36rpx;
   background: rgba(255, 255, 255, 0.94);
   backdrop-filter: blur(24px);
@@ -53,9 +53,9 @@
 
 .dock-txt {
   margin-top: 4rpx;
-  font-size: 22rpx;
+  font-size: 21rpx;
   font-weight: 700;
-  letter-spacing: 0.2rpx;
+  letter-spacing: 0.1rpx;
   line-height: 1.15;
 }
 
@@ -130,6 +130,59 @@
 .dock-item.on .ico-rel .l1 { width: 30rpx; height: 6rpx; }
 .dock-item.on .ico-rel .l2 { width: 24rpx; opacity: 1; }
 .dock-item.on .ico-rel .l3 { width: 18rpx; opacity: 0.85; }
+
+/* Feedback speech bubble */
+.ico-fb {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 2rpx;
+  box-sizing: border-box;
+}
+
+.ico-fb .fb-bub {
+  width: 30rpx;
+  height: 24rpx;
+  border-radius: 9rpx;
+  border: 3rpx solid currentColor;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4rpx;
+  padding: 0 5rpx;
+}
+
+.ico-fb .fb-ln {
+  height: 3rpx;
+  border-radius: 999rpx;
+  background: currentColor;
+}
+
+.ico-fb .fb-ln1 { width: 14rpx; }
+.ico-fb .fb-ln2 { width: 9rpx; opacity: 0.78; }
+
+.ico-fb .fb-tail {
+  position: absolute;
+  left: 7rpx;
+  bottom: 2rpx;
+  width: 8rpx;
+  height: 8rpx;
+  border-left: 3rpx solid currentColor;
+  border-bottom: 3rpx solid currentColor;
+  transform: rotate(-35deg);
+  background: transparent;
+  box-sizing: border-box;
+}
+
+.dock-item.on .ico-fb .fb-bub {
+  background: currentColor;
+}
+
+.dock-item.on .ico-fb .fb-ln {
+  background: #EFF6FF;
+  opacity: 1;
+}
 
 /* Manage sliders */
 .ico-mgr {

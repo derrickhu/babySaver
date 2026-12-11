@@ -56,11 +56,6 @@ Page({
       authCount: 0,
       totalGames: WECHAT_GAMES.length,
     },
-    feedbackStats: {
-      valuable: 0,
-      p0: 0,
-      total: 0,
-    },
     // GM data
     unionAccounts: [],
     openAccounts: [],
@@ -93,7 +88,7 @@ Page({
 
   onShow() {
     diag.log('manage-onShow')
-    auth.selectTab(this, 3)
+    auth.selectTab(this, 4)
     this.load()
   },
 
@@ -115,7 +110,7 @@ Page({
   },
 
   openFeedback() {
-    wx.navigateTo({ url: '/pages/feedback/index' })
+    wx.switchTab({ url: '/pages/feedback/index' })
   },
 
   openSheet(e) {
@@ -137,14 +132,11 @@ Page({
       api.get('/api/manage/gm/accounts', { game: 'all', include_global: '1' }),
       api.get('/api/manage/gm/claim-codes').catch(() => ({ ok: true, claim_codes: [] })),
       api.get('/api/manage/testers').catch(() => ({ ok: true, testers: [], game_quotas: [], open_platform: null })),
-      api.get('/api/manage/feedback/overview').catch(() => ({ ok: false })),
     ])
       .then((triple) => {
         const accRes = triple[0]
         const claimRes = triple[1]
         const testerRes = triple[2]
-        const fbRes = triple[3] || {}
-        const fbSum = fbRes.summary || {}
 
         const accounts = ((accRes && accRes.accounts) || []).map((a) => {
           const g = a.game_key === '*' ? null : findGame(a.game_key)
@@ -183,11 +175,6 @@ Page({
             testerCount: testers.length,
             authCount: Number(openPlat.authorized_count || 0),
             totalGames: quotas.length || WECHAT_GAMES.length,
-          },
-          feedbackStats: {
-            valuable: Number(fbSum.valuable_count || 0),
-            p0: Number(fbSum.p0_bug_count || 0),
-            total: Number(fbSum.player_items || 0),
           },
         })
         diag.log(`manage-load-ok gm=${accounts.length} testers=${testers.length}`)

@@ -1,8 +1,12 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
 
 const {
+  buildClassificationChips,
   buildRoadmapCopyText,
+  formatAgeBadge,
   formatDeviceBadge,
   mapFeedbackCard,
 } = require('../miniprogram/utils/feedback-view')
@@ -19,7 +23,37 @@ test('formatDeviceBadge renders brand, model, OS, CPU, and RAM cleanly', () => {
   assert.equal(formatDeviceBadge(null), '')
 })
 
-test('mapFeedbackCard formats WeChat MP feedback & Game Circle post cleanly', () => {
+test('formatAgeBadge distinguishes recent (<=30d) from archive posts', () => {
+  const now = Date.UTC(2026, 11, 11, 5, 0, 0)
+  assert.equal(formatAgeBadge(now - 5 * 86400000, now), '')
+  assert.equal(formatAgeBadge(now - 30 * 86400000, now), '')
+  assert.equal(formatAgeBadge(now - 45 * 86400000, now), '早期·45天前')
+  assert.equal(formatAgeBadge(now - 132 * 86400000, now), '早期·4个月前')
+})
+
+test('buildClassificationChips returns channel and 5 root-cause category counts', () => {
+  const { channelChips, categoryChips } = buildClassificationChips({
+    source_counts: { wechat_game_circle: 17, wechat_mp_feedback: 2 },
+    category_counts: {
+      bug_crash: 3,
+      save_ad_issue: 1,
+      balance_monetization: 4,
+      expectation_gap: 2,
+      feature_praise: 5,
+      noise_spam: 4,
+    },
+  })
+  assert.equal(channelChips.length, 3)
+  assert.equal(channelChips[0].count, 19)
+  assert.equal(channelChips[1].count, 17)
+  assert.equal(channelChips[2].count, 2)
+  assert.equal(categoryChips.length, 6)
+  assert.equal(categoryChips[1].key, 'bug_crash')
+  assert.equal(categoryChips[1].count, 3)
+})
+
+test('mapFeedbackCard formats WeChat MP feedback & archive badge cleanly', () => {
+  const now = Date.UTC(2026, 11, 11, 5, 0, 0)
   const card = mapFeedbackCard(
     {
       id: 12,
@@ -42,6 +76,7 @@ test('mapFeedbackCard formats WeChat MP feedback & Game Circle post cleanly', ()
       published_at: 1785563642000,
     },
     (gk) => `/images/games/${gk}.png`,
+    now,
   )
   assert.equal(card.gameName, '别捞水果')
   assert.equal(card.sourceLabel, '用户反馈·异常工单')
@@ -49,6 +84,29 @@ test('mapFeedbackCard formats WeChat MP feedback & Game Circle post cleanly', ()
   assert.equal(card.priorityTone, 'red')
   assert.equal(card.statusLabel, '已入规划 v1.0.16')
   assert.match(card.deviceBadge, /HUAWEI ART-AL00m/)
+  assert.equal(card.isArchive, true)
+  assert.match(card.ageBadge, /早期·4个月前/)
+})
+
+test('app.json tabBar and custom-tab-bar stay aligned on all 5 tabs including 舆情', () => {
+  const appJson = JSON.parse(
+    fs.readFileSync(path.join(__dirname, '..', 'miniprogram', 'app.json'), 'utf8'),
+  )
+  const tabPaths = appJson.tabBar.list.map((t) => t.pagePath)
+  assert.deepEqual(tabPaths, [
+    'pages/home/index',
+    'pages/dashboard/index',
+    'pages/releases/index',
+    'pages/feedback/index',
+    'pages/gm/index',
+  ])
+  const tabBarJs = fs.readFileSync(
+    path.join(__dirname, '..', 'miniprogram', 'custom-tab-bar', 'index.js'),
+    'utf8',
+  )
+  tabPaths.forEach((p) => {
+    assert.ok(tabBarJs.includes(`/${p}`), `custom-tab-bar missing /${p}`)
+  })
 })
 
 test('buildRoadmapCopyText formats P0/P1/P2 buckets and highlights for clipboard', () => {

@@ -124,7 +124,7 @@
     <view class="h-fb-left">
       <view class="h-fb-top">
         <view class="h-fb-dot {{feedbackSummary.p0_bug_count > 0 ? 'red' : 'blue'}}"></view>
-        <text class="h-fb-title">玩家舆情</text>
+        <text class="h-fb-title">近30天舆情</text>
         <text wx:if="{{feedbackSummary.p0_bug_count > 0}}" class="pill pill-red num">P0 {{feedbackSummary.p0_bug_count}}</text>
         <text class="pill pill-blue num">高价值 {{feedbackSummary.valuable_count}}</text>
       </view>

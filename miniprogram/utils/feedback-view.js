@@ -24,15 +24,64 @@ const STATUS_META = {
   ignored: { label: '已忽略', tone: 'muted' },
 }
 
+const CATEGORY_ORDER = [
+  { key: 'bug_crash', label: '闪退/黑屏', tone: 'red' },
+  { key: 'save_ad_issue', label: '存档/广告', tone: 'amber' },
+  { key: 'balance_monetization', label: '数值/体验', tone: 'amber' },
+  { key: 'expectation_gap', label: '引导/预期', tone: 'purple' },
+  { key: 'feature_praise', label: '建议/口碑', tone: 'green' },
+]
+
 function pad2(n) {
   return n < 10 ? `0${n}` : String(n)
 }
 
-function formatDateTime(ts) {
+function formatDateTime(ts, nowMs) {
   if (!ts) return ''
   const d = new Date(Number(ts))
   if (Number.isNaN(d.getTime())) return ''
+  const now = new Date(nowMs != null ? Number(nowMs) : Date.now())
+  if (d.getFullYear() !== now.getFullYear()) {
+    return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
+  }
   return `${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`
+}
+
+function formatAgeBadge(ts, nowMs) {
+  if (!ts) return ''
+  const n = Number(ts)
+  if (!Number.isFinite(n) || n <= 0) return ''
+  const now = nowMs != null ? Number(nowMs) : Date.now()
+  const ageDays = Math.floor((now - n) / 86400000)
+  if (ageDays <= 30) return ''
+  if (ageDays >= 60) return `早期·${Math.floor(ageDays / 30)}个月前`
+  return `早期·${ageDays}天前`
+}
+
+function buildClassificationChips(overview) {
+  const ov = overview || {}
+  const srcCounts = ov.source_counts || {}
+  const catCounts = ov.category_counts || {}
+  const circleCnt = Number(srcCounts.wechat_game_circle || 0)
+  const mpCnt = Number(srcCounts.wechat_mp_feedback || 0)
+  const totalSrc = Object.keys(srcCounts).reduce((acc, k) => acc + Number(srcCounts[k] || 0), 0)
+
+  const channelChips = [
+    { key: 'all', label: '全部渠道', count: totalSrc, tone: 'blue' },
+    { key: 'wechat_game_circle', label: '微信游戏圈', count: circleCnt, tone: 'green' },
+    { key: 'wechat_mp_feedback', label: '用户反馈工单', count: mpCnt, tone: 'red' },
+  ]
+
+  const categoryChips = [{ key: 'all', label: '全部分类', count: totalSrc, tone: 'blue' }].concat(
+    CATEGORY_ORDER.map((c) => ({
+      key: c.key,
+      label: c.label,
+      count: Number(catCounts[c.key] || 0),
+      tone: c.tone,
+    })),
+  )
+
+  return { channelChips, categoryChips }
 }
 
 function formatDeviceBadge(dev) {
@@ -46,7 +95,7 @@ function formatDeviceBadge(dev) {
   return parts.join(' · ')
 }
 
-function mapFeedbackCard(item, iconLookup) {
+function mapFeedbackCard(item, iconLookup, nowMs) {
   const x = item || {}
   const g = findGame(x.game_key)
   const gameName = (g && (g.displayName || g.name)) || x.game_key || '小游戏'
@@ -65,6 +114,7 @@ function mapFeedbackCard(item, iconLookup) {
   const prioTone = prio === 'P0' ? 'red' : prio === 'P1' ? 'amber' : prio === 'P2' ? 'blue' : 'muted'
   const tags = Array.isArray(x.author_tags) ? x.author_tags.slice(0, 3) : []
   const medias = Array.isArray(x.media_urls) ? x.media_urls.slice(0, 4) : []
+  const ageBadge = formatAgeBadge(x.published_at, nowMs)
   return {
     id: x.id,
     gameKey: x.game_key || '',
@@ -73,6 +123,7 @@ function mapFeedbackCard(item, iconLookup) {
     source: x.source || '',
     sourceLabel: `${src.label}·${typeText}`,
     sourceTone: src.tone,
+    categoryKey: x.ai_category || '',
     categoryLabel: cat.label,
     categoryTone: cat.tone,
     priority: prio,
@@ -80,6 +131,8 @@ function mapFeedbackCard(item, iconLookup) {
     valueScore: Number(x.ai_value_score || 0),
     isValuable: Boolean(x.ai_is_valuable),
     isOfficial: Boolean(x.is_official),
+    isArchive: Boolean(ageBadge),
+    ageBadge,
     status: x.triage_status || 'new',
     statusLabel: x.target_version ? `${st.label} ${x.target_version}` : st.label,
     statusTone: st.tone,
@@ -96,7 +149,7 @@ function mapFeedbackCard(item, iconLookup) {
     viewCount: Number(x.view_count || 0),
     likeCount: Number(x.like_count || 0),
     replyCount: Number(x.reply_count || 0),
-    timeText: formatDateTime(x.published_at),
+    timeText: formatDateTime(x.published_at, nowMs),
   }
 }
 
@@ -132,9 +185,12 @@ function buildRoadmapCopyText(gameName, digest) {
 module.exports = {
   SOURCE_META,
   CATEGORY_META,
+  CATEGORY_ORDER,
   STATUS_META,
   formatDateTime,
+  formatAgeBadge,
   formatDeviceBadge,
+  buildClassificationChips,
   mapFeedbackCard,
   buildRoadmapCopyText,
 }

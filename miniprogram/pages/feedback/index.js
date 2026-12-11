@@ -1,11 +1,27 @@
 const api = require('../../utils/api')
+const auth = require('../../utils/auth')
 const icons = require('../../utils/game-icon')
 const diag = require('../../utils/diag')
 const {
+  buildClassificationChips,
   buildRoadmapCopyText,
   formatDateTime,
   mapFeedbackCard,
 } = require('../../utils/feedback-view')
+
+const WINDOW_OPTIONS = [
+  { days: 7, label: '近7天' },
+  { days: 30, label: '近30天' },
+  { days: 90, label: '近90天' },
+  { days: 0, label: '全部历史' },
+]
+
+const STATUS_OPTIONS = [
+  { key: 'all', label: '全部状态' },
+  { key: 'new', label: '待处理' },
+  { key: 'planned', label: '已入规划' },
+  { key: 'resolved', label: '已解决' },
+]
 
 Page({
   data: {
@@ -14,10 +30,17 @@ Page({
     generatingRoadmap: false,
     error: '',
     activeTab: 'feed',
+    windowDays: 30,
+    windowOptions: WINDOW_OPTIONS,
+    statusOptions: STATUS_OPTIONS,
     selectedGame: 'all',
     selectedGameName: '全部游戏',
     selectedNeedsBind: false,
-    filterMode: 'valuable',
+    sourceFilter: 'all',
+    categoryFilter: 'all',
+    statusFilter: 'all',
+    valuableOnly: true,
+    hasActiveFilter: false,
     summary: {
       total_items: 0,
       player_items: 0,
@@ -25,8 +48,19 @@ Page({
       p0_bug_count: 0,
       planned_count: 0,
       connected_games: 0,
+      archive_player_items: 0,
+      archive_valuable_count: 0,
+    },
+    viewStats: {
+      player_items: 0,
+      valuable_count: 0,
+      p0_bug_count: 0,
+      planned_count: 0,
+      archive_player_items: 0,
     },
     gameChips: [],
+    channelChips: [],
+    categoryChips: [],
     items: [],
     roadmap: null,
     roadmapTimeText: '',
@@ -35,7 +69,23 @@ Page({
   onLoad(options) {
     const game = options && options.game ? decodeURIComponent(options.game) : 'all'
     const tab = options && options.tab === 'roadmap' ? 'roadmap' : 'feed'
-    this.setData({ selectedGame: game, activeTab: tab })
+    const days = options && options.days !== undefined ? Number(options.days) : 30
+    this._loadedOnce = true
+    this.setData({
+      selectedGame: game,
+      activeTab: tab,
+      windowDays: Number.isFinite(days) ? days : 30,
+    })
+    this.load()
+  },
+
+  onShow() {
+    diag.log('feedback-onShow')
+    auth.selectTab(this, 3)
+    if (this._loadedOnce) {
+      this._loadedOnce = false
+      return
+    }
     this.load()
   },
 
@@ -48,16 +98,25 @@ Page({
   },
 
   buildQuery() {
-    const q = { limit: 80 }
+    const q = {
+      limit: 100,
+      days: this.data.windowDays,
+      sort: 'latest',
+    }
     if (this.data.selectedGame && this.data.selectedGame !== 'all') {
       q.game = this.data.selectedGame
     }
-    if (this.data.filterMode === 'valuable') {
+    if (this.data.sourceFilter && this.data.sourceFilter !== 'all') {
+      q.source = this.data.sourceFilter
+    }
+    if (this.data.categoryFilter && this.data.categoryFilter !== 'all') {
+      q.category = this.data.categoryFilter
+    }
+    if (this.data.statusFilter && this.data.statusFilter !== 'all') {
+      q.status = this.data.statusFilter
+    }
+    if (this.data.valuableOnly) {
       q.valuable_only = '1'
-    } else if (this.data.filterMode === 'bug') {
-      q.category = 'bug_crash'
-    } else if (this.data.filterMode === 'planned') {
-      q.status = 'planned'
     }
     return q
   },
@@ -67,8 +126,12 @@ Page({
     this._seq = seq
     this.setData({ loading: true, error: '' })
     const gameParam = this.data.selectedGame || 'all'
+    const daysParam = this.data.windowDays
+    const overviewQuery = { days: daysParam }
+    if (gameParam !== 'all') overviewQuery.game = gameParam
+
     return Promise.all([
-      api.get('/api/manage/feedback/overview'),
+      api.get('/api/manage/feedback/overview', overviewQuery),
       api.get('/api/manage/feedback/items', this.buildQuery()),
       api.get('/api/manage/feedback/roadmap', { game: gameParam }),
     ])
@@ -80,7 +143,12 @@ Page({
 
         const rawGames = Array.isArray(ov.games) ? ov.games : []
         const activeGames = rawGames.filter(
-          (g) => g && (g.mp_session_alive || g.total_items > 0 || (g.channels && g.channels.length > 0)),
+          (g) =>
+            g &&
+            (g.mp_session_alive ||
+              g.total_items > 0 ||
+              g.archive_player_items > 0 ||
+              (g.channels && g.channels.length > 0)),
         )
         const gameChips = activeGames.map((g) => {
           const chs = Array.isArray(g.channels) ? g.channels : []
@@ -89,8 +157,11 @@ Page({
             game_key: g.game_key,
             display_name: g.display_name || g.game_key,
             icon: icons.displaySrc(g.game_key),
+            player_items: Number(g.player_items || 0),
             valuable_count: Number(g.valuable_count || 0),
             p0_bug_count: Number(g.p0_bug_count || 0),
+            planned_count: Number(g.planned_count || 0),
+            archive_player_items: Number(g.archive_player_items || 0),
             needsBind,
           }
         })
@@ -100,21 +171,64 @@ Page({
           gameParam === 'all' ? '全部游戏' : (selChip && selChip.display_name) || gameParam
         const selectedNeedsBind = Boolean(selChip && selChip.needsBind)
 
+        const ovSum = Object.assign(
+          {
+            total_items: 0,
+            player_items: 0,
+            valuable_count: 0,
+            p0_bug_count: 0,
+            planned_count: 0,
+            connected_games: 0,
+            archive_player_items: 0,
+            archive_valuable_count: 0,
+          },
+          ov.summary || {},
+        )
+
+        const viewStats =
+          gameParam === 'all' || !selChip
+            ? {
+                player_items: Number(ovSum.player_items || 0),
+                valuable_count: Number(ovSum.valuable_count || 0),
+                p0_bug_count: Number(ovSum.p0_bug_count || 0),
+                planned_count: Number(ovSum.planned_count || 0),
+                archive_player_items: Number(ovSum.archive_player_items || 0),
+              }
+            : {
+                player_items: selChip.player_items,
+                valuable_count: selChip.valuable_count,
+                p0_bug_count: selChip.p0_bug_count,
+                planned_count: selChip.planned_count,
+                archive_player_items: selChip.archive_player_items,
+              }
+
+        const chips = buildClassificationChips(ov)
         const rawItems = Array.isArray(list.items) ? list.items : []
-        const items = rawItems.map((it) => mapFeedbackCard(it, (gk) => icons.displaySrc(gk)))
+        const nowMs = Date.now()
+        const items = rawItems.map((it) => mapFeedbackCard(it, (gk) => icons.displaySrc(gk), nowMs))
         const digest = rm && rm.digest ? rm.digest : null
+
+        const hasActiveFilter =
+          this.data.sourceFilter !== 'all' ||
+          this.data.categoryFilter !== 'all' ||
+          this.data.statusFilter !== 'all' ||
+          this.data.valuableOnly
 
         this.setData({
           loading: false,
-          summary: ov.summary || this.data.summary,
+          summary: ovSum,
+          viewStats,
           gameChips,
+          channelChips: chips.channelChips,
+          categoryChips: chips.categoryChips,
           selectedGameName,
           selectedNeedsBind,
+          hasActiveFilter,
           items,
           roadmap: digest,
-          roadmapTimeText: digest ? formatDateTime(digest.created_at) : '',
+          roadmapTimeText: digest ? formatDateTime(digest.created_at, nowMs) : '',
         })
-        diag.log(`feedback-load-ok items=${items.length} game=${gameParam}`)
+        diag.log(`feedback-load-ok days=${daysParam} items=${items.length} game=${gameParam}`)
       })
       .catch((err) => {
         if (seq !== this._seq) return
@@ -123,6 +237,14 @@ Page({
           error: (err && err.message) || '加载失败',
         })
       })
+  },
+
+  onSelectWindow(e) {
+    const raw = e && e.currentTarget && e.currentTarget.dataset ? e.currentTarget.dataset.days : 30
+    const days = Number(raw)
+    if (!Number.isFinite(days) || days === this.data.windowDays) return
+    this.setData({ windowDays: days })
+    this.load()
   },
 
   onSelectGame(e) {
@@ -138,10 +260,39 @@ Page({
     this.setData({ activeTab: tab })
   },
 
-  onSelectFilter(e) {
-    const mode = (e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.mode) || 'valuable'
-    if (mode === this.data.filterMode) return
-    this.setData({ filterMode: mode })
+  onSelectSource(e) {
+    const src = (e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.key) || 'all'
+    if (src === this.data.sourceFilter) return
+    this.setData({ sourceFilter: src })
+    this.load()
+  },
+
+  onSelectCategory(e) {
+    const cat = (e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.key) || 'all'
+    if (cat === this.data.categoryFilter) return
+    this.setData({ categoryFilter: cat })
+    this.load()
+  },
+
+  onSelectStatus(e) {
+    const st = (e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.key) || 'all'
+    if (st === this.data.statusFilter) return
+    this.setData({ statusFilter: st })
+    this.load()
+  },
+
+  onToggleValuable() {
+    this.setData({ valuableOnly: !this.data.valuableOnly })
+    this.load()
+  },
+
+  onResetFilters() {
+    this.setData({
+      sourceFilter: 'all',
+      categoryFilter: 'all',
+      statusFilter: 'all',
+      valuableOnly: false,
+    })
     this.load()
   },
 
@@ -210,7 +361,10 @@ Page({
     api
       .post(
         '/api/manage/feedback/roadmap',
-        { game_key: this.data.selectedGame || 'all', window_days: 180 },
+        {
+          game_key: this.data.selectedGame || 'all',
+          window_days: this.data.windowDays,
+        },
         undefined,
         { timeout: 60000 },
       )

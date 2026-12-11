@@ -25,19 +25,6 @@
     </view>
   </view>
 
-  <!-- Quick Entry: 玩家舆情与版本规划 -->
-  <view class="card-tight mg-fb-entry" hover-class="tap-scale" bindtap="openFeedback">
-    <view class="mg-fb-l">
-      <view class="mg-fb-title-row">
-        <text class="mg-fb-title">玩家舆情与版本规划</text>
-        <text wx:if="{{feedbackStats.p0 > 0}}" class="pill pill-red num">P0 {{feedbackStats.p0}}</text>
-        <text wx:if="{{feedbackStats.valuable > 0}}" class="pill pill-blue num">高价值 {{feedbackStats.valuable}}</text>
-      </view>
-      <view class="mg-fb-sub">微信游戏圈帖子/评论 + 用户反馈自动采集 · DeepSeek AI 版本规划</view>
-    </view>
-    <text class="mg-fb-go">进入 ›</text>
-  </view>
-
   <!-- Clean 2-Pillar Module Switcher -->
   <view class="seg">
     <view class="seg-item {{moduleTab === 'gm' ? 'on' : ''}}" data-t="gm" bindtap="switchModule">

@@ -29,6 +29,14 @@
           <view class="lay l2"></view>
           <view class="lay l3"></view>
         </view>
+        <!-- 舆情：对话气泡原声 -->
+        <view wx:elif="{{item.icon === 'feedback'}}" class="ico ico-fb">
+          <view class="fb-bub">
+            <view class="fb-ln fb-ln1"></view>
+            <view class="fb-ln fb-ln2"></view>
+          </view>
+          <view class="fb-tail"></view>
+        </view>
         <!-- 管理：双滑块权限控制 -->
         <view wx:else class="ico ico-mgr">
           <view class="sl-row">
