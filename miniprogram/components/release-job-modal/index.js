@@ -4,6 +4,7 @@ const { buildJobModalState } = require('../../utils/release-quick')
 Component({
   data: {
     busy: false,
+    checking: false,
     jobModal: {
       visible: false,
       jobId: 0,
@@ -27,8 +28,21 @@ Component({
   },
 
   lifetimes: {
+    attached() {
+      this._pollSeq = 0
+      this._onAppShow = () => {
+        this.resumePolling()
+      }
+      if (wx.onAppShow) {
+        wx.onAppShow(this._onAppShow)
+      }
+    },
     detached() {
       this.stopPolling()
+      if (this._onAppShow && wx.offAppShow) {
+        wx.offAppShow(this._onAppShow)
+        this._onAppShow = null
+      }
     },
   },
 
@@ -37,10 +51,7 @@ Component({
       this.stopPolling()
     },
     show() {
-      const m = this.data.jobModal
-      if (m && m.visible && !m.finished && m.jobId) {
-        this.startPolling(m.jobId)
-      }
+      this.resumePolling()
     },
   },
 
@@ -48,10 +59,25 @@ Component({
     noop() {},
 
     stopPolling() {
+      this._pollSeq = (this._pollSeq || 0) + 1
       if (this._timer) {
         clearTimeout(this._timer)
         this._timer = null
       }
+    },
+
+    resumePolling() {
+      const m = this.data.jobModal
+      if (m && !m.finished && m.jobId) {
+        this.startPolling(m.jobId, true)
+      }
+    },
+
+    checkNow() {
+      const m = this.data.jobModal
+      if (!m || !m.jobId || m.finished) return
+      this.setData({ checking: true })
+      this.startPolling(m.jobId, true)
     },
 
     emitBanner(modal) {
@@ -60,14 +86,32 @@ Component({
       })
     },
 
-    startPolling(jobId) {
+    startPolling(jobId, immediate) {
       this.stopPolling()
       if (!jobId) return
+      const seq = this._pollSeq
+      const schedule = (delayMs) => {
+        if (seq !== this._pollSeq) return
+        if (this._timer) clearTimeout(this._timer)
+        this._timer = setTimeout(poll, delayMs)
+      }
       const poll = () => {
+        if (seq !== this._pollSeq) return
         api
-          .get(`/api/manage/releases/jobs/${encodeURIComponent(String(jobId))}`)
+          .get(
+            `/api/manage/releases/jobs/${encodeURIComponent(String(jobId))}`,
+            { _t: Date.now() },
+            { timeout: 8000 },
+          )
           .then((res) => {
-            if (!res || res.ok === false || !res.job) return
+            if (seq !== this._pollSeq) return
+            if (this.data.checking) this.setData({ checking: false })
+            if (!res || res.ok === false || !res.job) {
+              if (this.data.jobModal && !this.data.jobModal.finished) {
+                schedule(2000)
+              }
+              return
+            }
             const job = res.job
             const nextModal = buildJobModalState(job, this.data.jobModal.visible)
             this.setData({ jobModal: nextModal })
@@ -88,25 +132,31 @@ Component({
               this.triggerEvent('done', { job })
             } else {
               this.emitBanner(nextModal)
-              this._timer = setTimeout(poll, 1800)
+              schedule(1500)
             }
           })
           .catch(() => {
+            if (seq !== this._pollSeq) return
+            if (this.data.checking) this.setData({ checking: false })
             if (this.data.jobModal && !this.data.jobModal.finished) {
-              this._timer = setTimeout(poll, 3000)
+              schedule(2200)
             }
           })
       }
-      this._timer = setTimeout(poll, 1200)
+      if (immediate) {
+        poll()
+      } else {
+        schedule(1000)
+      }
     },
 
     openJob(job) {
       if (!job || !job.id) return
       const modal = buildJobModalState(job, true)
-      this.setData({ jobModal: modal })
+      this.setData({ jobModal: modal, checking: false })
       this.emitBanner(modal)
       if (!modal.finished) {
-        this.startPolling(job.id)
+        this.startPolling(job.id, false)
       }
     },
 
@@ -114,9 +164,10 @@ Component({
       if (!banner || !banner.jobId) return
       this.setData({
         jobModal: Object.assign({}, banner, { visible: true }),
+        checking: false,
       })
       if (!banner.finished) {
-        this.startPolling(banner.jobId)
+        this.startPolling(banner.jobId, true)
       }
     },
 

@@ -71,14 +71,15 @@ function unwrap(res) {
   return data
 }
 
-function http(path, method, data, header) {
+function http(path, method, data, header, opts) {
+  const timeout = (opts && Number(opts.timeout)) || 60000
   return new Promise((resolve, reject) => {
     wx.request({
       url: config.publicBase + path,
       method,
       header,
       data: method === 'GET' || method === 'DELETE' ? undefined : data,
-      timeout: 60000,
+      timeout,
       success: resolve,
       fail: reject,
     })
@@ -93,21 +94,21 @@ function raise(error) {
   throw new Error(message)
 }
 
-function request(method, path, query, data) {
+function request(method, path, query, data, opts) {
   const fullPath = withQuery(path, query)
-  return http(fullPath, method, data, headers(method)).then(unwrap).catch(raise)
+  return http(fullPath, method, data, headers(method), opts).then(unwrap).catch(raise)
 }
 
-function get(path, query) {
-  return request('GET', path, query)
+function get(path, query, opts) {
+  return request('GET', path, query, undefined, opts)
 }
 
-function post(path, data, query) {
-  return request('POST', path, query, data || {})
+function post(path, data, query, opts) {
+  return request('POST', path, query, data || {}, opts)
 }
 
-function del(path, query) {
-  return request('DELETE', path, query)
+function del(path, query, opts) {
+  return request('DELETE', path, query, undefined, opts)
 }
 
 module.exports = { get, post, del, headers }

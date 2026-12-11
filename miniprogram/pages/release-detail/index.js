@@ -161,6 +161,7 @@ Page({
       autoPublish: true,
     },
     activeJobBanner: null,
+    jobChecking: false,
     jobModal: {
       visible: false,
       jobId: 0,
@@ -189,6 +190,13 @@ Page({
     const rawPlat = String((options && options.platform) || 'wechat').toLowerCase()
     const platform = rawPlat === 'douyin' || rawPlat === 'dy' ? 'douyin' : 'wechat'
     diag.log(`release-detail-onLoad key=${gameKey} platform=${platform}`)
+    this._jobPollSeq = 0
+    this._onAppShow = () => {
+      this.resumeJobPolling()
+    }
+    if (wx.onAppShow) {
+      wx.onAppShow(this._onAppShow)
+    }
     this.setData({ gameKey, platform, icon: icons.displaySrc(gameKey) })
     this.load(false)
   },
@@ -198,9 +206,7 @@ Page({
   },
 
   onShow() {
-    if (this.data.jobModal && this.data.jobModal.visible && !this.data.jobModal.finished && this.data.jobModal.jobId) {
-      this.startJobPolling(this.data.jobModal.jobId)
-    }
+    this.resumeJobPolling()
   },
 
   onHide() {
@@ -209,6 +215,10 @@ Page({
 
   onUnload() {
     this.stopJobPolling()
+    if (this._onAppShow && wx.offAppShow) {
+      wx.offAppShow(this._onAppShow)
+      this._onAppShow = null
+    }
   },
 
   onPullDownRefresh() {
@@ -329,20 +339,53 @@ Page({
   },
 
   stopJobPolling() {
+    this._jobPollSeq = (this._jobPollSeq || 0) + 1
     if (this._jobTimer) {
       clearTimeout(this._jobTimer)
       this._jobTimer = null
     }
   },
 
-  startJobPolling(jobId) {
+  resumeJobPolling() {
+    const m = this.data.jobModal
+    if (m && !m.finished && m.jobId) {
+      this.startJobPolling(m.jobId, true)
+    }
+  },
+
+  checkJobNow() {
+    const m = this.data.jobModal
+    if (!m || !m.jobId || m.finished) return
+    this.setData({ jobChecking: true })
+    this.startJobPolling(m.jobId, true)
+  },
+
+  startJobPolling(jobId, immediate) {
     this.stopJobPolling()
     if (!jobId) return
+    const seq = this._jobPollSeq
+    const schedule = (delayMs) => {
+      if (seq !== this._jobPollSeq) return
+      if (this._jobTimer) clearTimeout(this._jobTimer)
+      this._jobTimer = setTimeout(poll, delayMs)
+    }
     const poll = () => {
+      if (seq !== this._jobPollSeq) return
       api
-        .get(`/api/manage/releases/jobs/${encodeURIComponent(String(jobId))}`)
+        .get(
+          `/api/manage/releases/jobs/${encodeURIComponent(String(jobId))}`,
+          { _t: Date.now() },
+          { timeout: 8000 },
+        )
         .then((res) => {
-          if (!res || res.ok === false || !res.job) return
+          if (seq !== this._jobPollSeq) return
+          if (this.data.jobChecking) this.setData({ jobChecking: false })
+          if (!res || res.ok === false || !res.job) {
+            if (this.data.jobModal && !this.data.jobModal.finished) {
+              schedule(2000)
+            }
+            return
+          }
           const job = res.job
           const nextModal = buildJobModalState(job, this.data.jobModal.visible)
           const patch = { jobModal: nextModal }
@@ -350,23 +393,35 @@ Page({
             patch.activeJobBanner = null
             this.setData(patch)
             this.stopJobPolling()
-            this.load(false)
+            this.load(true)
             if (job.status === 'succeeded') {
-              wx.showToast({ title: '已完成', icon: 'success' })
+              const doneToast =
+                job.action === 'submit_audit'
+                  ? '已提交审核'
+                  : job.action === 'publish_full'
+                    ? '已发布外网'
+                    : '已完成'
+              wx.showToast({ title: doneToast, icon: 'success' })
             }
           } else {
             patch.activeJobBanner = nextModal
             this.setData(patch)
-            this._jobTimer = setTimeout(poll, 1800)
+            schedule(1500)
           }
         })
         .catch(() => {
+          if (seq !== this._jobPollSeq) return
+          if (this.data.jobChecking) this.setData({ jobChecking: false })
           if (this.data.jobModal && !this.data.jobModal.finished) {
-            this._jobTimer = setTimeout(poll, 3000)
+            schedule(2200)
           }
         })
     }
-    this._jobTimer = setTimeout(poll, 1200)
+    if (immediate) {
+      poll()
+    } else {
+      schedule(1000)
+    }
   },
 
   openJobModal(job) {
@@ -374,10 +429,11 @@ Page({
     const modal = buildJobModalState(job, true)
     this.setData({
       jobModal: modal,
+      jobChecking: false,
       activeJobBanner: modal.finished ? null : modal,
     })
     if (!modal.finished) {
-      this.startJobPolling(job.id)
+      this.startJobPolling(job.id, false)
     }
   },
 
@@ -386,9 +442,10 @@ Page({
     if (!banner || !banner.jobId) return
     this.setData({
       jobModal: Object.assign({}, banner, { visible: true }),
+      jobChecking: false,
     })
     if (!banner.finished) {
-      this.startJobPolling(banner.jobId)
+      this.startJobPolling(banner.jobId, true)
     }
   },
 

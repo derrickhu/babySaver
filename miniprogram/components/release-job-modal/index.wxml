@@ -29,6 +29,9 @@
       />
       <view wx:else class="rjm-qr-loading">加载二维码…</view>
       <view class="rjm-qr-hint">{{jobModal.scanHint || '请管理员扫码确认提审'}}</view>
+      <view class="rjm-qr-refresh" hover-class="tap-scale" bindtap="checkNow">
+        {{checking ? '正在刷新状态…' : '已扫码？点此立即刷新状态'}}
+      </view>
     </view>
 
     <view wx:elif="{{jobModal.status === 'pending' || jobModal.status === 'running'}}" class="rjm-working">

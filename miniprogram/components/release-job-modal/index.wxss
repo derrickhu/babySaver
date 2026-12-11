@@ -130,6 +130,17 @@
   line-height: 1.45;
 }
 
+.rjm-qr-refresh {
+  margin-top: 14rpx;
+  padding: 10rpx 24rpx;
+  border-radius: 999rpx;
+  background: #EFF6FF;
+  border: 1rpx solid #BFDBFE;
+  color: #1D4ED8;
+  font-size: 23rpx;
+  font-weight: 600;
+}
+
 .rjm-working {
   margin-top: 22rpx;
   padding: 34rpx 20rpx;

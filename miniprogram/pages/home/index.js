@@ -436,6 +436,8 @@ Page({
     diag.log('home-onShow')
     auth.selectTab(this, 0)
     wx.showShareMenu({ menus: ['shareAppMessage', 'shareTimeline'] })
+    const modal = this.selectComponent && this.selectComponent('#jobModal')
+    if (modal && modal.resumePolling) modal.resumePolling()
     this.load()
   },
 

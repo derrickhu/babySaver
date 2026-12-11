@@ -223,3 +223,121 @@ test('resolvePlatformReleaseState exposes wx_mp_session keepalive & draft metada
   assert.equal(st.mpDraftCount, 2)
   assert.ok(st.mpSyncedElapsed.length > 0)
 })
+
+test('release-job-modal resumes immediately on wx.onAppShow and jumps from awaiting_scan to succeeded', async () => {
+  const prevComponent = global.Component
+  const prevWx = global.wx
+  let capturedDef = null
+  let appShowCb = null
+  const toasts = []
+  const reqCalls = []
+  let pollCount = 0
+
+  global.Component = (def) => {
+    capturedDef = def
+  }
+  global.wx = {
+    onAppShow: (cb) => {
+      appShowCb = cb
+    },
+    offAppShow: (cb) => {
+      if (appShowCb === cb) appShowCb = null
+    },
+    showToast: (opts) => toasts.push(opts),
+    request: (opts) => {
+      reqCalls.push(opts)
+      pollCount += 1
+      const job =
+        pollCount === 1
+          ? {
+              id: 52,
+              action: 'publish_full',
+              platform: 'wechat',
+              game_key: 'biehuang',
+              display_name: '宋江别慌张',
+              version: '1.3.1',
+              status: 'awaiting_scan',
+              step_text: '请扫码确认',
+              qr_image_data_url: 'data:image/png;base64,AAA',
+            }
+          : {
+              id: 52,
+              action: 'publish_full',
+              platform: 'wechat',
+              game_key: 'biehuang',
+              display_name: '宋江别慌张',
+              version: '1.3.1',
+              status: 'succeeded',
+              step_text: '✅ 微信 v1.3.1 已真实全量发布上线！',
+              qr_image_data_url: '',
+              result_screenshot_data_url: 'data:image/jpeg;base64,BBB',
+            }
+      setTimeout(() => opts.success({ statusCode: 200, data: { ok: true, job } }), 5)
+    },
+  }
+
+  try {
+    const modPath = require.resolve('../miniprogram/components/release-job-modal/index.js')
+    delete require.cache[modPath]
+    require(modPath)
+    assert.ok(capturedDef)
+
+    const doneEvents = []
+    const inst = Object.assign(
+      {
+        data: JSON.parse(JSON.stringify(capturedDef.data)),
+        setData(patch) {
+          for (const [k, v] of Object.entries(patch)) {
+            if (k.includes('.')) {
+              const [p, c] = k.split('.')
+              this.data[p] = Object.assign({}, this.data[p], { [c]: v })
+            } else {
+              this.data[k] = v
+            }
+          }
+        },
+        triggerEvent(name, detail) {
+          if (name === 'done') doneEvents.push(detail)
+        },
+      },
+      capturedDef.methods,
+    )
+
+    capturedDef.lifetimes.attached.call(inst)
+    assert.equal(typeof appShowCb, 'function')
+
+    inst.openJob({
+      id: 52,
+      action: 'publish_full',
+      platform: 'wechat',
+      game_key: 'biehuang',
+      display_name: '宋江别慌张',
+      version: '1.3.1',
+      status: 'awaiting_scan',
+      step_text: '请扫码确认',
+      qr_image_data_url: 'data:image/png;base64,AAA',
+    })
+    // Simulate user switching out to scan QR -> page hide stops polling
+    capturedDef.pageLifetimes.hide.call(inst)
+    // Simulate user returning from native WeChat QR confirm -> wx.onAppShow fires
+    appShowCb()
+    await new Promise((r) => setTimeout(r, 30))
+    assert.equal(reqCalls.length, 1)
+    assert.equal(reqCalls[0].timeout, 8000)
+    assert.equal(inst.data.jobModal.status, 'awaiting_scan')
+
+    // Simulate user tapping "已扫码？点此立即刷新状态" (checkNow) -> immediate jump to succeeded
+    inst.checkNow()
+    await new Promise((r) => setTimeout(r, 30))
+    assert.equal(inst.data.jobModal.status, 'succeeded')
+    assert.equal(inst.data.jobModal.finished, true)
+    assert.equal(doneEvents.length, 1)
+    assert.equal(toasts[0].title, '已发布外网')
+
+    capturedDef.lifetimes.detached.call(inst)
+    assert.equal(appShowCb, null)
+  } finally {
+    global.Component = prevComponent
+    global.wx = prevWx
+  }
+})

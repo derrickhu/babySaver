@@ -191,6 +191,8 @@ Page({
   onShow() {
     diag.log('releases-onShow')
     auth.selectTab(this, 2)
+    const modal = this.getJobModal && this.getJobModal()
+    if (modal && modal.resumePolling) modal.resumePolling()
     this.load(false)
   },
 
@@ -327,7 +329,7 @@ Page({
   },
 
   getJobModal() {
-    return this.selectComponent('#jobModal')
+    return this.selectComponent ? this.selectComponent('#jobModal') : null
   },
 
   onJobBannerChange(e) {
