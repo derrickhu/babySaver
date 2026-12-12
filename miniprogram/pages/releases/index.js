@@ -2,7 +2,7 @@ const api = require('../../utils/api')
 const auth = require('../../utils/auth')
 const icons = require('../../utils/game-icon')
 const { findGame } = require('../../utils/games')
-const { resolvePlatformReleaseState } = require('../../utils/release-quick')
+const { resolvePlatformReleaseState, runQuickAction, restoreOverviewJobs, releaseText } = require('../../utils/release-quick')
 const diag = require('../../utils/diag')
 
 const STAGE_META = {
@@ -138,9 +138,9 @@ function mapPlatformRow(row, platform) {
     submitDesc: st.submitDesc,
     activeReleaseId: st.activeReleaseId,
     activeVersion: st.activeVersion,
-    mpSessionAlive: st.mpSessionAlive,
-    mpSyncedElapsed: st.mpSyncedElapsed,
-    mpDraftCount: st.mpDraftCount,
+    capability: st.capability,
+    capabilityText: st.capabilityText,
+    canPublish: Boolean(st.activeReleaseId && !st.hasNewerTrial),
     actionRank: getActionRank(st),
     badgeText,
     badgeTone,
@@ -156,16 +156,10 @@ Page({
     refreshing: false,
     error: '',
     keyword: '',
-    rawGames: [],
-    runnerStatus: {
-      online: false,
-      wechatOnline: false,
-      douyinOnline: false,
-    },
-    runnerActiveForPlatform: true,
+    douyinOnline: false,
     wechatCount: 0,
     douyinCount: 0,
-    wechatMpAliveCount: 0,
+    availableAuditCount: 0,
     wechatReadyCount: 0,
     wechatAuditCount: 0,
     douyinReadyCount: 0,
@@ -193,7 +187,7 @@ Page({
     auth.selectTab(this, 2)
     const modal = this.getJobModal && this.getJobModal()
     if (modal && modal.resumePolling) modal.resumePolling()
-    this.load(false)
+    this.load(Boolean(this._rawGames))
   },
 
   onReady() {
@@ -218,9 +212,8 @@ Page({
   rebuildView(platform, rawGames, runnerStatus, keyword) {
     const isDy = platform === 'douyin'
     const rs = runnerStatus || {}
-    const runnerActiveForPlatform = Boolean(
-      isDy ? rs.douyin_online || rs.douyinOnline : rs.wechat_online || rs.wechatOnline,
-    )
+    this._rawGames = rawGames
+    this._runnerStatus = rs
     const wxItems = (rawGames || []).map((r) => mapPlatformRow(r, 'wechat'))
     const dyRaw = (rawGames || []).filter((r) =>
       Boolean(r.douyin_app_id || r.latest_douyin_release || r.active_douyin_audit_release),
@@ -254,16 +247,10 @@ Page({
       platform,
       loading: false,
       refreshing: false,
-      rawGames,
-      runnerStatus: {
-        online: Boolean(rs.online),
-        wechatOnline: Boolean(rs.wechat_online || rs.wechatOnline),
-        douyinOnline: Boolean(rs.douyin_online || rs.douyinOnline),
-      },
-      runnerActiveForPlatform,
+      douyinOnline: Boolean(rs.douyin_online || rs.douyinOnline),
       wechatCount: wxItems.length,
       douyinCount: dyItems.length,
-      wechatMpAliveCount: wxItems.filter((x) => x.mpSessionAlive).length,
+      availableAuditCount: wxItems.filter((x) => x.isInAudit && x.capability.state === 'available').length,
       wechatReadyCount: wxItems.filter((x) => x.isReadyPublish).length,
       wechatAuditCount: wxItems.filter((x) => x.isInAudit).length,
       douyinReadyCount: dyItems.filter((x) => x.isReadyPublish).length,
@@ -284,6 +271,7 @@ Page({
       .then((res) => {
         if (seq !== this._seq) return
         if (!res || res.ok === false) throw new Error((res && res.error) || '加载失败')
+        restoreOverviewJobs(this.getJobModal(), res)
         this.rebuildView(
           this.data.platform,
           res.games || [],
@@ -297,7 +285,7 @@ Page({
         this.setData({
           loading: false,
           refreshing: false,
-          error: (err && err.message) || '网络异常',
+          error: releaseText(err && err.message, '网络异常'),
         })
       })
   },
@@ -305,7 +293,7 @@ Page({
   onSwitchPlatform(event) {
     const next = event.currentTarget.dataset.p || 'wechat'
     if (next === this.data.platform) return
-    this.rebuildView(next, this.data.rawGames, this.data.runnerStatus, this.data.keyword)
+    this.rebuildView(next, this._rawGames || [], this._runnerStatus, this.data.keyword)
   },
 
   onRefresh() {
@@ -349,191 +337,21 @@ Page({
   },
 
   onQuickSubmitAudit(event) {
-    const ds = event.currentTarget.dataset || {}
-    const modal = this.getJobModal()
-    if (!modal) return
-    modal.submitQuickAudit({
-      releaseId: Number(ds.id || 0),
-      gameKey: ds.key || '',
-      displayName: ds.name || ds.key || '小游戏',
-      platform: this.data.platform || 'wechat',
-      version: ds.ver || '',
-      description: ds.desc || '',
-    })
+    this.quickAction(event, 'submit')
   },
 
-  onQuickMarkApproved(event) {
-    const ds = event.currentTarget.dataset || {}
-    const id = Number(ds.id || 0)
-    const ver = ds.ver || ''
-    const name = ds.name || '小游戏'
-    const modal = this.getJobModal()
-    if (!id || !modal) return
-    wx.showActionSheet({
-      alertText: `${name}${ver ? ` v${ver}` : ''} 微信审核结果`,
-      itemList: ['✅ 审核已通过（标为待发外网）', '❌ 审核未通过（退回待提审）'],
-      success: (res) => {
-        if (res.tapIndex === 0) {
-          modal.executeAction(
-            '更新状态…',
-            () =>
-              api.post(`/api/manage/releases/${id}/sync-stage`, {
-                stage: 'audit_approved',
-                note: `v${ver} 微信已过审，待去电脑发外网`,
-                actor: '胡毅(小程序)',
-                source: 'miniprogram',
-              }),
-            '已标待发外网',
-          )
-        } else if (res.tapIndex === 1) {
-          modal.executeAction(
-            '退回待提审…',
-            () =>
-              api.post(`/api/manage/releases/${id}/sync-stage`, {
-                stage: 'trial_verified',
-                note: `v${ver} 审核未通过，退回待提审`,
-                actor: '胡毅(小程序)',
-                source: 'miniprogram',
-              }),
-            '已退回待提审',
-          )
-        }
-      },
-    })
+  onQuickCheck(event) {
+    this.quickAction(event, 'audit')
   },
 
-  onQuickMarkReleased(event) {
-    const ds = event.currentTarget.dataset || {}
-    const id = Number(ds.id || 0)
-    const ver = ds.ver || ''
-    const name = ds.name || '小游戏'
-    const modal = this.getJobModal()
-    if (!id || !modal) return
-    wx.showModal({
-      title: `标记 ${name} 已发外网？`,
-      content: `确认 v${ver} 已在微信公众平台发布上线。`,
-      confirmText: '确认已发',
-      confirmColor: '#059669',
-      success: (m) => {
-        if (!m.confirm) return
-        modal.executeAction(
-          '更新状态…',
-          () =>
-            api.post(`/api/manage/releases/${id}/publish`, {
-              mode: 'full',
-              confirm_wx_released: true,
-              sync_runtime_control: true,
-              actor: '胡毅(小程序)',
-              source: 'miniprogram',
-            }),
-          '已标已发',
-        )
-      },
-    })
+  onQuickPublish(event) {
+    this.quickAction(event, 'publish')
   },
 
-  onQuickWechatSync(event) {
-    const ds = event.currentTarget.dataset || {}
-    const gameKey = ds.key || ''
-    const modal = this.getJobModal()
-    if (!gameKey || !modal) return
-    if (!this.data.runnerStatus.wechatOnline) {
-      this.onQuickMarkApproved(event)
-      return
-    }
-    modal.executeAction('查微信实时进度…', () =>
-      api.post(`/api/manage/releases/${encodeURIComponent(gameKey)}/runner-sync`, {
-        platform: 'wechat',
-        actor: '胡毅(小程序)',
-        source: 'miniprogram',
-      }),
-    )
-  },
-
-  onQuickWechatPublish(event) {
-    const ds = event.currentTarget.dataset || {}
-    const id = Number(ds.id || 0)
-    const ver = ds.ver || ''
-    const name = ds.name || '小游戏'
-    const mpAlive = ds.mp === '1'
-    const modal = this.getJobModal()
-    if (!id || !modal) return
-    if (!this.data.runnerStatus.wechatOnline) {
-      this.onQuickMarkReleased(event)
-      return
-    }
-    wx.showActionSheet({
-      alertText: `${name}${ver ? ` v${ver}` : ''} 微信发外网${mpAlive ? '（已保存MP会话）' : ''}`,
-      itemList: [
-        mpAlive ? '🚀 立即发布微信外网（复用Cookie）' : '🚀 立即发布微信外网（扫码执行）',
-        '✅ 仅标记已发外网（已在后台手动发过）',
-      ],
-      success: (res) => {
-        if (res.tapIndex === 0) {
-          modal.executeAction('发布微信外网…', () =>
-            api.post(`/api/manage/releases/${id}/publish`, {
-              mode: 'full',
-              sync_runtime_control: true,
-              actor: '胡毅(小程序)',
-              source: 'miniprogram',
-            }),
-          )
-        } else if (res.tapIndex === 1) {
-          modal.executeAction(
-            '更新状态…',
-            () =>
-              api.post(`/api/manage/releases/${id}/publish`, {
-                mode: 'full',
-                confirm_wx_released: true,
-                sync_runtime_control: true,
-                actor: '胡毅(小程序)',
-                source: 'miniprogram',
-              }),
-            '已标已发',
-          )
-        }
-      },
-    })
-  },
-
-  onQuickDouyinSync(event) {
-    const ds = event.currentTarget.dataset || {}
-    const gameKey = ds.key || ''
-    const modal = this.getJobModal()
-    if (!gameKey || !modal) return
-    modal.executeAction('刷新进度…', () =>
-      api.post(`/api/manage/releases/${encodeURIComponent(gameKey)}/runner-sync`, {
-        platform: 'douyin',
-        actor: '胡毅(小程序)',
-        source: 'miniprogram',
-      }),
-    )
-  },
-
-  onQuickDouyinPublish(event) {
-    const ds = event.currentTarget.dataset || {}
-    const id = Number(ds.id || 0)
-    const ver = ds.ver || ''
-    const name = ds.name || '小游戏'
-    const modal = this.getJobModal()
-    if (!id || !modal) return
-    wx.showModal({
-      title: `发布 ${name} 外网？`,
-      content: `确认将抖音 v${ver} 全量发布上线。`,
-      confirmText: '立即发布',
-      confirmColor: '#059669',
-      success: (m) => {
-        if (!m.confirm) return
-        modal.executeAction('发布外网…', () =>
-          api.post(`/api/manage/releases/${id}/publish`, {
-            mode: 'full',
-            sync_runtime_control: true,
-            actor: '胡毅(小程序)',
-            source: 'miniprogram',
-          }),
-        )
-      },
-    })
+  quickAction(event, action) {
+    const ds = event.currentTarget.dataset
+    const row = (this._rawGames || []).find((item) => item.game_key === ds.key)
+    runQuickAction(this.getJobModal(), row, ds, this.data.platform, action)
   },
 
   launchGame(event) {

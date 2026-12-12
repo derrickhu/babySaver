@@ -1,4 +1,7 @@
 {
   "navigationBarTitleText": "发布工作台",
-  "enablePullDownRefresh": true
+  "enablePullDownRefresh": true,
+  "usingComponents": {
+    "release-job-modal": "/components/release-job-modal/index"
+  }
 }

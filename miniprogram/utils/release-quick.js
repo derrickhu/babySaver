@@ -8,9 +8,56 @@ const JOB_STATUS_META = {
   pending: { label: '排队中', tone: 'blue', finished: false },
   running: { label: '处理中', tone: 'blue', finished: false },
   awaiting_scan: { label: '请扫码确认', tone: 'amber', finished: false },
+  needs_review: { label: '结果待核实', tone: 'amber', finished: true },
   succeeded: { label: '已完成', tone: 'green', finished: true },
   failed: { label: '未完成', tone: 'red', finished: true },
   cancelled: { label: '已取消', tone: 'muted', finished: true },
+}
+
+const WX_ACTIONS = { draft: '草稿', submit: '提审', audit: '查审', publish: '发布' }
+const WX_STATES = {
+  available: '可用', verify: '待验证', confirm: '需本人确认', offline: '离线', unsupported: '暂不支持',
+}
+
+function releaseText(value, fallback) {
+  const text = String(value || '').trim()
+  return !text || /cookie|session|token|runner|\bmp\b|登录|保活|凭证|免扫|免登|浏览器|https?:\/\//i.test(text)
+    ? fallback : text
+}
+
+function resolveWxCapabilities(raw) {
+  const result = {}
+  Object.keys(WX_ACTIONS).forEach((key) => {
+    const item = (raw && raw[key]) || {}
+    const valid = Object.prototype.hasOwnProperty.call(WX_STATES, item.state)
+    const state = valid ? item.state : 'verify'
+    result[key] = {
+      key, name: WX_ACTIONS[key], state,
+      label: valid ? releaseText(item.label, WX_STATES[state]) : '待验证',
+      reason: valid ? releaseText(item.reason, '') : '',
+      checkedAt: Number(item.checked_at) || 0,
+      blocked: state === 'offline' || state === 'unsupported',
+    }
+  })
+  return result
+}
+
+function openWxHelper() {
+  const config = require('./config')
+  const shortLink = String(config.wxMpHelperShortLink || '').trim()
+  const appId = String(config.wxMpHelperAppId || '').trim()
+  const explain = () => wx.showModal({
+    title: '微信办理说明',
+    content: '在微信内搜索「小程序助手」，选择对应游戏和版本，或前往微信公众平台「版本管理」办理。返回后仅刷新进度。',
+    showCancel: false,
+  })
+  if ((!shortLink && !appId) || !wx.navigateToMiniProgram) return explain()
+  wx.navigateToMiniProgram(Object.assign(shortLink ? { shortLink } : { appId }, {
+    envVersion: 'release',
+    fail(err) {
+      if (!/cancel/i.test((err && err.errMsg) || '')) explain()
+    },
+  }))
 }
 
 function formatElapsed(ts) {
@@ -27,15 +74,17 @@ function formatElapsed(ts) {
 
 function buildJobModalState(job, visible) {
   const j = job || {}
-  const st = JOB_STATUS_META[j.status] || { label: j.status || '处理中', tone: 'blue', finished: false }
-  const actionLabel = JOB_ACTION_LABELS[j.action] || j.action || '发布'
+  const st = JOB_STATUS_META[j.status] || JOB_STATUS_META.running
+  const actionLabel = JOB_ACTION_LABELS[j.action] || '版本任务'
+  const needsReview = j.status === 'needs_review'
   const snap = j.live_snapshot || null
   let snapSummary = ''
   if (snap) {
     const parts = []
     if (snap.online_version) parts.push(`线上 v${snap.online_version}`)
-    if (snap.audit_status_label) {
-      parts.push(`${snap.audit_status_label}${snap.audit_version ? ' v' + snap.audit_version : ''}`)
+    const statusLabel = releaseText(snap.audit_status_label, '')
+    if (statusLabel) {
+      parts.push(`${statusLabel}${snap.audit_version ? ' v' + snap.audit_version : ''}`)
     }
     if (snap.exp_version) parts.push(`v${snap.exp_version}`)
     snapSummary = parts.join(' · ')
@@ -43,6 +92,7 @@ function buildJobModalState(job, visible) {
   return {
     visible: Boolean(visible),
     jobId: j.id || 0,
+    gameKey: j.game_key || '',
     gameName: j.display_name || j.game_key || '',
     action: j.action || '',
     actionLabel,
@@ -52,13 +102,14 @@ function buildJobModalState(job, visible) {
     statusLabel: st.label,
     statusTone: st.tone,
     finished: st.finished,
-    stepText: j.step_text || '正在处理…',
-    scanHint: j.scan_hint || '',
-    qrDataUrl: j.qr_image_data_url || '',
+    needsReview,
+    stepText: needsReview ? '结果待核实，请先到官方平台核对，勿重复提交。' : releaseText(j.step_text, st.label),
+    scanHint: releaseText(j.scan_hint, '请按微信提示扫码确认'),
+    qrDataUrl: j.status === 'awaiting_scan' ? j.qr_image_data_url || '' : '',
     proofImageUrl: j.result_screenshot_data_url || '',
     snapSummary,
-    errorMessage: j.error_message || '',
-    autoPublish: Boolean(j.options && j.options.auto_publish),
+    errorMessage: releaseText(j.error_message, ''),
+    autoPublish: Boolean(j.platform === 'douyin' && j.options && j.options.auto_publish),
   }
 }
 
@@ -95,7 +146,8 @@ function resolvePlatformReleaseState(row, platform) {
     !isReadyPublish &&
     latest &&
     latest.id &&
-    (latestStage === 'trial_uploaded' || latestStage === 'trial_verified' || latestStage === 'rejected'),
+    (isDy || !latest.wx_build_conflict) &&
+    (latestStage === 'trial_uploaded' || latestStage === 'trial_verified' || (isDy && latestStage === 'rejected')),
   )
 
   const auditVersion =
@@ -112,13 +164,13 @@ function resolvePlatformReleaseState(row, platform) {
 
   const auditUpdatedAt = Number((activeAudit && activeAudit.updated_at) || (effective && effective.updated_at) || 0)
   const elapsedText = isInAudit ? formatElapsed(auditUpdatedAt) : ''
-  const mpSession = !isDy ? row.wx_mp_session || null : null
-  const mpSessionAlive = Boolean(mpSession && mpSession.session_alive)
-  const mpSyncedAt = Number((mpSession && mpSession.last_synced_at) || 0)
-  const mpSyncedElapsed = mpSyncedAt ? formatElapsed(mpSyncedAt) : ''
-  const mpDraftVersions = Array.isArray(mpSession && mpSession.draft_versions)
-    ? mpSession.draft_versions
-    : []
+  const caps = !isDy ? resolveWxCapabilities(row.wx_capabilities) : null
+  const capability = caps && (isReadyPublish ? caps.publish : isInAudit ? caps.audit : canQuickSubmit ? caps.submit : caps.draft)
+  const drafts = !isDy && row.wx_mp_session && row.wx_mp_session.draft_versions
+  // 实时审核版本若与本地记录不符，不能将审核版本号配上另一个版本的写入 ID。
+  const liveAuditVersion = live.audit_status && live.audit_status.audit_version
+  const matchesAudit = isDy || ((!liveAuditVersion || liveAuditVersion === auditVersion) &&
+    (!auditVersion || (effective && effective.version === auditVersion)))
 
   return {
     live,
@@ -138,20 +190,51 @@ function resolvePlatformReleaseState(row, platform) {
     submitReleaseId: (latest && latest.id) || 0,
     submitVersion: latestVersion,
     submitDesc: (latest && latest.description) || '',
-    activeReleaseId: (effective && effective.id) || 0,
+    activeReleaseId: (matchesAudit && effective && effective.id) || 0,
     activeVersion: (effective && effective.version) || latestVersion,
-    mpSession,
-    mpSessionAlive,
-    mpSyncedAt,
-    mpSyncedElapsed,
-    mpDraftCount: mpDraftVersions.length,
-    mpDraftVersions,
-    mpRejectReason: (mpSession && mpSession.audit_reject_reason) || (live.audit_status && live.audit_status.reason) || '',
-    mpLastError: (mpSession && mpSession.last_error) || '',
+    capability,
+    capabilityText: capability ? `${capability.name}：${capability.label}` : '',
+    mpDraftCount: Array.isArray(drafts) ? drafts.length : 0,
   }
 }
 
+function runQuickAction(modal, row, ds, platform, action) {
+  if (!modal || !row) return
+  const state = resolvePlatformReleaseState(row, platform)
+  const opts = {
+    platform, gameKey: row.game_key, displayName: row.display_name || ds.name || row.game_key,
+    releaseId: Number(ds.id), version: ds.ver, capability: state.capability,
+    buildId: (action === 'submit' ? state.latest : state.effective)?.build_id,
+  }
+  if (action === 'audit') return modal.refreshProgress(row.game_key, platform, state.capability)
+  if (action === 'submit' && state.canQuickSubmit && opts.releaseId === Number(state.submitReleaseId) &&
+      opts.version === state.submitVersion) {
+    return modal.submitQuickAudit(Object.assign(opts, { description: state.submitDesc }))
+  }
+  if (action === 'publish' && state.isReadyPublish && opts.releaseId === Number(state.activeReleaseId) &&
+      opts.version === state.activeVersion && (platform === 'douyin' || !state.hasNewerTrial)) {
+    return modal.publishFull(opts)
+  }
+  wx.showToast({ title: '请到详情核对最新版本', icon: 'none' })
+}
+
+function restoreOverviewJobs(modal, res) {
+  if (!modal || !modal.restoreJobs) return
+  const jobs = (res.active_jobs || []).slice()
+  ;(res.games || []).forEach((row) => {
+    ;(row.active_jobs || []).forEach((job) => jobs.push(Object.assign({
+      game_key: row.game_key, display_name: row.display_name,
+    }, job)))
+  })
+  modal.restoreJobs(jobs)
+}
+
 module.exports = {
+  runQuickAction,
+  restoreOverviewJobs,
+  resolveWxCapabilities,
+  releaseText,
+  openWxHelper,
   formatElapsed,
   buildJobModalState,
   resolvePlatformReleaseState,

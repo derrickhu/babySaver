@@ -17,7 +17,7 @@
         <view class="rd-hero-info">
           <view class="rd-title-row">
             <text class="rd-name">{{detail.game.display_name}}</text>
-            <text class="rd-status-pill {{channelReady ? 'ok' : 'off'}}">{{channelReady ? '在线' : '离线'}}</text>
+            <text wx:if="{{platform === 'douyin'}}" class="rd-status-pill {{channelReady ? 'ok' : 'off'}}">{{channelReady ? '在线' : '离线'}}</text>
             <text wx:if="{{onlineVersion}}" class="rd-status-pill live num">线上 v{{onlineVersion}}</text>
           </view>
           <view class="rd-appid" hover-class="tap-fade" bindtap="copyAppId">
@@ -59,44 +59,37 @@
     <view wx:if="{{activeJobBanner}}" class="rd-job-banner" hover-class="tap-scale" bindtap="reopenActiveJob">
       <view class="rd-job-banner-l">
         <text class="pill pill-{{activeJobBanner.statusTone}}">{{activeJobBanner.statusLabel}}</text>
-        <text class="rd-job-banner-t">{{activeJobBanner.stepText}}</text>
+        <text class="rd-job-banner-t">{{activeJobBanner.gameName}} · {{activeJobBanner.actionLabel}} {{activeJobBanner.stepText}}</text>
       </view>
       <text class="rd-job-banner-go">查看 ›</text>
     </view>
 
     <!-- Offline Notice -->
-    <view wx:if="{{!channelReady}}" class="rd-auth-banner">
+    <view wx:if="{{platform === 'douyin' && !channelReady}}" class="rd-auth-banner">
       <text class="rd-auth-t">发版服务离线</text>
       <view class="btn btn-sm btn-blue" hover-class="tap-scale" bindtap="onRefresh">重检</view>
     </view>
 
-    <!-- WeChat MP Cookie Keepalive & Drafts Card -->
-    <view wx:if="{{platform === 'wechat'}}" class="card-tight rd-mp-card {{mpSession.alive ? 'is-alive' : ''}}">
+    <view wx:if="{{platform === 'wechat'}}" class="card-tight rd-mp-card">
       <view class="rd-mp-head">
-        <view class="rd-mp-left">
-          <view class="rd-mp-dot {{mpSession.alive ? 'on' : ''}}"></view>
-          <view class="rd-mp-copy">
-            <view class="rd-mp-title">
-              {{mpSession.alive ? '微信 MP 自动监控中' : (mpSession.hasRecord ? '微信 MP 会话已过期' : '未开启 MP 自动监控')}}
-            </view>
-            <view class="rd-mp-sub">
-              {{mpSession.alive
-                ? ('每4分钟自动保活续期' + (mpSession.syncedText ? (' · ' + mpSession.syncedText + '前巡检') : ''))
-                : '扫码登录一次 MP 后自动保存 Cookie，定时查过审与免登录发外网'}}
-            </view>
-          </view>
+        <view class="rd-mp-copy">
+          <view class="rd-mp-title">微信发版能力</view>
+          <view class="rd-mp-sub">发布需本人确认，返回后仅刷新进度。</view>
         </view>
-        <view
-          wx:if="{{runnerOnline}}"
-          class="rd-mp-btn {{mpSession.alive ? 'ghost' : 'primary'}}"
-          hover-class="tap-scale"
-          bindtap="onRunnerSync"
-        >{{mpSession.alive ? '立即刷新' : '扫码监控'}}</view>
+        <view class="rd-mp-btn primary" hover-class="tap-scale" bindtap="onRefresh">刷新状态</view>
       </view>
-      <view wx:if="{{mpSession.draftVersions.length}}" class="rd-mp-drafts">
-        <view class="rd-mp-drafts-k">微信 MP 开发草稿 ({{mpSession.draftVersions.length}})</view>
+      <view class="rd-caps">
+        <view class="rd-cap" wx:for="{{capabilityList}}" wx:key="key">
+          <view class="rd-mp-title">{{item.name}} · <text class="rd-state-{{item.state}}">{{item.label}}</text></view>
+          <view wx:if="{{item.reason && item.reason !== item.label}}" class="rd-mp-sub">{{item.reason}}</view>
+          <view wx:if="{{item.time}}" class="rd-mp-sub">{{item.time}} 检查</view>
+        </view>
+      </view>
+      <view wx:if="{{capabilities.audit.state === 'verify'}}" class="btn btn-sm btn-ghost" bindtap="onVerifyAudit">本人核验微信审核状态</view>
+      <view wx:if="{{drafts.length}}" class="rd-mp-drafts">
+        <view class="rd-mp-drafts-k">最近记录的开发草稿 ({{drafts.length}})</view>
         <view class="rd-mp-draft-list">
-          <view class="rd-mp-draft-chip" wx:for="{{mpSession.draftVersions}}" wx:key="version">
+          <view class="rd-mp-draft-chip" wx:for="{{drafts}}" wx:key="version">
             <text class="rd-mp-draft-ver num">v{{item.version}}</text>
             <text wx:if="{{item.desc}}" class="rd-mp-draft-desc">{{item.desc}}</text>
           </view>
@@ -139,79 +132,24 @@
                 data-ver="{{item.version}}"
                 data-desc="{{item.description}}"
                 bindtap="openAuditModal"
-              >提交审核</view>
+              >{{capabilities.submit.blocked ? '去微信办理' : '验收并提审'}}</view>
             </view>
-
             <view class="rd-audit-box" wx:elif="{{item.inAudit}}">
-              <view wx:if="{{item.elapsedText}}" class="rd-audit-elapsed">已提审 {{item.elapsedText}}{{mpSession.alive ? ' · MP每4分钟自动巡检中' : ''}}</view>
-              <view wx:if="{{runnerOnline}}" class="rd-rel-acts">
-                <view
-                  class="btn btn-block btn-primary"
-                  hover-class="tap-scale"
-                  bindtap="onRunnerSync"
-                >{{mpSession.alive ? '刷新微信实时进度' : '扫码查微信进度并开启自动监控'}}</view>
-              </view>
+              <view wx:if="{{item.elapsedText}}" class="rd-audit-elapsed">已提审 {{item.elapsedText}}</view>
               <view class="rd-rel-acts">
-                <view
-                  class="btn btn-sm btn-purple rd-act-grow"
-                  hover-class="tap-scale"
-                  data-id="{{item.id}}"
-                  data-ver="{{item.version}}"
-                  bindtap="onMarkWechatApproved"
-                >标待发外网</view>
-                <view
-                  class="btn btn-sm btn-emerald-solid rd-act-grow"
-                  hover-class="tap-scale"
-                  data-id="{{item.id}}"
-                  data-ver="{{item.version}}"
-                  bindtap="onMarkWechatReleased"
-                >标已发</view>
-                <view
-                  class="btn btn-sm btn-ghost rd-act-grow"
-                  hover-class="tap-scale"
-                  data-id="{{item.id}}"
-                  data-ver="{{item.version}}"
-                  data-desc="{{item.description}}"
-                  bindtap="openAuditModal"
-                >重提审</view>
+                <view class="btn btn-sm btn-primary rd-act-grow" bindtap="onRunnerSync">{{capabilities.audit.blocked ? '刷新记录' : '查审核进度'}}</view>
+                <view class="btn btn-sm btn-ghost rd-act-grow" bindtap="openWxHelperDirect">去微信查看</view>
               </view>
             </view>
-
             <view class="rd-audit-box" wx:elif="{{item.canPublish}}">
-              <view class="rd-ready-note">
-                {{runnerOnline
-                  ? (mpSession.alive ? '已过审 · 点下方直接复用 MP Cookie 发布外网' : '已过审 · 点下方可直接发起微信发布外网')
-                  : '已过审，请前往微信公众平台发布外网'}}
-              </view>
-              <view wx:if="{{runnerOnline}}" class="rd-rel-acts">
-                <view
-                  class="btn btn-block btn-emerald-solid"
-                  hover-class="tap-scale"
-                  data-id="{{item.id}}"
-                  data-ver="{{item.version}}"
-                  bindtap="onPublishFull"
-                >发布微信外网</view>
-              </view>
+              <view class="rd-ready-note">请本人核对游戏和版本后办理发布。</view>
               <view class="rd-rel-acts">
-                <view
-                  class="btn btn-sm {{runnerOnline ? 'btn-ghost' : 'btn-emerald-solid'}} rd-act-grow"
-                  hover-class="tap-scale"
-                  data-id="{{item.id}}"
-                  data-ver="{{item.version}}"
-                  bindtap="onMarkWechatReleased"
-                >{{runnerOnline ? '仅标已发' : '已发外网'}}</view>
-                <view
-                  class="btn btn-sm btn-ghost rd-act-grow"
-                  hover-class="tap-scale"
-                  data-id="{{item.id}}"
-                  data-ver="{{item.version}}"
-                  data-desc="{{item.description}}"
-                  bindtap="openAuditModal"
-                >重新提审</view>
+                <view class="btn btn-sm btn-emerald-solid rd-act-grow" data-id="{{item.id}}" data-ver="{{item.version}}" bindtap="onPublishFull">{{capabilities.publish.blocked ? '去微信办理' : '本人确认发布'}}</view>
+                <view class="btn btn-sm btn-ghost rd-act-grow" data-id="{{item.id}}" data-ver="{{item.version}}" data-intent="register" bindtap="onPublishFull">登记待核验</view>
               </view>
             </view>
-
             <view class="rd-live-ok" wx:elif="{{item.isReleased}}">已发外网</view>
+            <view class="rd-mp-sub" wx:elif="{{item.historical}}">历史版本，仅可查看</view>
           </block>
 
           <!-- 抖音 -->
@@ -317,44 +255,13 @@
     </view>
   </view>
 
-  <!-- WeChat MiniProgram Helper Modal (for checking audit status) -->
-  <view wx:if="{{wxHelperModal.visible}}" class="rd-job-mask" bindtap="closeWxHelperModal">
-    <view class="rd-job-sheet" catchtap="noop">
-      <view class="rd-job-head">
-        <view class="rd-job-head-l">
-          <view class="rd-job-title-row">
-            <text class="rd-job-title">小程序助手</text>
-          </view>
-        </view>
-        <view class="rd-job-close" bindtap="closeWxHelperModal">✕</view>
-      </view>
-
-      <view class="rd-helper-box">
-        <view class="rd-helper-qr-wrap">
-          <image
-            class="rd-helper-qr-img"
-            src="{{wxHelperModal.qrSrc}}"
-            mode="aspectFit"
-            show-menu-by-longpress="{{true}}"
-            binderror="onWxHelperImgError"
-            bindtap="previewWxHelperCode"
-          />
-        </view>
-        <view class="rd-helper-hint">长按识别进入「小程序助手」，查看审核进度</view>
-      </view>
-
-      <view class="rd-job-foot">
-        <view class="btn btn-sm btn-ghost rd-job-fbtn" hover-class="tap-scale" bindtap="closeWxHelperModal">关闭</view>
-      </view>
-    </view>
-  </view>
-
   <!-- Audit Confirmation Modal -->
   <view wx:if="{{auditModal.visible}}" class="rd-modal-mask" bindtap="closeAuditModal">
     <view class="rd-modal-sheet" catchtap="noop">
       <view class="rd-modal-head">
         <view>
-          <view class="rd-modal-title">提交审核 · v{{auditModal.version}}</view>
+          <view class="rd-modal-title">验收并提审 · v{{auditModal.version}}</view>
+          <view class="rd-mp-sub">请确认本人已完成该版本体验验收并同意提审。</view>
         </view>
         <view class="rd-modal-close" bindtap="closeAuditModal">✕</view>
       </view>
@@ -377,91 +284,10 @@
 
       <view class="rd-modal-btns">
         <view class="btn btn-sm btn-ghost rd-act-grow" hover-class="tap-scale" bindtap="closeAuditModal">取消</view>
-        <view class="btn btn-sm btn-blue rd-act-grow" hover-class="tap-scale" bindtap="confirmSubmitAudit">确认提交</view>
+        <view class="btn btn-sm btn-blue rd-act-grow" hover-class="tap-scale" data-intent="accept-and-submit" bindtap="confirmSubmitAudit">验收并提审</view>
       </view>
     </view>
   </view>
 
-  <!-- Live Job Modal -->
-  <view wx:if="{{jobModal.visible}}" class="rd-job-mask" bindtap="closeJobModal">
-    <view class="rd-job-sheet" catchtap="noop">
-      <view class="rd-job-head">
-        <view class="rd-job-head-l">
-          <view class="rd-job-title-row">
-            <text class="rd-job-title">{{jobModal.actionLabel}}</text>
-            <text wx:if="{{jobModal.version}}" class="rd-job-ver num">v{{jobModal.version}}</text>
-          </view>
-          <view class="rd-job-sub-row">
-            <text class="pill pill-{{jobModal.statusTone}}">{{jobModal.statusLabel}}</text>
-            <text wx:if="{{jobModal.autoPublish}}" class="pill pill-purple">过审自动发外网</text>
-          </view>
-        </view>
-        <view class="rd-job-close" bindtap="closeJobModal">✕</view>
-      </view>
-
-      <view class="rd-job-step">{{jobModal.stepText}}</view>
-
-      <view wx:if="{{jobModal.status === 'awaiting_scan'}}" class="rd-job-qr-box">
-        <image
-          wx:if="{{jobModal.qrDataUrl}}"
-          class="rd-job-qr-img"
-          src="{{jobModal.qrDataUrl}}"
-          mode="aspectFit"
-          show-menu-by-longpress="{{true}}"
-          data-src="{{jobModal.qrDataUrl}}"
-          bindtap="previewQrImage"
-        />
-        <view wx:else class="rd-job-qr-loading">加载二维码…</view>
-        <view class="rd-job-qr-hint">{{jobModal.scanHint}}</view>
-        <view class="rd-job-qr-refresh" hover-class="tap-scale" bindtap="checkJobNow">
-          {{jobChecking ? '正在刷新状态…' : '已扫码？点此立即刷新状态'}}
-        </view>
-      </view>
-
-      <view wx:elif="{{jobModal.status === 'pending' || jobModal.status === 'running'}}" class="rd-job-working">
-        <view class="rd-job-spinner"></view>
-        <text class="rd-job-working-txt">正在处理…</text>
-      </view>
-
-      <view wx:elif="{{jobModal.status === 'succeeded'}}" class="rd-job-done">
-        <view wx:if="{{jobModal.snapSummary}}" class="rd-job-snap">{{jobModal.snapSummary}}</view>
-        <image
-          wx:if="{{jobModal.proofImageUrl}}"
-          class="rd-job-proof"
-          src="{{jobModal.proofImageUrl}}"
-          mode="widthFix"
-          show-menu-by-longpress="{{true}}"
-          data-src="{{jobModal.proofImageUrl}}"
-          bindtap="previewQrImage"
-        />
-      </view>
-
-      <view wx:elif="{{jobModal.errorMessage}}" class="rd-job-err-wrap">
-        <view class="rd-job-err">{{jobModal.errorMessage}}</view>
-        <image
-          wx:if="{{jobModal.proofImageUrl}}"
-          class="rd-job-proof"
-          src="{{jobModal.proofImageUrl}}"
-          mode="widthFix"
-          show-menu-by-longpress="{{true}}"
-          data-src="{{jobModal.proofImageUrl}}"
-          bindtap="previewQrImage"
-        />
-      </view>
-
-      <view class="rd-job-foot">
-        <view
-          wx:if="{{!jobModal.finished}}"
-          class="btn btn-sm btn-danger-soft rd-job-fbtn"
-          hover-class="tap-scale"
-          bindtap="cancelActiveJob"
-        >取消</view>
-        <view
-          class="btn btn-sm {{jobModal.finished ? 'btn-primary' : 'btn-ghost'}} rd-job-fbtn"
-          hover-class="tap-scale"
-          bindtap="closeJobModal"
-        >{{jobModal.finished ? '完成' : '后台运行'}}</view>
-      </view>
-    </view>
-  </view>
+  <release-job-modal id="jobModal" bindbannerchange="onJobBannerChange" binddone="onRefresh" />
 </view>

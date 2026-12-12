@@ -93,7 +93,7 @@
         <text class="h-rel-alert-name">{{item.name}}</text>
         <text class="h-rel-alert-meta num">{{item.platLabel}}{{item.version ? ' v' + item.version : ''}}{{item.elapsedText ? ' · ' + item.elapsedText : ''}}</text>
         <view
-          wx:if="{{item.canMarkApproved}}"
+          wx:if="{{item.canCheck}}"
           class="h-alert-act approve"
           hover-class="tap-scale"
           data-key="{{item.gameKey}}"
@@ -101,10 +101,10 @@
           data-id="{{item.releaseId}}"
           data-name="{{item.name}}"
           data-ver="{{item.version}}"
-          catchtap="onQuickMarkApproved"
-        >{{item.approveBtnText || '标过审'}}</view>
+          catchtap="onQuickCheck"
+        >{{item.approveBtnText}}</view>
         <view
-          wx:elif="{{item.canMarkReleased}}"
+          wx:elif="{{item.canPublish}}"
           class="h-alert-act done"
           hover-class="tap-scale"
           data-key="{{item.gameKey}}"
@@ -112,8 +112,8 @@
           data-id="{{item.releaseId}}"
           data-name="{{item.name}}"
           data-ver="{{item.version}}"
-          catchtap="onQuickMarkReleased"
-        >{{item.releaseBtnText || '标已发'}}</view>
+          catchtap="onQuickPublish"
+        >{{item.releaseBtnText}}</view>
         <text wx:else class="h-rel-alert-arrow">›</text>
       </view>
     </view>
@@ -457,8 +457,8 @@
         data-id="{{item.activeReleaseId}}"
         data-name="{{item.name}}"
         data-ver="{{item.activeVersion}}"
-        bindtap="onQuickMarkApproved"
-      >{{item.approveBtnText || '✓ 标过审'}}</view>
+        bindtap="onQuickCheck"
+      >{{item.approveBtnText}}</view>
       <view
         wx:elif="{{item.canQuickRelease}}"
         class="h-act-btn mark-done"
@@ -468,8 +468,8 @@
         data-id="{{item.activeReleaseId}}"
         data-name="{{item.name}}"
         data-ver="{{item.activeVersion}}"
-        bindtap="onQuickMarkReleased"
-      >{{item.releaseBtnText || '✓ 标已发'}}</view>
+        bindtap="onQuickPublish"
+      >{{item.releaseBtnText}}</view>
       <view
         class="h-act-btn {{item.isReadyPublish ? 'ready' : item.isInAudit ? 'audit' : 'rel'}}"
         hover-class="tap-scale"

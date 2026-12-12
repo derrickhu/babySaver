@@ -1,5 +1,22 @@
 const api = require('../../utils/api')
-const { buildJobModalState } = require('../../utils/release-quick')
+const { buildJobModalState, openWxHelper, releaseText } = require('../../utils/release-quick')
+
+// 三个页面只共享本次使用期间的写任务，不落盘，也不缓存二维码和截图。
+const writes = new Map()
+const closed = new Set()
+const isWrite = (m) => m && m.jobId && m.action !== 'sync_status'
+const active = (m) => m && m.jobId && (!m.finished || m.needsReview)
+
+function remember(m) {
+  if (!isWrite(m)) return
+  const id = String(m.jobId)
+  if (active(m)) {
+    if (!closed.has(id)) writes.set(id, Object.assign({}, m, { visible: false, qrDataUrl: '', proofImageUrl: '' }))
+  } else {
+    writes.delete(id)
+    closed.add(id)
+  }
+}
 
 Component({
   data: {
@@ -31,13 +48,24 @@ Component({
     attached() {
       this._pollSeq = 0
       this._onAppShow = () => {
+        // 全局回前台通知早于页面 show 时，仅唤醒栈顶页，隐藏的 tab 不重复轮询。
+        if (typeof getCurrentPages === 'function') {
+          const pages = getCurrentPages()
+          const page = pages[pages.length - 1]
+          if (!page || !page.selectComponent || page.selectComponent('#jobModal') !== this) return
+        }
+        this._hidden = false
         this.resumePolling()
       }
       if (wx.onAppShow) {
         wx.onAppShow(this._onAppShow)
       }
     },
+    ready() {
+      if (!this._hidden) this.resumePolling()
+    },
     detached() {
+      this._hidden = true
       this.stopPolling()
       if (this._onAppShow && wx.offAppShow) {
         wx.offAppShow(this._onAppShow)
@@ -48,9 +76,11 @@ Component({
 
   pageLifetimes: {
     hide() {
+      this._hidden = true
       this.stopPolling()
     },
     show() {
+      this._hidden = false
       this.resumePolling()
     },
   },
@@ -60,6 +90,7 @@ Component({
 
     stopPolling() {
       this._pollSeq = (this._pollSeq || 0) + 1
+      this._pollingId = null
       if (this._timer) {
         clearTimeout(this._timer)
         this._timer = null
@@ -67,10 +98,49 @@ Component({
     },
 
     resumePolling() {
+      this._hidden = false
+      this.restoreJobs()
       const m = this.data.jobModal
-      if (m && !m.finished && m.jobId) {
+      if (active(m) && !m.finished && this._pollingId !== m.jobId) {
         this.startPolling(m.jobId, true)
       }
+    },
+
+    restoreJobs(jobs) {
+      const current = this.data.jobModal
+      let sync = null
+      ;(jobs || []).forEach((job) => {
+        if (!job || !job.id || closed.has(String(job.id)) ||
+            !['pending', 'running', 'awaiting_scan', 'needs_review'].includes(job.status)) return
+        const m = buildJobModalState(job, false)
+        if (!isWrite(m)) {
+          if (!sync) sync = m
+          return
+        }
+        if (!writes.has(String(job.id)) || m.needsReview) remember(m)
+      })
+      const pending = Array.from(writes.values())
+      const next = writes.get(String(current.jobId)) || pending.find((m) => m.needsReview) || pending[0] ||
+        (current.visible && current.finished ? null : sync)
+      if (next && (next.jobId !== current.jobId || next.needsReview !== current.needsReview)) {
+        this.stopPolling()
+        const modal = Object.assign({}, next, { visible: next.jobId === current.jobId && current.visible })
+        this.setData({ jobModal: modal, checking: false })
+        this.emitBanner(modal)
+        if (!modal.finished && !this._hidden) this.startPolling(modal.jobId, true)
+      } else if (!next && active(current) && isWrite(current)) {
+        this.stopPolling()
+        this.setData({ jobModal: buildJobModalState(null, false) })
+        this.emitBanner(null)
+      }
+    },
+
+    blockWrite(gameKey, platform) {
+      const existing = Array.from(writes.values()).find((m) =>
+        (!gameKey || !m.gameKey || m.gameKey === gameKey) && m.platform === platform)
+      if (!existing) return false
+      this.reopenBanner(existing)
+      return true
     },
 
     checkNow() {
@@ -82,13 +152,14 @@ Component({
 
     emitBanner(modal) {
       this.triggerEvent('bannerchange', {
-        banner: modal && !modal.finished ? modal : null,
+        banner: active(modal) ? modal : null,
       })
     },
 
     startPolling(jobId, immediate) {
       this.stopPolling()
-      if (!jobId) return
+      if (!jobId || this._hidden || this.data.jobModal.finished) return
+      this._pollingId = jobId
       const seq = this._pollSeq
       const schedule = (delayMs) => {
         if (seq !== this._pollSeq) return
@@ -106,18 +177,25 @@ Component({
           .then((res) => {
             if (seq !== this._pollSeq) return
             if (this.data.checking) this.setData({ checking: false })
-            if (!res || res.ok === false || !res.job) {
+            if (!res || !res.job || (res.ok === false && res.job.status !== 'needs_review') ||
+                String(res.job.id) !== String(jobId)) {
               if (this.data.jobModal && !this.data.jobModal.finished) {
                 schedule(2000)
               }
               return
             }
-            const job = res.job
+            const prev = this.data.jobModal
+            const job = Object.assign({
+              action: prev.action, game_key: prev.gameKey, display_name: prev.gameName,
+              platform: prev.platform, version: prev.version,
+            }, res.job)
             const nextModal = buildJobModalState(job, this.data.jobModal.visible)
+            remember(nextModal)
             this.setData({ jobModal: nextModal })
             if (nextModal.finished) {
               this.stopPolling()
-              this.emitBanner(null)
+              this.emitBanner(nextModal)
+              if (nextModal.needsReview) return
               if (job.status === 'succeeded') {
                 const doneToast =
                   job.action === 'submit_audit'
@@ -151,8 +229,11 @@ Component({
     },
 
     openJob(job) {
-      if (!job || !job.id) return
+      if (!job || !job.id || closed.has(String(job.id))) return
       const modal = buildJobModalState(job, true)
+      if (!isWrite(modal) && writes.size) return this.restoreJobs()
+      this.stopPolling()
+      remember(modal)
       this.setData({ jobModal: modal, checking: false })
       this.emitBanner(modal)
       if (!modal.finished) {
@@ -161,11 +242,13 @@ Component({
     },
 
     reopenBanner(banner) {
-      if (!banner || !banner.jobId) return
+      if (!banner || !banner.jobId || closed.has(String(banner.jobId))) return this.restoreJobs()
+      this.stopPolling()
       this.setData({
         jobModal: Object.assign({}, banner, { visible: true }),
         checking: false,
       })
+      this.emitBanner(banner)
       if (!banner.finished) {
         this.startPolling(banner.jobId, true)
       }
@@ -174,7 +257,7 @@ Component({
     closeModal() {
       const finished = Boolean(this.data.jobModal && this.data.jobModal.finished)
       this.setData({ 'jobModal.visible': false })
-      if (finished) {
+      if (finished && !this.data.jobModal.needsReview) {
         this.stopPolling()
         this.emitBanner(null)
         this.triggerEvent('done', {})
@@ -182,34 +265,48 @@ Component({
     },
 
     cancelJob() {
-      const jobId = this.data.jobModal && this.data.jobModal.jobId
-      if (!jobId) return
-      wx.showModal({
-        title: '取消当前任务？',
-        content: '取消后可随时重试。',
+      const { jobId, needsReview, version, gameName, actionLabel, finished } = this.data.jobModal
+      if (!jobId || this.data.busy || (finished && !needsReview)) return
+      const target = `${gameName} ${version ? 'v' + version : ''} ${actionLabel}`
+      const confirmCancel = () => wx.showModal({
+        title: needsReview ? '再次确认未执行？' : '取消当前任务？',
+        content: needsReview ? `${target}：只有已核实未执行才能解除。解除不会撤销官方操作，也不会自动重试。` : target,
+        confirmText: needsReview ? '确认解除' : '确认取消',
         confirmColor: '#E11D48',
         success: (m) => {
-          if (!m.confirm) return
-          api
-            .post(`/api/manage/releases/jobs/${encodeURIComponent(String(jobId))}/cancel`, {
-              actor: '胡毅(小程序)',
-            })
-            .then((res) => {
-              this.stopPolling()
-              this.emitBanner(null)
-              if (res && res.job) {
-                this.setData({ jobModal: buildJobModalState(res.job, true) })
-              } else {
-                this.setData({ 'jobModal.visible': false })
-              }
-              this.triggerEvent('done', {})
-            })
-            .catch((err) => {
-              wx.showToast({ title: (err && err.message) || '取消失败', icon: 'none' })
-            })
+          const current = this.data.jobModal
+          if (!m.confirm || this.data.busy || current.jobId !== jobId ||
+              current.needsReview !== needsReview || (current.finished && !needsReview)) return
+          this.setData({ busy: true })
+          api.post(`/api/manage/releases/jobs/${encodeURIComponent(String(jobId))}/cancel`, {
+            confirm_not_executed: needsReview === true,
+          }).then((res) => {
+            if (!res || res.ok === false || (res.job && (res.job.status !== 'cancelled' ||
+                String(res.job.id) !== String(jobId))) || (!res.job && res.ok !== true)) throw new Error()
+            remember(Object.assign({}, current, { finished: true, needsReview: false }))
+            if (this.data.jobModal.jobId !== jobId) return
+            this.stopPolling()
+            this.emitBanner(null)
+            this.setData({ jobModal: buildJobModalState(res.job, Boolean(res.job)) })
+            this.triggerEvent('done', {})
+          }).catch(() => {
+            wx.showToast({ title: '未能解除，请核对任务状态', icon: 'none' })
+          }).finally(() => this.setData({ busy: false }))
+        },
+      })
+      if (!needsReview) return confirmCancel()
+      wx.showModal({
+        title: '已在官方平台核实？',
+        content: `${target}：若已执行或结果不明，请保留任务，不要再次提交。`,
+        confirmText: '未执行',
+        cancelText: '保留任务',
+        success: (m) => {
+          if (m.confirm) confirmCancel()
         },
       })
     },
+
+    openWxHelper,
 
     previewImage(e) {
       const dataUrl = (e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.src) || ''
@@ -230,64 +327,122 @@ Component({
       })
     },
 
-    /**
-     * 一键快速提审入口：1 次原生确认弹窗后直接触发 submit-audit，
-     * 返回 runner_queued 时原地弹出进度/扫码窗，无需跳转 release-detail。
-     */
+    refreshProgress(gameKey, platform, capability, interactive) {
+      if (!gameKey || this.data.busy) return
+      if (writes.size || (platform === 'wechat' && (!capability || capability.blocked))) {
+        this.restoreJobs()
+        this.triggerEvent('done', {})
+        return
+      }
+      return this.executeAction('查询进度…', () =>
+        api.post(`/api/manage/releases/${encodeURIComponent(gameKey)}/runner-sync`, {
+          platform, source: 'miniprogram', force_mp_login: platform === 'wechat' && interactive === true,
+        }), '进度已刷新')
+    },
+
+    publishFull(opts) {
+      const isWx = opts.platform !== 'douyin'
+      const platform = isWx ? 'wechat' : 'douyin'
+      if (this.data.busy || this.blockWrite(opts.gameKey, platform)) return
+      if (isWx && (!opts.capability || opts.capability.blocked)) return openWxHelper()
+      if (isWx && opts.capability.state !== 'confirm') {
+        return wx.showToast({ title: '请先核验微信过审版本', icon: 'none' })
+      }
+      if (!opts.releaseId || !opts.version) return wx.showToast({ title: '请先核对版本', icon: 'none' })
+      wx.showModal({
+        title: isWx ? '本人确认发布微信外网？' : '确认发布抖音外网？',
+        content: `${opts.displayName} v${opts.version} 将面向全部用户发布。${isWx ? '请本人确认版本，并按微信提示完成验证。' : ''}`,
+        confirmText: '确认发布',
+        confirmColor: '#059669',
+        success: (m) => {
+          if (!m.confirm || this.blockWrite(opts.gameKey, platform)) return
+          this.executeAction('申请发布…', () => api.post(`/api/manage/releases/${opts.releaseId}/publish`, {
+            mode: 'full', sync_runtime_control: !isWx, source: 'miniprogram',
+            confirm_publish: isWx, build_id: opts.buildId,
+          }), '已请求发布，请核对进度')
+        },
+      })
+    },
+
+    registerWechat(opts) {
+      if (this.data.busy || !opts.releaseId || !opts.version || this.blockWrite(opts.gameKey, 'wechat')) return
+      wx.showModal({
+        title: '登记待核验？',
+        content: `仅当本人已在微信办理 ${opts.displayName} v${opts.version} 发布时登记。此操作不会发布、改变线上配置或确认发布结果。`,
+        confirmText: '仅登记',
+        success: (m) => {
+          if (!m.confirm || this.blockWrite(opts.gameKey, 'wechat')) return
+          this.executeAction('登记中…', () => api.post(`/api/manage/releases/${opts.releaseId}/publish`, {
+            mode: 'full', confirm_wx_released: true, sync_runtime_control: false,
+            actor: '胡毅(小程序)', source: 'miniprogram',
+          }), '已登记，待核验', true)
+        },
+      })
+    },
+
     submitQuickAudit(opts) {
-      if (this.data.busy) return
+      if (this.data.busy || !opts) return
       const releaseId = Number(opts && opts.releaseId)
       const displayName = (opts && opts.displayName) || '小游戏'
       const version = (opts && opts.version) || ''
       const platform = (opts && opts.platform) === 'douyin' ? 'douyin' : 'wechat'
       const rawDesc = String((opts && opts.description) || '').trim()
       const desc = rawDesc || (version ? `v${version} 版本更新` : '版本更新')
-      if (!releaseId) {
+      if (this.blockWrite(opts.gameKey, platform)) return
+      if (platform === 'wechat' && (!opts.capability || opts.capability.blocked)) return openWxHelper()
+      if (!releaseId || !version) {
         wx.showToast({ title: '暂无可提审版本', icon: 'none' })
         return
       }
       const platLabel = platform === 'douyin' ? '抖音' : '微信'
       const shortDesc = desc.length > 46 ? `${desc.slice(0, 46)}…` : desc
-      const modeTip = platform === 'douyin' ? '（过审自动发外网）' : '（如需扫码将自动亮码）'
+      const modeTip = platform === 'douyin' ? '（过审自动发外网）' : '（按微信提示完成验证）'
 
       wx.showModal({
-        title: `快速提审 · ${displayName}`,
-        content: `${platLabel} v${version}${modeTip}\n${shortDesc}`,
-        confirmText: '立即提审',
+        title: '验收并提审？',
+        content: `${displayName} · ${platLabel} v${version}${modeTip}\n${shortDesc}\n确认本人已完成体验验收并同意提审。`,
+        confirmText: '确认提审',
         confirmColor: '#2563EB',
         success: (m) => {
           if (!m.confirm) return
-          this.executeAction(
-            '提交审核…',
-            () =>
-              api.post(`/api/manage/releases/${releaseId}/submit-audit`, {
-                actor: '胡毅(小程序)',
-                version_desc: desc,
-                auto_approve_qa: true,
-                auto_publish: platform === 'douyin',
-                source: 'miniprogram',
-              }),
-            '已提交审核',
-          )
+          this.submitAcceptedAudit({
+            gameKey: opts.gameKey, releaseId, platform, desc, accepted: m.confirm, buildId: opts.buildId,
+            autoPublish: platform === 'douyin', capability: opts.capability,
+          })
         },
       })
     },
 
-    executeAction(loadingTitle, fn, successToast) {
+    submitAcceptedAudit(opts) {
+      if (opts.accepted !== true || !opts.releaseId || this.blockWrite(opts.gameKey, opts.platform)) return
+      if (opts.platform === 'wechat' && (!opts.capability || opts.capability.blocked)) return openWxHelper()
+      return this.executeAction('提交审核…', () =>
+        api.post(`/api/manage/releases/${opts.releaseId}/submit-audit`, {
+          build_id: opts.buildId, version_desc: opts.desc,
+          auto_approve_qa: opts.accepted, auto_publish: opts.platform === 'douyin' && Boolean(opts.autoPublish),
+          source: 'miniprogram',
+        }), '已提交审核')
+    },
+
+    executeAction(loadingTitle, fn, successToast, registration) {
       if (this.data.busy) return Promise.resolve(false)
       this.setData({ busy: true })
       wx.showLoading({ title: loadingTitle || '处理中…', mask: true })
       return fn()
         .then((res) => {
           wx.hideLoading()
+          if (!registration && res && res.job && res.job.id && res.job.status === 'needs_review') {
+            this.openJob(res.job)
+            return false
+          }
           if (!res || res.ok === false) {
             throw new Error((res && (res.message || res.error)) || '操作未成功')
           }
-          if (res.executed_via === 'runner_queued' && res.job) {
+          if (res.job && res.job.id && !registration) {
             this.openJob(res.job)
             return true
           }
-          wx.showToast({ title: successToast || '操作已完成', icon: 'success' })
+          wx.showToast({ title: successToast || '操作已完成', icon: registration ? 'none' : 'success' })
           this.triggerEvent('done', { res })
           return true
         })
@@ -295,7 +450,7 @@ Component({
           wx.hideLoading()
           wx.showModal({
             title: '未能完成',
-            content: (err && err.message) || '请求失败',
+            content: releaseText(err && err.message, '请刷新进度并核实结果，避免重复操作。'),
             showCancel: false,
           })
           return false

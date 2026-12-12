@@ -1,6 +1,8 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
-const { resolvePlatformReleaseState, buildJobModalState } = require('../miniprogram/utils/release-quick')
+const {
+  resolvePlatformReleaseState, buildJobModalState, resolveWxCapabilities, openWxHelper,
+} = require('../miniprogram/utils/release-quick')
 
 test('active_audit_release preserves in-audit state even when newer trial builds exist (petTower case)', () => {
   const row = {
@@ -82,146 +84,340 @@ test('buildJobModalState maps awaiting_scan and succeeded jobs cleanly', () => {
   assert.equal(done.statusTone, 'green')
 })
 
-test('home page surfaces 1-tap mark-approved and mark-released controls for WeChat audit/ready games', () => {
-  const path = require('node:path')
-  let captured = null
-  const sheetCalls = []
-  const prevPage = global.Page
-  const prevWx = global.wx
-  global.Page = (cfg) => {
-    captured = cfg
-  }
+const event = (dataset) => ({ currentTarget: { dataset } })
+const settle = () => new Promise((resolve) => setImmediate(resolve))
+const version = { id: 13, version: '1.10.0', stage: 'audit_approved' }
+const row = { game_key: 'example', display_name: '示例', latest_release: version }
+const job = {
+  id: 60, game_key: row.game_key, display_name: row.display_name, platform: 'wechat',
+  version: version.version, action: 'publish_full', status: 'running',
+}
+const target = event({ key: row.game_key, id: version.id, ver: version.version, platform: 'wechat' })
+
+function harness(t) {
+  const old = { Page: global.Page, Component: global.Component, wx: global.wx }
+  const calls = { posts: [], gets: [], prompts: [], jumps: [], toasts: [], events: [] }
   global.wx = {
-    getStorageSync: () => '',
-    setStorageSync: () => {},
-    vibrateShort: () => {},
-    showActionSheet: (opts) => sheetCalls.push(opts),
-    showModal: () => {},
-    showShareMenu: () => {},
-    navigateTo: () => {},
-    switchTab: () => {},
-    stopPullDownRefresh: () => {},
+    getStorageSync: () => '', setStorageSync() {}, showLoading() {}, hideLoading() {},
+    setNavigationBarTitle() {}, showShareMenu() {},
+    showModal: (options) => calls.prompts.push(options),
+    showToast: (options) => calls.toasts.push(options),
+    navigateToMiniProgram: (options) => calls.jumps.push(options),
   }
-  const homePath = path.resolve(__dirname, '../miniprogram/pages/home/index.js')
-  try {
-    delete require.cache[homePath]
-    require(homePath)
-
-    const inst = Object.create(captured)
-    inst.data = JSON.parse(JSON.stringify(captured.data))
-    inst.setData = function (patch) {
-      Object.assign(this.data, patch)
-    }
-    inst.selectComponent = () => ({ executeAction: () => {} })
-
-    inst.applyReleaseOverview([
-      {
-        game_key: 'petTower',
-        display_name: '灵宠消消塔',
-        wechat_live: { online_version: '2.21.0' },
-        active_audit_release: { id: 94, version: '2.23.0', stage: 'audit_submitted', updated_at: Date.now() - 3600000 },
-        latest_release: { id: 117, version: '2.30.0', stage: 'trial_uploaded', updated_at: Date.now() },
-      },
-      {
-        game_key: 'biehuang',
-        display_name: '宋江别慌张',
-        wechat_live: { online_version: '1.0.11' },
-        active_audit_release: { id: 105, version: '1.0.13', stage: 'audit_approved', updated_at: Date.now() - 600000 },
-        latest_release: { id: 109, version: '1.1.0', stage: 'trial_uploaded', updated_at: Date.now() },
-      },
-    ])
-
-    assert.equal(inst.data.hasReadyPublishAlert, true)
-    assert.equal(inst.data.releaseAlerts.length, 2)
-    // Ready-to-publish sorted first in green
-    assert.equal(inst.data.releaseAlerts[0].gameKey, 'biehuang')
-    assert.equal(inst.data.releaseAlerts[0].tone, 'green')
-    assert.equal(inst.data.releaseAlerts[0].canMarkReleased, true)
-    // In-audit sorted second with 1-tap mark-approved
-    assert.equal(inst.data.releaseAlerts[1].gameKey, 'petTower')
-    assert.equal(inst.data.releaseAlerts[1].tone, 'amber')
-    assert.equal(inst.data.releaseAlerts[1].canMarkApproved, true)
-    assert.equal(inst.data.releaseAlerts[1].releaseId, 94)
-
-    // Triggering onQuickMarkApproved opens native 2-option ActionSheet
-    inst.onQuickMarkApproved({ currentTarget: { dataset: { id: 94, name: '灵宠消消塔', ver: '2.23.0' } } })
-    assert.equal(sheetCalls.length, 1)
-    assert.equal(sheetCalls[0].itemList.length, 2)
-    assert.match(sheetCalls[0].itemList[0], /待发外网/)
-    assert.match(sheetCalls[0].itemList[1], /退回待提审/)
-
-    // When WeChat Runner is online, Home upgrades to Douyin-style 查进度 (3-option) & 发外网 (2-option)
-    inst.applyReleaseOverview(
-      [
-        {
-          game_key: 'petTower',
-          display_name: '灵宠消消塔',
-          wechat_live: { online_version: '2.21.0' },
-          wx_mp_session: {
-            session_alive: true,
-            last_synced_at: Date.now() - 120000,
-            draft_versions: [{ version: '2.30.0', desc: '优化关卡' }],
-          },
-          active_audit_release: { id: 94, version: '2.23.0', stage: 'audit_submitted', updated_at: Date.now() - 3600000 },
-          latest_release: { id: 117, version: '2.30.0', stage: 'trial_uploaded', updated_at: Date.now() },
-        },
-        {
-          game_key: 'biehuang',
-          display_name: '宋江别慌张',
-          wechat_live: { online_version: '1.0.11' },
-          wx_mp_session: { session_alive: true, last_synced_at: Date.now() - 60000, draft_versions: [] },
-          active_audit_release: { id: 105, version: '1.0.13', stage: 'audit_approved', updated_at: Date.now() - 600000 },
-          latest_release: { id: 109, version: '1.1.0', stage: 'trial_uploaded', updated_at: Date.now() },
-        },
-      ],
-      { wechat_online: true, douyin_online: true },
-    )
-
-    assert.equal(inst.data.releaseAlerts[0].releaseBtnText, '发外网')
-    assert.equal(inst.data.releaseAlerts[0].mpSessionAlive, true)
-    assert.equal(inst.data.releaseAlerts[1].approveBtnText, '查进度')
-    assert.equal(inst.data.releaseAlerts[1].mpSessionAlive, true)
-
-    inst.onQuickMarkApproved({
-      currentTarget: { dataset: { key: 'petTower', platform: 'wechat', id: 94, name: '灵宠消消塔', ver: '2.23.0' } },
-    })
-    assert.equal(sheetCalls.length, 2)
-    assert.equal(sheetCalls[1].itemList.length, 3)
-    assert.match(sheetCalls[1].itemList[0], /查微信实时进度/)
-
-    inst.onQuickMarkReleased({
-      currentTarget: { dataset: { key: 'biehuang', platform: 'wechat', id: 105, name: '宋江别慌张', ver: '1.0.13' } },
-    })
-    assert.equal(sheetCalls.length, 3)
-    assert.equal(sheetCalls[2].itemList.length, 2)
-    assert.match(sheetCalls[2].itemList[0], /立即发布微信外网/)
-  } finally {
-    global.Page = prevPage
-    global.wx = prevWx
+  const api = require('../miniprogram/utils/api')
+  const icons = require('../miniprogram/utils/game-icon')
+  const originalDisplaySrc = icons.displaySrc
+  icons.displaySrc = () => ''
+  const originalApi = { get: api.get, post: api.post }
+  api.get = async (path, query) => {
+    calls.gets.push({ path, query })
+    return calls.getResult || { ok: true, job }
   }
+  api.post = async (path, body) => {
+    calls.posts.push({ path, body })
+    return calls.postResult || { ok: true }
+  }
+  const configPath = require.resolve('../miniprogram/utils/config')
+  const originalConfig = require.cache[configPath]
+  const config = {}
+  require.cache[configPath] = { exports: config, loaded: true }
+  let component
+  let page
+  global.Component = (def) => { component = def }
+  global.Page = (def) => { page = def }
+  const componentPath = require.resolve('../miniprogram/components/release-job-modal/index')
+  delete require.cache[componentPath]
+  require(componentPath)
+  function instance(def, data) {
+    return Object.assign({}, def, {
+      data: JSON.parse(JSON.stringify(data)),
+      setData(patch) {
+        for (const [key, value] of Object.entries(patch)) {
+          const [name, field] = key.split('.')
+          if (field) this.data[name][field] = value
+          else this.data[name] = value
+        }
+      },
+    })
+  }
+  const instances = []
+  function makeModal() {
+    const modal = instance(component.methods, component.data)
+    modal.triggerEvent = (name, detail) => calls.events.push({ name, detail })
+    component.lifetimes.attached.call(modal)
+    instances.push(modal)
+    return modal
+  }
+  function makePage(name, modal) {
+    const path = require.resolve(`../miniprogram/pages/${name}/index`)
+    delete require.cache[path]
+    require(path)
+    const inst = instance(page, page.data)
+    inst.selectComponent = () => modal
+    return inst
+  }
+  t.after(() => {
+    instances.forEach((inst) => component.lifetimes.detached.call(inst))
+    Object.assign(global, old)
+    Object.assign(api, originalApi)
+    icons.displaySrc = originalDisplaySrc
+    require.cache[configPath] = originalConfig
+  })
+  return { calls, config, makeModal, makePage, component }
+}
+
+test('微信能力逐项解析；旧会话与服务在线不代表免验证', () => {
+  const caps = resolveWxCapabilities({
+    draft: { state: 'available', label: '可读取', checked_at: 123 },
+    submit: { state: 'confirm', label: '需本人确认' },
+    audit: { state: 'offline', reason: '服务离线' },
+    publish: { state: 'unsupported', reason: 'Cookie 过期' },
+  })
+  assert.equal(caps.draft.checkedAt, 123)
+  assert.equal(caps.draft.label, '可读取')
+  assert.equal(caps.submit.state, 'confirm')
+  assert.equal(caps.audit.blocked, true)
+  assert.equal(caps.publish.reason, '')
+  assert.equal(resolveWxCapabilities({ publish: { state: 'unknown', label: '可用' } }).publish.state, 'verify')
+  const st = resolvePlatformReleaseState(Object.assign({}, row, {
+    wx_mp_session: { session_alive: true, draft_versions: [{ version: '1' }] },
+    runner_status: { wechat_online: true },
+  }), 'wechat')
+  assert.equal(st.mpDraftCount, 1)
+  assert.equal(st.capabilityText, '发布：待验证')
+  assert.equal(buildJobModalState({ step_text: 'Runner 登录中' }).stepText, '处理中')
 })
 
-test('resolvePlatformReleaseState exposes wx_mp_session keepalive & draft metadata', () => {
-  const row = {
-    game_key: 'petTower',
-    display_name: '灵宠消消塔',
-    wechat_live: { online_version: '2.22.0', audit_status: { status: 0, status_label: '过审待发外网', audit_version: '2.23.0' } },
-    wx_mp_session: {
-      session_alive: true,
-      last_synced_at: Date.now() - 180000,
-      draft_versions: [
-        { version: '2.24.0', desc: '草稿A' },
-        { version: '2.23.0', desc: '审核包' },
-      ],
-    },
-    active_audit_release: { id: 94, version: '2.23.0', stage: 'audit_approved', updated_at: Date.now() - 300000 },
-    latest_release: { id: 117, version: '2.24.0', stage: 'trial_uploaded', updated_at: Date.now() },
+test('首页、列表：离线查审只刷新，发布提供办理说明，不代改状态；本人确认前不发布', async (t) => {
+  const { calls, makeModal, makePage } = harness(t)
+  const modal = makeModal()
+  const home = makePage('home', modal)
+  const list = makePage('releases', modal)
+  const offline = { state: 'offline', label: '服务离线' }
+  const ready = Object.assign({}, row, { wx_capabilities: { publish: offline } })
+  const audit = {
+    game_key: 'other', active_audit_release: { id: 4, version: '1', stage: 'audit_submitted' },
+    wx_capabilities: { audit: offline },
   }
-  const st = resolvePlatformReleaseState(row, 'wechat')
-  assert.equal(st.isReadyPublish, true)
-  assert.equal(st.mpSessionAlive, true)
-  assert.equal(st.mpDraftCount, 2)
-  assert.ok(st.mpSyncedElapsed.length > 0)
+  const online = { wechat_online: true }
+  home.applyReleaseOverview([audit, ready], online)
+  list.rebuildView('wechat', [audit, ready], online, '')
+  assert.equal(home.data.releaseAlerts[0].releaseBtnText, '去办理')
+  assert.equal(home.data.releaseAlerts[1].approveBtnText, '刷新')
+  assert.equal(list.data.items[0].capabilityText, '发布：服务离线')
+  for (const page of [home, list]) {
+    page.onQuickCheck(event({ key: 'other' }))
+    page.onQuickPublish(target)
+    assert.match(calls.prompts.pop().content, /搜索「小程序助手」.*微信公众平台/)
+  }
+  assert.equal(calls.posts.length, 0)
+  assert.equal(calls.jumps.length, 0)
+  assert.equal(calls.events.filter((e) => e.name === 'done').length, 2)
+  ready.wx_capabilities.publish = { state: 'confirm', label: '需确认' }
+  list.rebuildView('wechat', [ready], { wechat_online: false }, '')
+  list.onQuickPublish(target)
+  const confirm = calls.prompts.pop()
+  assert.match(confirm.title, /本人确认/)
+  assert.match(confirm.content, /示例 v1\.10\.0/)
+  confirm.success({ confirm: false })
+  assert.equal(calls.posts.length, 0)
+  list.onQuickPublish(target)
+  calls.prompts.pop().success({ confirm: true })
+  await settle()
+  assert.equal(calls.posts[0].path, '/api/manage/releases/13/publish')
+  assert.equal(calls.posts[0].body.confirm_publish, true)
+  assert.equal(calls.posts[0].body.confirm_wx_released, undefined)
+})
+
+test('只有配置了助手目标才跳转，失败可人工办理，返回详情只刷新', async (t) => {
+  const { config, calls, makePage, makeModal } = harness(t)
+  openWxHelper()
+  assert.equal(calls.jumps.length, 0)
+  config.wxMpHelperAppId = 'configured'
+  openWxHelper()
+  assert.equal(calls.jumps[0].appId, 'configured')
+  calls.jumps[0].fail({ errMsg: 'failed' })
+  assert.match(calls.prompts.pop().content, /小程序助手/)
+  config.wxMpHelperShortLink = 'configured-link'
+  const detail = makePage('release-detail', makeModal())
+  detail.onLoad({ gameKey: row.game_key })
+  calls.getResult = { ok: true, game: row, releases: [version] }
+  await detail.load(false)
+  detail.openWxHelperDirect()
+  assert.equal(calls.jumps[1].shortLink, 'configured-link')
+  detail.onShow()
+  await settle()
+  assert.equal(calls.gets[1].query.refresh, '1')
+  assert.equal(calls.posts.length, 0)
+})
+
+test('详情：人工登记只请求待核验，不能同步线上配置或展示成功发布', async (t) => {
+  const { calls, makePage, makeModal } = harness(t)
+  const detail = makePage('release-detail', makeModal())
+  detail.onLoad({ gameKey: row.game_key })
+  calls.getResult = {
+    ok: true, game: row, wx_capabilities: { publish: { state: 'confirm' } },
+    releases: [{ id: 42, version: '1.9.0', stage: 'audit_approved' }, version],
+  }
+  await detail.load()
+  assert.equal(detail.data.capabilityList.length, 4)
+  assert.equal(detail.data.releases[0].canPublish, false)
+  detail.onPublishFull(event({ id: 13, ver: version.version, intent: 'register' }))
+  assert.equal(calls.posts.length, 0)
+  calls.prompts.pop().success({ confirm: true })
+  await settle()
+  assert.equal(calls.posts[0].body.confirm_wx_released, true)
+  assert.equal(calls.posts[0].body.sync_runtime_control, false)
+  assert.equal(calls.toasts[0].title, '已登记，待核验')
+  assert.equal(detail.data.releases[1].stage, 'audit_approved')
+})
+
+test('快捷和详情提审均要求明确验收意图，微信不启用自动发布', async (t) => {
+  const { calls, makeModal, makePage } = harness(t)
+  const modal = makeModal()
+  const home = makePage('home', modal)
+  const trial = Object.assign({}, version, { stage: 'trial_uploaded' })
+  home.applyReleaseOverview([Object.assign({}, row, { latest_release: trial })])
+  home.onQuickSubmitAudit(target)
+  const prompt = calls.prompts.pop()
+  assert.match(prompt.title, /验收并提审/)
+  prompt.success({ confirm: false })
+  assert.equal(calls.posts.length, 0)
+  home.onQuickSubmitAudit(target)
+  calls.prompts.pop().success({ confirm: true })
+  await settle()
+  assert.equal(calls.posts[0].body.auto_approve_qa, true)
+  assert.equal(calls.posts[0].body.auto_publish, false)
+  const detail = makePage('release-detail', modal)
+  detail.onLoad({ gameKey: row.game_key })
+  calls.getResult = { ok: true, game: row, releases: [trial] }
+  await detail.load()
+  detail.openAuditModal(target)
+  detail.confirmSubmitAudit(event({}))
+  assert.equal(calls.posts.length, 1)
+  detail.confirmSubmitAudit(event({ intent: 'accept-and-submit' }))
+  await settle()
+  assert.equal(calls.posts[1].path, '/api/manage/releases/13/submit-audit')
+  assert.equal(calls.posts[1].body.auto_approve_qa, true)
+  assert.equal(calls.posts[1].body.auto_publish, false)
+})
+
+test('跨页面优先恢复写任务，刷新不可抢占；结果待核实停轮询并阻止重复写，核实未执行后两次确认解除', async (t) => {
+  const { calls, component, makeModal, makePage } = harness(t)
+  const first = makeModal()
+  first.openJob(job)
+  first.closeModal()
+  component.pageLifetimes.hide.call(first)
+  const next = makeModal()
+  const sync = Object.assign({}, job, { id: 61, action: 'sync_status' })
+  next.restoreJobs([sync])
+  assert.equal(calls.gets[0].path, '/api/manage/releases/jobs/60')
+  await settle()
+  next.refreshProgress(row.game_key, 'wechat', { state: 'available' })
+  assert.equal(calls.posts.length, 0)
+  assert.equal(next.data.jobModal.jobId, job.id)
+  const review = Object.assign({}, job, { status: 'needs_review', step_text: '已发布' })
+  calls.getResult = { ok: true, job: review }
+  next.checkNow()
+  await settle()
+  assert.equal(next.data.jobModal.finished, true)
+  assert.equal(next.data.jobModal.statusLabel, '结果待核实')
+  assert.equal(next._timer, null)
+  assert.equal(calls.toasts.length, 0)
+  next.closeModal()
+  next.resumePolling()
+  next.restoreJobs([sync, job])
+  assert.equal(calls.gets.length, 2)
+  assert.equal(next.data.jobModal.needsReview, true)
+  const page = makePage('home', next)
+  page.applyReleaseOverview([row])
+  page.onQuickPublish(target)
+  assert.equal(next.data.jobModal.visible, true)
+  assert.equal(calls.prompts.length, 0)
+  next.cancelJob()
+  calls.prompts.pop().success({ confirm: true })
+  calls.prompts.pop().success({ confirm: false })
+  assert.equal(calls.posts.length, 0)
+  next.cancelJob()
+  calls.prompts.pop().success({ confirm: true })
+  calls.postResult = { ok: false }
+  calls.prompts.pop().success({ confirm: true })
+  await settle()
+  assert.equal(next.blockWrite(row.game_key, 'wechat'), true)
+  next.cancelJob()
+  calls.prompts.pop().success({ confirm: true })
+  calls.postResult = { ok: true, job: Object.assign({}, job, { status: 'cancelled' }) }
+  calls.prompts.pop().success({ confirm: true })
+  await settle()
+  assert.deepEqual(calls.posts.map((x) => x.path), Array(2).fill('/api/manage/releases/jobs/60/cancel'))
+  assert.equal(calls.posts[1].body.confirm_not_executed, true)
+  component.pageLifetimes.show.call(first)
+  assert.equal(first.blockWrite(row.game_key, 'wechat'), false)
+  assert.equal(first.data.jobModal.jobId, 0)
+})
+
+test('详情首次加载从 active_jobs 选择待核实写任务，页面返回不会自动重试', async (t) => {
+  const { calls, makePage, makeModal } = harness(t)
+  const modal = makeModal()
+  const page = makePage('release-detail', modal)
+  page.onLoad({ gameKey: row.game_key })
+  calls.getResult = { ok: true, game: row, active_jobs: [
+    { id: 42, platform: 'wechat', status: 'running', action: 'sync_status' },
+    Object.assign({}, job, { status: 'needs_review' }),
+  ] }
+  await page.load()
+  assert.equal(modal.data.jobModal.jobId, 60)
+  page.onShow()
+  await settle()
+  assert.equal(calls.gets.length, 2)
+  assert.equal(calls.posts.length, 0)
+  assert.equal(calls.events[0].detail.banner.needsReview, true)
+})
+
+test('刷新响应晚到不覆盖写任务；冲突响应带回的待核实任务同样阻止重试', async (t) => {
+  const { makeModal, calls } = harness(t)
+  const modal = makeModal()
+  const sync = Object.assign({}, job, { id: 74, action: 'sync_status' })
+  const review = Object.assign({}, job, { status: 'needs_review' })
+  calls.postResult = { ok: true, job: sync }
+  const refresh = modal.refreshProgress(row.game_key, 'wechat', { state: 'available' })
+  modal.openJob(review)
+  await refresh
+  assert.equal(modal.data.jobModal.jobId, job.id)
+  assert.ok(!modal._timer)
+  assert.equal(calls.gets.length, 0)
+  assert.equal(calls.posts.length, 1)
+  assert.match(calls.posts[0].path, /runner-sync$/)
+  const conflict = Object.assign({}, review, { id: 80, game_key: 'other', action: 'submit_audit' })
+  const succeeded = await modal.executeAction('提交审核', async () => ({ ok: false, job: conflict }))
+  assert.equal(succeeded, false)
+  assert.equal(modal.blockWrite('other', 'wechat'), true)
+  assert.equal(modal.data.jobModal.jobId, conflict.id)
+})
+
+test('三页与弹窗模板结构闭合、事件可调用，不含旧手工改状态和登录技术文案', (t) => {
+  const { readFileSync } = require('node:fs')
+  const { join } = require('node:path')
+  const { makePage, makeModal } = harness(t)
+  const modal = makeModal()
+  for (const name of ['home', 'releases', 'release-detail', 'release-job-modal']) {
+    const isModal = name === 'release-job-modal'
+    const base = join(__dirname, '../miniprogram', isModal ? 'components' : 'pages', name, 'index')
+    const template = readFileSync(base + '.wxml', 'utf8').replace(/<!--[\s\S]*?-->/g, '')
+    const definition = isModal ? modal : makePage(name, modal)
+    const config = JSON.parse(readFileSync(base + '.json', 'utf8'))
+    if (!isModal) assert.equal(config.usingComponents['release-job-modal'], '/components/release-job-modal/index')
+    assert.doesNotMatch(template, /标已发|标过审|标待发|免扫|复用|保活|Cookie|MP监控/)
+    const stack = []
+    for (const [tag, type] of template.replace(/{{[\s\S]*?}}/g, '').matchAll(/<\/?([\w-]+)\b[^>]*>/g)) {
+      if (tag.startsWith('</')) assert.equal(stack.pop(), type, `${name}: ${tag}`)
+      else if (!tag.endsWith('/>')) stack.push(type)
+    }
+    assert.deepEqual(stack, [])
+    for (const [, fn] of template.matchAll(/(?:bind|catch)(?:tap|bannerchange|done)="(\w+)"/g)) {
+      assert.equal(typeof definition[fn], 'function', `${name}: ${fn}`)
+    }
+  }
 })
 
 test('release-job-modal resumes immediately on wx.onAppShow and jumps from awaiting_scan to succeeded', async () => {

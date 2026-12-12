@@ -32,14 +32,13 @@
       </view>
     </view>
 
-    <!-- Connection / MP Cookie Keepalive Status -->
-    <view wx:if="{{!runnerActiveForPlatform}}" class="r-runner-bar">
+    <view wx:if="{{platform === 'douyin' && !douyinOnline}}" class="r-runner-bar">
       <view class="r-runner-dot"></view>
       <text class="r-runner-txt">发版服务离线</text>
     </view>
     <view wx:elif="{{platform === 'wechat'}}" class="r-mp-bar">
-      <view class="r-mp-dot {{wechatMpAliveCount > 0 ? 'on' : ''}}"></view>
-      <text class="r-mp-txt">MP 会话自动监控 {{wechatMpAliveCount}}/{{wechatCount}} 款 · 每4分钟保活</text>
+      <view class="r-mp-dot {{availableAuditCount > 0 ? 'on' : ''}}"></view>
+      <text class="r-mp-txt">{{wechatAuditCount ? '审核中可查 ' + availableAuditCount + '/' + wechatAuditCount + ' 款 · ' : ''}}微信发布需本人确认</text>
     </view>
   </view>
 
@@ -56,7 +55,7 @@
   <view wx:if="{{readyPublishList.length}}" class="r-alert-card purple">
     <view class="r-alert-head">
       <text class="r-alert-title purple">待发外网 ({{readyPublishList.length}})</text>
-      <text class="r-alert-sub">{{runnerActiveForPlatform ? '审核已过 · 点卡片可直接发外网' : '可前往后台发布'}}</text>
+      <text class="r-alert-sub">点游戏核对版本后办理</text>
     </view>
     <view class="r-alert-chips">
       <view
@@ -77,7 +76,7 @@
   <view wx:if="{{inAuditList.length}}" class="r-alert-card amber">
     <view class="r-alert-head">
       <text class="r-alert-title amber">审核中 ({{inAuditList.length}})</text>
-      <text class="r-alert-sub">{{platform === 'wechat' && runnerActiveForPlatform ? '已登MP每4分钟自动查 · 也可手动点查进度' : '点游戏查看实时进度'}}</text>
+      <text class="r-alert-sub">点游戏查看审核进度</text>
     </view>
     <view class="r-alert-chips">
       <view
@@ -144,11 +143,11 @@
           <view class="r-name-row">
             <text class="r-name">{{item.display_name}}</text>
             <text wx:if="{{item.badgeText}}" class="pill pill-{{item.badgeTone}}">{{item.badgeText}}</text>
-            <text wx:if="{{platform === 'wechat' && item.mpSessionAlive}}" class="r-mp-pill">MP监控</text>
           </view>
           <view class="r-meta">
             <text>{{item.subText}}</text>
           </view>
+          <view wx:if="{{platform === 'wechat'}}" class="r-meta">{{item.capabilityText}}</view>
         </view>
         <text class="r-chevron">›</text>
       </view>
@@ -187,16 +186,17 @@
           class="r-act audit-act"
           hover-class="tap-scale"
           data-key="{{item.game_key}}"
-          bindtap="onQuickDouyinSync"
+          bindtap="onQuickCheck"
         >查进度</view>
         <view
           wx:elif="{{item.isReadyPublish}}"
           class="r-act publish-act"
           hover-class="tap-scale"
           data-id="{{item.activeReleaseId}}"
+          data-key="{{item.game_key}}"
           data-name="{{item.display_name}}"
           data-ver="{{item.activeVersion}}"
-          bindtap="onQuickDouyinPublish"
+          bindtap="onQuickPublish"
         >发外网</view>
         <view
           class="r-act manage"
@@ -208,7 +208,7 @@
 
       <!-- Action Row: WeChat -->
       <view
-        class="r-actions {{(item.canQuickSubmit || item.isInAudit || item.isReadyPublish) ? 'r-actions-4' : ''}}"
+        class="r-actions {{(item.canQuickSubmit || item.isInAudit || (item.isReadyPublish && item.canPublish)) ? 'r-actions-4' : ''}}"
         wx:else
       >
         <view
@@ -237,7 +237,7 @@
           data-ver="{{item.submitVersion}}"
           data-desc="{{item.submitDesc}}"
           bindtap="onQuickSubmitAudit"
-        >快速提审</view>
+        >{{item.capability.blocked ? '去办理' : '验收提审'}}</view>
         <view
           wx:elif="{{item.isInAudit}}"
           class="r-act audit-act"
@@ -246,18 +246,18 @@
           data-id="{{item.activeReleaseId}}"
           data-name="{{item.display_name}}"
           data-ver="{{item.activeVersion}}"
-          bindtap="onQuickWechatSync"
-        >{{runnerActiveForPlatform ? '查进度' : '标过审'}}</view>
+          bindtap="onQuickCheck"
+        >{{item.capability.blocked ? '刷新' : '查进度'}}</view>
         <view
-          wx:elif="{{item.isReadyPublish}}"
+          wx:elif="{{item.isReadyPublish && item.canPublish}}"
           class="r-act publish-act"
           hover-class="tap-scale"
           data-id="{{item.activeReleaseId}}"
           data-name="{{item.display_name}}"
           data-ver="{{item.activeVersion}}"
-          data-mp="{{item.mpSessionAlive ? '1' : '0'}}"
-          bindtap="onQuickWechatPublish"
-        >{{runnerActiveForPlatform ? '发外网' : '标已发'}}</view>
+          data-key="{{item.game_key}}"
+          bindtap="onQuickPublish"
+        >{{item.capability.blocked ? '去办理' : '本人发布'}}</view>
         <view
           class="r-act manage"
           hover-class="tap-scale"

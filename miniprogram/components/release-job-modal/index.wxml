@@ -28,7 +28,7 @@
         bindtap="previewImage"
       />
       <view wx:else class="rjm-qr-loading">加载二维码…</view>
-      <view class="rjm-qr-hint">{{jobModal.scanHint || '请管理员扫码确认提审'}}</view>
+      <view class="rjm-qr-hint">{{jobModal.scanHint}}</view>
       <view class="rjm-qr-refresh" hover-class="tap-scale" bindtap="checkNow">
         {{checking ? '正在刷新状态…' : '已扫码？点此立即刷新状态'}}
       </view>
@@ -52,6 +52,11 @@
       />
     </view>
 
+    <view wx:elif="{{jobModal.needsReview}}" class="rjm-err-wrap">
+      <view wx:if="{{jobModal.platform === 'wechat'}}" class="rjm-btn ghost" bindtap="openWxHelper">去小程序助手核实</view>
+      <view class="rjm-err">仅在确认未执行时解除任务。若已执行或无法确定，请保留任务并联系负责人。</view>
+    </view>
+
     <view wx:elif="{{jobModal.errorMessage}}" class="rjm-err-wrap">
       <view class="rjm-err">{{jobModal.errorMessage}}</view>
       <image
@@ -67,16 +72,16 @@
 
     <view class="rjm-foot">
       <view
-        wx:if="{{!jobModal.finished}}"
+        wx:if="{{!jobModal.finished || jobModal.needsReview}}"
         class="rjm-btn danger"
         hover-class="tap-scale"
         bindtap="cancelJob"
-      >取消</view>
+      >{{jobModal.needsReview ? '核实未执行' : '取消'}}</view>
       <view
         class="rjm-btn {{jobModal.finished ? 'primary' : 'ghost'}}"
         hover-class="tap-scale"
         bindtap="closeModal"
-      >{{jobModal.finished ? '完成' : '后台运行'}}</view>
+      >{{jobModal.needsReview ? '保留任务' : jobModal.finished ? '完成' : '后台运行'}}</view>
     </view>
   </view>
 </view>
