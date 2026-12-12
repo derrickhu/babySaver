@@ -33,7 +33,7 @@ test('formatAgeBadge distinguishes recent (<=30d) from archive posts', () => {
 
 test('buildClassificationChips returns channel and 5 root-cause category counts', () => {
   const { channelChips, categoryChips } = buildClassificationChips({
-    source_counts: { wechat_game_circle: 17, wechat_mp_feedback: 2 },
+    source_counts: { wechat_game_circle: 17, wechat_mp_feedback: 2, taptap_review: 1 },
     category_counts: {
       bug_crash: 3,
       save_ad_issue: 1,
@@ -43,10 +43,12 @@ test('buildClassificationChips returns channel and 5 root-cause category counts'
       noise_spam: 4,
     },
   })
-  assert.equal(channelChips.length, 3)
-  assert.equal(channelChips[0].count, 19)
+  assert.equal(channelChips.length, 4)
+  assert.equal(channelChips[0].count, 20)
   assert.equal(channelChips[1].count, 17)
   assert.equal(channelChips[2].count, 2)
+  assert.equal(channelChips[3].key, 'taptap_review')
+  assert.equal(channelChips[3].count, 1)
   assert.equal(categoryChips.length, 6)
   assert.equal(categoryChips[1].key, 'bug_crash')
   assert.equal(categoryChips[1].count, 3)

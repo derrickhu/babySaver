@@ -3,8 +3,9 @@ const { findGame } = require('./games')
 const SOURCE_META = {
   wechat_game_circle: { label: '游戏圈', tone: 'green' },
   wechat_mp_feedback: { label: '用户反馈', tone: 'red' },
-  douyin_comment: { label: '抖音评论', tone: 'purple' },
+  wechat_channels_comment: { label: '视频号', tone: 'purple' },
   taptap_review: { label: 'TapTap', tone: 'blue' },
+  douyin_comment: { label: '抖音评论', tone: 'purple' },
   in_game_feedback: { label: '游戏内', tone: 'blue' },
 }
 
@@ -64,13 +65,21 @@ function buildClassificationChips(overview) {
   const catCounts = ov.category_counts || {}
   const circleCnt = Number(srcCounts.wechat_game_circle || 0)
   const mpCnt = Number(srcCounts.wechat_mp_feedback || 0)
+  const tapCnt = Number(srcCounts.taptap_review || 0)
+  const chCnt = Number(srcCounts.wechat_channels_comment || 0)
+  const dyCnt = Number(srcCounts.douyin_comment || 0)
+  const inGameCnt = Number(srcCounts.in_game_feedback || 0)
   const totalSrc = Object.keys(srcCounts).reduce((acc, k) => acc + Number(srcCounts[k] || 0), 0)
 
   const channelChips = [
     { key: 'all', label: '全部渠道', count: totalSrc, tone: 'blue' },
     { key: 'wechat_game_circle', label: '微信游戏圈', count: circleCnt, tone: 'green' },
     { key: 'wechat_mp_feedback', label: '用户反馈工单', count: mpCnt, tone: 'red' },
+    { key: 'taptap_review', label: 'TapTap评价', count: tapCnt, tone: 'blue' },
   ]
+  if (chCnt > 0) channelChips.push({ key: 'wechat_channels_comment', label: '微信视频号', count: chCnt, tone: 'purple' })
+  if (dyCnt > 0) channelChips.push({ key: 'douyin_comment', label: '抖音评论', count: dyCnt, tone: 'purple' })
+  if (inGameCnt > 0) channelChips.push({ key: 'in_game_feedback', label: '游戏内/录入', count: inGameCnt, tone: 'blue' })
 
   const categoryChips = [{ key: 'all', label: '全部分类', count: totalSrc, tone: 'blue' }].concat(
     CATEGORY_ORDER.map((c) => ({
