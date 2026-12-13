@@ -119,6 +119,42 @@
     </view>
   </view>
 
+  <!-- Compact Executive Publishing Exposure & Backflow Pulse Card -->
+  <view class="card-tight h-pub-card" hover-class="tap-scale" bindtap="onOpenPublishing">
+    <view class="h-pub-head">
+      <view class="h-pub-title-row">
+        <view class="h-pub-dot"></view>
+        <text class="h-pub-title">发行曝光与回流</text>
+        <text class="pill pill-blue num">{{publishingStrip ? '近' + publishingStrip.windowDays + '天' : '全景看板'}}</text>
+        <text wx:if="{{publishingStrip && publishingStrip.unreadCount > 0}}" class="pill pill-red num">{{publishingStrip.unreadCount}} 条回复</text>
+      </view>
+      <text class="h-pub-go">发行看板 ›</text>
+    </view>
+    <view wx:if="{{publishingStrip}}" class="h-pub-grid">
+      <view class="h-pub-cell">
+        <text class="h-pub-k">内容曝光</text>
+        <text class="h-pub-v num">{{publishingStrip.playsText}}</text>
+        <text class="h-pub-s num">{{publishingStrip.postsText}}</text>
+      </view>
+      <view class="h-pub-cell">
+        <text class="h-pub-k">全盘新增</text>
+        <text class="h-pub-v num">{{publishingStrip.newText}}</text>
+        <text class="h-pub-s num">{{publishingStrip.todayNewText}}</text>
+      </view>
+      <view class="h-pub-cell">
+        <text class="h-pub-k">老客回流</text>
+        <text class="h-pub-v emerald num">{{publishingStrip.returningText}}</text>
+        <text class="h-pub-s num">占 {{publishingStrip.returningShareText}}</text>
+      </view>
+      <view class="h-pub-cell">
+        <text class="h-pub-k">全盘次留</text>
+        <text class="h-pub-v tone-{{publishingStrip.d1Tone}} num">{{publishingStrip.d1Text}}</text>
+        <text class="h-pub-s num">CPS {{publishingStrip.cpsNew30d}}</text>
+      </view>
+    </view>
+    <view wx:else class="h-pub-loading">正在同步五平台曝光与全游回流数据…</view>
+  </view>
+
   <!-- Compact Player Voice & Roadmap Strip -->
   <view wx:if="{{feedbackSummary && (feedbackSummary.valuable_count > 0 || feedbackSummary.p0_bug_count > 0)}}" class="card-tight h-fb-bar {{feedbackSummary.p0_bug_count > 0 ? 'has-p0' : ''}}" hover-class="tap-scale" bindtap="onOpenFeedback">
     <view class="h-fb-left">

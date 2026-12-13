@@ -9,6 +9,7 @@ const session = require('../../utils/session')
 const scroll = require('../../utils/scroll')
 const diag = require('../../utils/diag')
 const { resolvePlatformReleaseState, runQuickAction, restoreOverviewJobs } = require('../../utils/release-quick')
+const { buildHomePublishingStrip } = require('../../utils/publishing-view')
 const {
   dayLabel,
   dayLong,
@@ -391,6 +392,7 @@ Page({
     activeJobBanner: null,
     feedbackSummary: null,
     feedbackBrief: '',
+    publishingStrip: null,
   },
 
   onLoad() {
@@ -714,6 +716,11 @@ Page({
 
   onOpenFeedback() {
     wx.switchTab({ url: '/pages/feedback/index' })
+  },
+
+  onOpenPublishing() {
+    hapticLight()
+    wx.navigateTo({ url: '/pages/publishing/index' })
   },
 
   onQuickSubmitAudit(event) {
@@ -1310,6 +1317,22 @@ Page({
       .catch(() => {})
   },
 
+  loadPublishingStrip() {
+    const pSeq = (this._pubSeq || 0) + 1
+    this._pubSeq = pSeq
+    return api
+      .get('/api/publishing/mobile-brief', { days: 14 })
+      .then((res) => {
+        if (pSeq !== this._pubSeq) return
+        const strip = buildHomePublishingStrip(res)
+        if (strip) {
+          session.save('home_publishing', { strip })
+          this.setData({ publishingStrip: strip })
+        }
+      })
+      .catch(() => {})
+  },
+
   load(refreshRemote) {
     const seq = (this._seq || 0) + 1
     this._seq = seq
@@ -1345,8 +1368,13 @@ Page({
     this.setData(this._raw
       ? { refreshing: true, error: '' }
       : { loading: true, refreshing: true, error: '' })
+    const cachedPub = !this.data.publishingStrip && session.take('home_publishing')
+    if (cachedPub && cachedPub.strip) {
+      this.setData({ publishingStrip: cachedPub.strip })
+    }
     this.loadReleaseOverview(Boolean(refreshRemote))
     this.loadFeedbackSummary()
+    this.loadPublishingStrip()
     return api.get('/api/realtime/home-dau').then((data) => {
       if (seq !== this._seq) return
       if (!data || data.ok === false) throw new Error((data && data.error) || '总览加载失败')

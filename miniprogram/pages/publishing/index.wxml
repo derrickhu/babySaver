@@ -1,0 +1,416 @@
+<view class="page sub pb-page">
+  <!-- 1. Executive Midnight Publishing & Backflow Hero -->
+  <view class="hero-dark pb-hero">
+    <view class="pb-hero-orb"></view>
+    <view class="pb-hero-top">
+      <view class="pb-hero-head">
+        <view class="pb-hero-title-row">
+          <text class="pb-hero-title">发行曝光与回流</text>
+          <view class="pb-live-pill">
+            <view class="pb-live-dot"></view>
+            <text class="num">今日 +{{hero.todayNewText}}</text>
+            <text wx:if="{{hero.todayYodText}}" class="pb-live-delta {{hero.todayYodUp ? 'up' : 'down'}} num">{{hero.todayYodText}}</text>
+          </view>
+        </view>
+        <view class="pb-hero-sub num">
+          {{hero.rangeText ? hero.rangeText + ' · ' : ''}}{{hero.totalGames || 15}} 款游戏全景只读驾驶舱
+        </view>
+      </view>
+      <view class="pb-ref-btn" hover-class="tap-scale" bindtap="onRefresh">
+        {{refreshing ? '同步中' : '刷新'}}
+      </view>
+    </view>
+
+    <!-- Glass Time Window Switcher -->
+    <view class="pb-win-bar">
+      <view
+        wx:for="{{windowOptions}}"
+        wx:key="days"
+        class="pb-win-btn {{windowDays === item.days ? 'on' : ''}}"
+        hover-class="tap-scale"
+        data-days="{{item.days}}"
+        bindtap="onSelectWindow"
+      >{{item.label}}</view>
+    </view>
+
+    <!-- 2x2 Frosted North-Star Metrics -->
+    <view class="pb-hero-grid">
+      <view class="pb-hcell" hover-class="tap-fade" data-tab="exposure" bindtap="onSwitchSection">
+        <view class="pb-hcell-top">
+          <text class="pb-hcell-k">内容总曝光</text>
+          <text class="pb-hcell-tag cyan num">{{hero.totalPostsText}}</text>
+        </view>
+        <view class="pb-hcell-v num">{{hero.totalPlaysText}}</view>
+        <view class="pb-hcell-sub num">{{exposure.allOnline ? '5/5 平台在线' : exposure.onlinePlatforms + '/' + exposure.totalPlatforms + ' 平台在线'}} · 搜一搜 {{exposure.wxSearch48hText}}</view>
+      </view>
+
+      <view class="pb-hcell" hover-class="tap-fade" data-tab="sources" bindtap="onSwitchSection">
+        <view class="pb-hcell-top">
+          <text class="pb-hcell-k">全盘新增</text>
+          <text wx:if="{{hero.newDeltaText}}" class="pb-hcell-tag {{hero.newDeltaUp ? 'green' : 'red'}} num">{{hero.newDeltaText}}</text>
+        </view>
+        <view class="pb-hcell-v num">{{hero.totalNewText}}</view>
+        <view class="pb-hcell-sub num">{{hero.avgDailyNewText}} · 昨日同刻 {{hero.yesterdaySameText}}</view>
+      </view>
+
+      <view class="pb-hcell" hover-class="tap-fade" data-tab="backflow" bindtap="onSwitchSection">
+        <view class="pb-hcell-top">
+          <text class="pb-hcell-k">老客回流活跃</text>
+          <text class="pb-hcell-tag {{hero.d1Tone}} num">次留 {{hero.d1Text}}</text>
+        </view>
+        <view class="pb-hcell-v num emerald">{{hero.returningText}}</view>
+        <view class="pb-hcell-sub num">{{hero.returningShareText}} · 7留 {{hero.d7Text}}</view>
+      </view>
+
+      <view class="pb-hcell" hover-class="tap-fade" data-tab="backflow" bindtap="onSwitchSection">
+        <view class="pb-hcell-top">
+          <text class="pb-hcell-k">实结毛收入</text>
+          <text class="pb-hcell-tag blue num">{{hero.rev100Text}}</text>
+        </view>
+        <view class="pb-hcell-v num">{{hero.revText}}</view>
+        <view class="pb-hcell-sub num">微 {{hero.wxRevText}} · 抖 {{hero.dyRevText}}</view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 2. Clean 4-View Focus Switcher (Zero Operation Clutter) -->
+  <view class="seg pb-seg">
+    <view
+      wx:for="{{sectionTabs}}"
+      wx:key="key"
+      class="seg-item {{activeSection === item.key ? 'on' : ''}}"
+      data-tab="{{item.key}}"
+      bindtap="onSwitchSection"
+    >
+      <text>{{item.label}}</text>
+      <text wx:if="{{item.key === 'sources' && creatorCps.unreadCount > 0}}" class="seg-dot num">{{creatorCps.unreadCount}}</text>
+    </view>
+  </view>
+
+  <view wx:if="{{error}}" class="error-box">
+    <text class="error-text">{{error}}</text>
+    <view class="retry" bindtap="onRefresh">重试</view>
+  </view>
+
+  <view wx:if="{{loading && !loaded}}" class="card pb-loading-card">
+    <view class="pb-skel-line w60 loading-pulse"></view>
+    <view class="pb-skel-line w100 loading-pulse"></view>
+    <view class="pb-skel-line w85 loading-pulse"></view>
+  </view>
+
+  <block wx:else>
+    <!-- ================================================================ -->
+    <!-- BLOCK A: 五平台内容曝光实况                                        -->
+    <!-- ================================================================ -->
+    <block wx:if="{{activeSection === 'all' || activeSection === 'exposure'}}">
+      <view class="card pb-card">
+        <view class="sec-head">
+          <view>
+            <view class="sec-title">内容曝光 · 五平台战况</view>
+            <view class="sec-sub num">近48h搜一搜进游 {{exposure.wxSearch48hText}} 人 · 转化 {{exposure.searchPer1kText}}</view>
+          </view>
+          <text class="pill {{exposure.allOnline ? 'pill-green' : 'pill-amber'}} num">
+            {{exposure.onlinePlatforms}}/{{exposure.totalPlatforms}} 在线
+          </text>
+        </view>
+
+        <view class="pb-plat-list">
+          <view class="pb-plat-row" wx:for="{{exposure.platforms}}" wx:key="platform">
+            <view class="pb-plat-head">
+              <view class="pb-plat-left">
+                <view class="pb-plat-dot {{item.online ? 'on' : 'off'}}"></view>
+                <text class="pb-plat-pill" style="background:{{item.pillBg}};color:{{item.pillText}};">{{item.label}}</text>
+                <text wx:if="{{item.nickname}}" class="pb-plat-nick">{{item.nickname}}</text>
+              </view>
+              <view class="pb-plat-right">
+                <text class="pb-plat-plays num">{{item.playsText}}</text>
+                <text class="pb-plat-unit">播</text>
+              </view>
+            </view>
+
+            <view class="pb-bar-track">
+              <view class="pb-bar-fill" style="width:{{item.barPct}}%;background:{{item.color}};"></view>
+            </view>
+
+            <view class="pb-plat-meta num">
+              <text>{{item.posts}} 篇 · {{item.avgPlaysText}}{{item.engRateText ? ' · ' + item.engRateText : ''}}</text>
+              <text class="pb-plat-share">占比 {{item.shareText}}</text>
+            </view>
+          </view>
+        </view>
+      </view>
+
+      <!-- Top Performing Real Studio Videos -->
+      <view wx:if="{{exposure.topVideos.length}}" class="card pb-card">
+        <view class="sec-head">
+          <view>
+            <view class="sec-title">高曝光内容榜</view>
+            <view class="sec-sub">按五平台真实同步播放降序</view>
+          </view>
+          <text class="sec-badge num">Top {{activeSection === 'exposure' ? exposure.topVideos.length : (exposure.topVideos.length > 5 ? 5 : exposure.topVideos.length)}}</text>
+        </view>
+
+        <view class="pb-vid-list">
+          <view
+            class="pb-vid-row"
+            wx:for="{{exposure.topVideos}}"
+            wx:key="rank"
+            wx:if="{{activeSection === 'exposure' || index < 5}}"
+          >
+            <view class="pb-rank tone-{{item.rankTone}} num">{{item.rank}}</view>
+            <view class="pb-vid-copy">
+              <view class="pb-vid-title">{{item.title}}</view>
+              <view class="pb-vid-tags">
+                <text class="pb-mini-pill" style="background:{{item.pillBg}};color:{{item.pillText}};">{{item.platformLabel}}</text>
+                <text class="pb-mini-pill game">{{item.gameName}}</text>
+                <text wx:if="{{item.geneLabel}}" class="pb-mini-pill muted">{{item.geneLabel}}</text>
+              </view>
+            </view>
+            <view class="pb-vid-stat">
+              <text class="pb-vid-plays num">{{item.playsText}}</text>
+              <text class="pb-vid-sub num">{{item.engText || '播放'}}</text>
+            </view>
+          </view>
+        </view>
+      </view>
+    </block>
+
+    <!-- ================================================================ -->
+    <!-- BLOCK B: 游戏回流与留存趋势（双曲线 + 通道 + 分游健康榜）            -->
+    <!-- ================================================================ -->
+    <block wx:if="{{activeSection === 'all' || activeSection === 'backflow'}}">
+      <view class="card pb-card">
+        <view class="sec-head">
+          <view>
+            <view class="sec-title">游戏回流与留存大盘</view>
+            <view class="sec-sub">每日老客回流活跃 vs 新客拉新趋势</view>
+          </view>
+          <text class="pill pill-{{hero.d1Tone === 'good' ? 'green' : hero.d1Tone === 'warn' ? 'amber' : 'red'}} num">
+            次留 {{hero.d1Text}}
+          </text>
+        </view>
+
+        <!-- 3-Stage Retention Strip -->
+        <view class="pb-ret-strip">
+          <view class="pb-ret-box">
+            <text class="pb-ret-k">全盘次留 D1</text>
+            <text class="pb-ret-v tone-{{hero.d1Tone}} num">{{hero.d1Text}}</text>
+            <text class="pb-ret-sub num">{{hero.d1CohortText || '加权口径'}}</text>
+          </view>
+          <view class="pb-ret-box">
+            <text class="pb-ret-k">3 日留存 D3</text>
+            <text class="pb-ret-v tone-{{hero.d3Tone}} num">{{hero.d3Text}}</text>
+            <text class="pb-ret-sub">中期粘性</text>
+          </view>
+          <view class="pb-ret-box">
+            <text class="pb-ret-k">7 日留存 D7</text>
+            <text class="pb-ret-v tone-{{hero.d7Tone}} num">{{hero.d7Text}}</text>
+            <text class="pb-ret-sub num">{{hero.d7CohortText || '长线留存'}}</text>
+          </view>
+        </view>
+
+        <!-- Smooth 2D Canvas Curve: Returning vs New Users -->
+        <view class="pb-chart-wrap">
+          <canvas
+            type="2d"
+            id="backflowChart"
+            class="pb-chart"
+            disable-scroll="{{chartLockScroll}}"
+            bindtouchstart="onChartTouch"
+            bindtouchmove="onChartTouch"
+            bindtouchend="onChartTouch"
+            bindtouchcancel="onChartTouch"
+          ></canvas>
+          <view wx:if="{{!backflow.trendRows.length}}" class="pb-chart-empty">暂无该窗口趋势记录</view>
+        </view>
+
+        <view wx:if="{{trendInspect.show}}" class="pb-inspect">
+          <view class="pb-inspect-copy">
+            <view class="pb-inspect-t num">{{trendInspect.title}}</view>
+            <view class="pb-inspect-s num">{{trendInspect.sub}}</view>
+          </view>
+          <view class="pb-inspect-x" bindtap="onClearInspect">✕</view>
+        </view>
+
+        <view class="pb-legend">
+          <view class="pb-lg"><view class="pb-sw emerald"></view>老客回流活跃</view>
+          <view class="pb-lg"><view class="pb-sw indigo"></view>每日新增</view>
+          <text class="pb-lg-hint">左右轻划查单日</text>
+        </view>
+
+        <!-- 4 Backflow Channel Cards -->
+        <view class="pb-bf-grid">
+          <view class="pb-bf-tile tone-{{item.tone}}" wx:for="{{backflow.channels}}" wx:key="key">
+            <text class="pb-bf-k">{{item.label}}</text>
+            <view class="pb-bf-v-row">
+              <text class="pb-bf-v num">{{item.valueText}}</text>
+              <text class="pb-bf-u">{{item.unit}}</text>
+            </view>
+            <text class="pb-bf-sub num">{{item.sub}}</text>
+          </view>
+        </view>
+      </view>
+
+      <!-- Per-Game Backflow & Retention Health Leaderboard -->
+      <view class="card pb-card">
+        <view class="sec-head pb-games-head">
+          <view>
+            <view class="sec-title">分游戏回流与留存</view>
+            <view class="sec-sub">点任意游戏可直达该游单游大盘</view>
+          </view>
+          <view class="pb-sort-bar">
+            <view
+              wx:for="{{sortOptions}}"
+              wx:key="key"
+              class="pb-sort-btn {{sortKey === item.key ? 'on' : ''}}"
+              data-sort="{{item.key}}"
+              bindtap="onSelectSort"
+            >{{item.label}}</view>
+          </view>
+        </view>
+
+        <view class="pb-game-list">
+          <view
+            class="pb-game-card"
+            hover-class="tap-scale"
+            wx:for="{{backflow.games}}"
+            wx:key="gameKey"
+            data-key="{{item.gameKey}}"
+            bindtap="onOpenGameDash"
+          >
+            <view class="pb-game-top">
+              <view class="pb-game-id">
+                <image wx:if="{{item.icon}}" class="pb-g-ico" src="{{item.icon}}" mode="aspectFill" />
+                <view wx:else class="pb-g-ico mono">{{item.mark}}</view>
+                <view class="pb-g-title-col">
+                  <view class="pb-g-name-row">
+                    <text class="pb-g-name">{{item.name}}</text>
+                    <text class="pill pill-{{item.healthTone}} pb-g-tag">{{item.healthTag}}</text>
+                  </view>
+                  <view class="pb-g-note">{{item.healthNote}}</view>
+                </view>
+              </view>
+              <text class="pb-g-arrow">›</text>
+            </view>
+
+            <view class="pb-g-metrics">
+              <view class="pb-gm">
+                <text class="pb-gm-k">区间新增</text>
+                <text class="pb-gm-v num">{{item.newText}}</text>
+              </view>
+              <view class="pb-gm">
+                <text class="pb-gm-k">老客回流</text>
+                <text class="pb-gm-v emerald num">{{item.returningText}}</text>
+                <text class="pb-gm-s num">占 {{item.returningShareText}}</text>
+              </view>
+              <view class="pb-gm">
+                <text class="pb-gm-k">次留 / 7留</text>
+                <text class="pb-gm-v tone-{{item.d1Tone}} num">{{item.d1Text}}</text>
+                <text class="pb-gm-s num">7留 {{item.d7Text}}</text>
+              </view>
+              <view class="pb-gm">
+                <text class="pb-gm-k">实结流水</text>
+                <text class="pb-gm-v num">{{item.revText}}</text>
+                <text class="pb-gm-s num">{{item.rev100Text}}</text>
+              </view>
+            </view>
+
+            <view wx:if="{{item.adExpText || item.playsText || item.cpsBackflowText}}" class="pb-g-foot num">
+              <text wx:if="{{item.adExpText}}" class="pb-g-chip {{item.adLow ? 'warn' : ''}}">{{item.adExpText}}{{item.adLow ? ' ⚠️' : ''}}</text>
+              <text wx:if="{{item.playsText}}" class="pb-g-chip">{{item.playsText}}</text>
+              <text wx:if="{{item.cpsBackflowText}}" class="pb-g-chip blue">{{item.cpsBackflowText}}</text>
+            </view>
+          </view>
+        </view>
+      </view>
+    </block>
+
+    <!-- ================================================================ -->
+    <!-- BLOCK C: 流量来源结构 + 达人/CPS 只读速报                          -->
+    <!-- ================================================================ -->
+    <block wx:if="{{activeSection === 'all' || activeSection === 'sources'}}">
+      <view class="card pb-card">
+        <view class="sec-head">
+          <view>
+            <view class="sec-title">新增流量来源结构</view>
+            <view class="sec-sub">看清新增从哪里来（搜一搜 / 推荐池 / 复访 / CPS）</view>
+          </view>
+          <text class="sec-badge num">{{hero.totalNewText}} 人</text>
+        </view>
+
+        <view class="pb-src-list">
+          <view class="pb-src-row" wx:for="{{trafficSources}}" wx:key="key">
+            <view class="pb-src-head">
+              <view class="pb-src-name-row">
+                <view class="pb-src-dot" style="background:{{item.color}};"></view>
+                <text class="pb-src-name {{item.highlight ? 'strong' : ''}}">{{item.label}}</text>
+              </view>
+              <view class="pb-src-nums num">
+                <text class="pb-src-cnt">{{item.usersText}}</text>
+                <text class="pb-src-pct">{{item.shareText}}</text>
+              </view>
+            </view>
+            <view class="pb-bar-track sm">
+              <view class="pb-bar-fill" style="width:{{item.barPct}}%;background:{{item.color}};"></view>
+            </view>
+          </view>
+        </view>
+      </view>
+
+      <!-- Read-Only Creator & WeChat CPS Pulse (No Complex Operations) -->
+      <view class="card pb-card">
+        <view class="sec-head">
+          <view>
+            <view class="sec-title">微信 CPS 与达人建联速览</view>
+            <view class="sec-sub">纯只读监控 · 达人回复请回电脑端 GameOS 处理</view>
+          </view>
+          <text wx:if="{{creatorCps.unreadCount > 0}}" class="pill pill-red num">
+            {{creatorCps.unreadCount}} 条未读回复
+          </text>
+          <text wx:else class="pill pill-muted">0 未读</text>
+        </view>
+
+        <view class="pb-cps-grid">
+          <view class="pb-cps-cell">
+            <text class="pb-cps-k">CPS 30天拉新</text>
+            <text class="pb-cps-v num">{{creatorCps.cpsReg30dText}}</text>
+            <text class="pb-cps-s num">服务商 {{creatorCps.cpsFuwuNewText}} · 短视频 {{creatorCps.cpsSvNewText}}</text>
+          </view>
+          <view class="pb-cps-cell">
+            <text class="pb-cps-k">CPS 30天回流</text>
+            <text class="pb-cps-v emerald num">{{creatorCps.cpsBackflow30dText}}</text>
+            <text class="pb-cps-s num">实结 {{creatorCps.cpsRev30dText}}</text>
+          </view>
+          <view class="pb-cps-cell">
+            <text class="pb-cps-k">达人已私信</text>
+            <text class="pb-cps-v blue num">{{creatorCps.dmSentText}}</text>
+            <text class="pb-cps-s num">今日 {{creatorCps.todayDmSentText}} · 排队 {{creatorCps.dmQueuedCount}}</text>
+          </view>
+          <view class="pb-cps-cell">
+            <text class="pb-cps-k">达人已回复</text>
+            <text class="pb-cps-v {{creatorCps.repliedCount > 0 ? 'purple' : ''}} num">{{creatorCps.repliedCount}}</text>
+            <text class="pb-cps-s num">总资产 {{creatorCps.realCreatorsText}} · 出片 {{creatorCps.publishedCount}}</text>
+          </view>
+        </view>
+
+        <view wx:if="{{creatorCps.topCpsGames.length}}" class="pb-cps-list">
+          <view class="pb-cps-list-head">
+            <text>CPS 30天出单游戏</text>
+            <text>拉新 / 回流 / 实结</text>
+          </view>
+          <view class="pb-cps-row" wx:for="{{creatorCps.topCpsGames}}" wx:key="gameKey">
+            <view class="pb-cps-gname">
+              <text>{{item.name}}</text>
+              <text class="pb-cps-pct num">佣金 {{item.svPctText}}</text>
+            </view>
+            <view class="pb-cps-gnums num">
+              <text>+{{item.regText}}</text>
+              <text class="emerald">回{{item.backflowText}}</text>
+              <text class="strong">{{item.revText}}</text>
+            </view>
+          </view>
+        </view>
+      </view>
+    </block>
+  </block>
+</view>

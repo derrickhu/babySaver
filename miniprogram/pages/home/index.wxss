@@ -1170,3 +1170,105 @@
   color: #2563EB;
   flex-shrink: 0;
 }
+
+/* Home Executive Publishing Exposure & Backflow Pulse Card */
+.h-pub-card {
+  padding: 22rpx 24rpx 20rpx;
+  border-color: rgba(15, 23, 42, 0.12);
+  background: linear-gradient(145deg, #0F172A 0%, #172554 62%, #1E3A8A 100%);
+  color: #FFFFFF;
+  box-shadow: 0 12rpx 28rpx rgba(15, 23, 42, 0.18);
+}
+
+.h-pub-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+
+.h-pub-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  flex-wrap: wrap;
+}
+
+.h-pub-dot {
+  width: 12rpx;
+  height: 12rpx;
+  border-radius: 50%;
+  background: #34D399;
+  box-shadow: 0 0 10rpx rgba(52, 211, 153, 0.85);
+}
+
+.h-pub-title {
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #FFFFFF;
+}
+
+.h-pub-card .pill-blue {
+  background: rgba(96, 165, 250, 0.22);
+  color: #BFDBFE;
+}
+
+.h-pub-card .pill-red {
+  background: rgba(244, 63, 94, 0.28);
+  color: #FECDD3;
+}
+
+.h-pub-go {
+  font-size: 23rpx;
+  font-weight: 700;
+  color: #93C5FD;
+  flex-shrink: 0;
+}
+
+.h-pub-grid {
+  margin-top: 16rpx;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10rpx;
+}
+
+.h-pub-cell {
+  padding: 12rpx 10rpx;
+  border-radius: 16rpx;
+  background: rgba(15, 23, 42, 0.42);
+  border: 1rpx solid rgba(255, 255, 255, 0.1);
+  display: flex;
+  flex-direction: column;
+}
+
+.h-pub-k {
+  font-size: 20rpx;
+  color: rgba(203, 213, 225, 0.82);
+}
+
+.h-pub-v {
+  margin-top: 4rpx;
+  font-size: 31rpx;
+  font-weight: 800;
+  color: #FFFFFF;
+  line-height: 1.15;
+}
+
+.h-pub-v.emerald, .h-pub-v.tone-good { color: #34D399; }
+.h-pub-v.tone-warn { color: #FBBF24; }
+.h-pub-v.tone-bad { color: #FDA4AF; }
+
+.h-pub-s {
+  margin-top: 3rpx;
+  font-size: 19rpx;
+  color: rgba(148, 163, 184, 0.9);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.h-pub-loading {
+  margin-top: 12rpx;
+  font-size: 22rpx;
+  color: rgba(203, 213, 225, 0.78);
+}

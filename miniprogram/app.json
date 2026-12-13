@@ -6,7 +6,8 @@
     "pages/releases/index",
     "pages/gm/index",
     "pages/release-detail/index",
-    "pages/feedback/index"
+    "pages/feedback/index",
+    "pages/publishing/index"
   ],
   "window": {
     "navigationBarBackgroundColor": "#0F172A",
