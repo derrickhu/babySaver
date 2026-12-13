@@ -121,9 +121,9 @@ function buildPublishingViewModel(raw, opts) {
     dyRevText: `¥${formatYuan(hero.douyin_revenue_cny || 0)}`,
   }
 
-  const maxPlatformPlays = Math.max(
+  const maxPlatformPlays = (exp.platforms || []).reduce(
+    (acc, p) => Math.max(acc, Number(p.plays || 0)),
     1,
-    ...(exp.platforms || []).map((p) => Number(p.plays || 0)),
   )
   const platforms = (exp.platforms || []).map((p) => {
     const style = PLATFORM_STYLE[p.platform] || {
@@ -262,9 +262,9 @@ function buildPublishingViewModel(raw, opts) {
     }
   })
 
-  const maxSourceUsers = Math.max(
+  const maxSourceUsers = (data.traffic_sources || []).reduce(
+    (acc, s) => Math.max(acc, Number(s.new_users || 0)),
     1,
-    ...(data.traffic_sources || []).map((s) => Number(s.new_users || 0)),
   )
   const trafficSources = (data.traffic_sources || []).map((s) => ({
     key: s.key,
