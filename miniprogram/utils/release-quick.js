@@ -150,9 +150,10 @@ function resolvePlatformReleaseState(row, platform) {
     (latestStage === 'trial_uploaded' || latestStage === 'trial_verified' || (isDy && latestStage === 'rejected')),
   )
 
+  const liveAuditVersion = (live.audit_status && live.audit_status.audit_version) || ''
   const auditVersion =
     (activeAudit && activeAudit.version) ||
-    (live.audit_status && live.audit_status.audit_version) ||
+    liveAuditVersion ||
     (isInAudit || isReadyPublish ? (effective && effective.version) || '' : '')
   const latestVersion = (latest && latest.version) || live.exp_version || ''
   const hasNewerTrial = Boolean(
@@ -167,10 +168,27 @@ function resolvePlatformReleaseState(row, platform) {
   const caps = !isDy ? resolveWxCapabilities(row.wx_capabilities) : null
   const capability = caps && (isReadyPublish ? caps.publish : isInAudit ? caps.audit : canQuickSubmit ? caps.submit : caps.draft)
   const drafts = !isDy && row.wx_mp_session && row.wx_mp_session.draft_versions
+
   // 实时审核版本若与本地记录不符，不能将审核版本号配上另一个版本的写入 ID。
-  const liveAuditVersion = live.audit_status && live.audit_status.audit_version
-  const matchesAudit = isDy || ((!liveAuditVersion || liveAuditVersion === auditVersion) &&
-    (!auditVersion || (effective && effective.version === auditVersion)))
+  let matchedAudit = null
+  if (isDy) {
+    matchedAudit = effective
+  } else if (activeAudit && !activeAudit.wx_build_conflict && (!liveAuditVersion || activeAudit.version === liveAuditVersion)) {
+    matchedAudit = activeAudit
+  } else if (latest && !latest.wx_build_conflict && (!liveAuditVersion || latest.version === liveAuditVersion) &&
+      (latestStage === 'audit_approved' || latestStage === 'gray_releasing' || liveAuditStatus === 0)) {
+    matchedAudit = latest
+  }
+  const activeReleaseId = (matchedAudit && matchedAudit.id) || 0
+  const activeVersion = (matchedAudit && matchedAudit.version) || auditVersion || latestVersion
+  const activeDesc = (matchedAudit && matchedAudit.description) || (effective && effective.description) || ''
+  const activeBuildId = (matchedAudit && matchedAudit.build_id) || ''
+  const needsQaOnPublish = Boolean(
+    !isDy &&
+    isReadyPublish &&
+    matchedAudit &&
+    (matchedAudit.stage !== 'audit_approved' || matchedAudit.qa_status !== 'approved'),
+  )
 
   return {
     live,
@@ -190,8 +208,11 @@ function resolvePlatformReleaseState(row, platform) {
     submitReleaseId: (latest && latest.id) || 0,
     submitVersion: latestVersion,
     submitDesc: (latest && latest.description) || '',
-    activeReleaseId: (matchesAudit && effective && effective.id) || 0,
-    activeVersion: (effective && effective.version) || latestVersion,
+    activeReleaseId,
+    activeVersion,
+    activeDesc,
+    activeBuildId,
+    needsQaOnPublish,
     capability,
     capabilityText: capability ? `${capability.name}：${capability.label}` : '',
     mpDraftCount: Array.isArray(drafts) ? drafts.length : 0,
@@ -201,19 +222,49 @@ function resolvePlatformReleaseState(row, platform) {
 function runQuickAction(modal, row, ds, platform, action) {
   if (!modal || !row) return
   const state = resolvePlatformReleaseState(row, platform)
+  const targetBuildId = action === 'submit'
+    ? ((state.latest && state.latest.build_id) || undefined)
+    : (state.activeBuildId || (state.effective && state.effective.build_id) || undefined)
   const opts = {
-    platform, gameKey: row.game_key, displayName: row.display_name || ds.name || row.game_key,
-    releaseId: Number(ds.id), version: ds.ver, capability: state.capability,
-    buildId: (action === 'submit' ? state.latest : state.effective)?.build_id,
+    platform,
+    gameKey: row.game_key,
+    displayName: row.display_name || ds.name || row.game_key,
+    releaseId: Number(ds.id),
+    version: ds.ver,
+    capability: state.capability,
+    buildId: targetBuildId,
   }
-  if (action === 'audit') return modal.refreshProgress(row.game_key, platform, state.capability)
+  if (action === 'audit') {
+    const interactive = Boolean(ds && (ds.interactive === '1' || ds.interactive === true))
+    return modal.refreshProgress(row.game_key, platform, state.capability, interactive)
+  }
   if (action === 'submit' && state.canQuickSubmit && opts.releaseId === Number(state.submitReleaseId) &&
       opts.version === state.submitVersion) {
     return modal.submitQuickAudit(Object.assign(opts, { description: state.submitDesc }))
   }
-  if (action === 'publish' && state.isReadyPublish && opts.releaseId === Number(state.activeReleaseId) &&
-      opts.version === state.activeVersion && (platform === 'douyin' || !state.hasNewerTrial)) {
-    return modal.publishFull(opts)
+  if (action === 'publish' && state.isReadyPublish) {
+    if (platform === 'wechat' && state.capability && state.capability.blocked) {
+      return openWxHelper()
+    }
+    if (state.activeReleaseId && opts.releaseId === Number(state.activeReleaseId) &&
+        opts.version === state.activeVersion) {
+      return modal.publishFull(Object.assign(opts, {
+        onlineVersion: state.onlineVersion,
+        hasNewerTrial: state.hasNewerTrial,
+        latestVersion: state.latestVersion,
+        needsQaOnPublish: state.needsQaOnPublish,
+      }))
+    }
+    if (platform === 'wechat' && !state.activeReleaseId) {
+      return wx.showModal({
+        title: `微信已过审 v${state.auditVersion || opts.version || ''}`,
+        content: '该过审版本未在本系统登记对应构建记录，请点击「去微信办理」在微信官方助手发布外网，返回后刷新即可。',
+        confirmText: '去微信办理',
+        success(m) {
+          if (m.confirm) openWxHelper()
+        },
+      })
+    }
   }
   wx.showToast({ title: '请到详情核对最新版本', icon: 'none' })
 }

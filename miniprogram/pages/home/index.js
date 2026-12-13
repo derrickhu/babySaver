@@ -160,6 +160,14 @@ function buildHomeReleaseAlerts(rows, runnerStatus) {
       const platLabel = platform === 'douyin' ? '抖音' : '微信'
       const isWx = platform === 'wechat'
       if (st.isReadyPublish) {
+        const ver = st.auditVersion || st.latestVersion
+        let btnText = '发外网'
+        if (isWx) {
+          if (st.capability && st.capability.blocked) btnText = '去办理'
+          else if (st.capability && st.capability.state === 'verify') btnText = '核验后发'
+          else if (!st.activeReleaseId) btnText = '去微信发'
+          else btnText = '发外网'
+        }
         alerts.push({
           key: `${row.game_key}:${platform}`,
           gameKey: row.game_key,
@@ -167,12 +175,12 @@ function buildHomeReleaseAlerts(rows, runnerStatus) {
           platform,
           platLabel,
           releaseId: st.activeReleaseId || 0,
-          version: st.auditVersion || st.latestVersion,
+          version: ver,
           statusText: '待发外网',
-          elapsedText: '',
+          elapsedText: st.onlineVersion ? `线上 v${st.onlineVersion}` : '',
           tone: 'green',
-          canPublish: Boolean(st.activeReleaseId && (isWx ? !st.hasNewerTrial : dyRunnerOn)),
-          releaseBtnText: !isWx ? '发外网' : st.capability.blocked ? '去办理' : '本人发布',
+          canPublish: Boolean(isWx ? true : (st.activeReleaseId && dyRunnerOn)),
+          releaseBtnText: btnText,
           rank: 0,
         })
       } else if (st.isInAudit) {
@@ -232,8 +240,8 @@ function buildGameReleaseMeta(row, runnerStatus) {
       relSubNote: `微信${ver ? ` v${ver}` : ''} 已过审 · ${wx.capabilityText}${wx.hasNewerTrial ? ` · 新包 v${wx.latestVersion}` : ''}`,
       relPlatform: 'wechat',
       isReadyPublish: true,
-      canQuickRelease: Boolean(wx.activeReleaseId && !wx.hasNewerTrial),
-      releaseBtnText: wx.capability.blocked ? '去办理' : '本人发布',
+      canQuickRelease: true,
+      releaseBtnText: wx.capability.blocked ? '去办理' : wx.capability.state === 'verify' ? '核验后发' : wx.activeReleaseId ? '发外网' : '去微信发',
       activeReleaseId: wx.activeReleaseId || 0,
       activeVersion: ver,
     })
@@ -1244,7 +1252,10 @@ Page({
     this._releaseByGame = byGame
     if (runnerStatus) this._runnerStatus = runnerStatus
     const releaseAlerts = buildHomeReleaseAlerts(rows, this._runnerStatus)
-    const hasReadyPublishAlert = releaseAlerts.some((a) => a.tone === 'green')
+    const readyCnt = releaseAlerts.filter((a) => a.tone === 'green').length
+    const auditCnt = releaseAlerts.filter((a) => a.tone === 'amber').length
+    const hasReadyPublishAlert = readyCnt > 0
+    if (auth.setReleaseBadge) auth.setReleaseBadge(this, readyCnt, auditCnt)
     if (this._raw) {
       this.setData({ releaseAlerts, hasReadyPublishAlert })
       this.refreshView()
@@ -1317,9 +1328,12 @@ Page({
         this._releaseByGame = byGame
         if (cachedRel.runner_status) this._runnerStatus = cachedRel.runner_status
         const cachedAlerts = buildHomeReleaseAlerts(cachedRel.games, this._runnerStatus)
+        const cachedReadyCnt = cachedAlerts.filter((a) => a.tone === 'green').length
+        const cachedAuditCnt = cachedAlerts.filter((a) => a.tone === 'amber').length
+        if (auth.setReleaseBadge) auth.setReleaseBadge(this, cachedReadyCnt, cachedAuditCnt)
         this.setData({
           releaseAlerts: cachedAlerts,
-          hasReadyPublishAlert: cachedAlerts.some((a) => a.tone === 'green'),
+          hasReadyPublishAlert: cachedReadyCnt > 0,
         })
       }
     }

@@ -132,6 +132,11 @@ view, text, scroll-view, input, textarea, button {
   color: #047857;
 }
 
+.pill-emerald-solid {
+  background: #059669;
+  color: #FFFFFF;
+}
+
 .pill-blue {
   background: #EFF6FF;
   color: #1D4ED8;

@@ -306,12 +306,142 @@
 .rd-ready-note {
   padding: 14rpx 18rpx;
   border-radius: 14rpx;
-  background: #F5F3FF;
-  border: 1rpx solid #DDD6FE;
+  background: #ECFDF5;
+  border: 1rpx solid #A7F3D0;
   font-size: 24rpx;
   font-weight: 600;
-  color: #5B21B6;
+  color: #065F46;
   line-height: 1.45;
+}
+
+/* Top Pinned Ready-to-Publish Hero Card */
+.rd-ready-hero {
+  margin-bottom: 18rpx;
+  padding: 24rpx;
+  border-radius: 26rpx;
+  background: linear-gradient(180deg, #ECFDF5 0%, #FFFFFF 100%);
+  border: 2rpx solid #34D399;
+  box-shadow: 0 10rpx 28rpx rgba(5, 150, 105, 0.14);
+}
+
+.rd-ready-hero-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+
+.rd-ready-hero-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+}
+
+.rd-ready-hero-dot {
+  width: 14rpx;
+  height: 14rpx;
+  border-radius: 50%;
+  background: #059669;
+  box-shadow: 0 0 0 6rpx rgba(16, 185, 129, 0.24);
+  flex-shrink: 0;
+}
+
+.rd-ready-hero-title {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #065F46;
+}
+
+.rd-ready-hero-online {
+  font-size: 22rpx;
+  font-weight: 600;
+  color: #047857;
+  padding: 4rpx 14rpx;
+  border-radius: 999rpx;
+  background: #D1FAE5;
+}
+
+.rd-ready-hero-desc {
+  margin-top: 12rpx;
+  font-size: 25rpx;
+  color: #1E293B;
+  line-height: 1.5;
+}
+
+.rd-ready-hero-warn {
+  margin-top: 12rpx;
+  padding: 10rpx 14rpx;
+  border-radius: 12rpx;
+  background: #FFFBEB;
+  border: 1rpx solid #FDE68A;
+  font-size: 22rpx;
+  font-weight: 600;
+  color: #92400E;
+}
+
+.rd-ready-hero-acts {
+  margin-top: 18rpx;
+}
+
+.rd-ready-hero-subact {
+  margin-top: 14rpx;
+  text-align: center;
+  font-size: 23rpx;
+  font-weight: 600;
+  color: #475569;
+  padding: 6rpx 0;
+}
+
+.rd-audit-hero {
+  margin-bottom: 18rpx;
+  padding: 22rpx 24rpx;
+  border-radius: 24rpx;
+  background: linear-gradient(180deg, #FFFBEB 0%, #FFFFFF 100%);
+  border: 1.5rpx solid #FCD34D;
+}
+
+.rd-audit-hero-head {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+}
+
+.rd-audit-hero-dot {
+  width: 14rpx;
+  height: 14rpx;
+  border-radius: 50%;
+  background: #D97706;
+  box-shadow: 0 0 0 5rpx rgba(217, 119, 6, 0.2);
+}
+
+.rd-audit-hero-title {
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #92400E;
+}
+
+.rd-audit-hero-time {
+  margin-left: auto;
+  font-size: 22rpx;
+  font-weight: 600;
+  color: #B45309;
+}
+
+.rd-rel-card.is-ready {
+  border: 2rpx solid #34D399;
+  background: linear-gradient(180deg, #F0FDF4 0%, #FFFFFF 36%);
+}
+
+.rd-cap-chevron {
+  flex-shrink: 0;
+  font-size: 23rpx;
+  font-weight: 600;
+  color: #2563EB;
+}
+
+.rd-mp-verify-row {
+  margin-top: 14rpx;
+  display: flex;
 }
 
 .rd-audit-note {

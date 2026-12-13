@@ -2,6 +2,8 @@ Component({
   data: {
     selected: 0,
     hidden: false,
+    releaseReadyCount: 0,
+    releaseAuditCount: 0,
     list: [
       { pagePath: '/pages/home/index', text: '总览', icon: 'home' },
       { pagePath: '/pages/dashboard/index', text: '大盘', icon: 'dash' },

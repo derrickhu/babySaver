@@ -18,7 +18,7 @@
         bindtap="onSwitchPlatform"
       >
         <text>微信 ({{wechatCount}})</text>
-        <text wx:if="{{wechatReadyCount > 0}}" class="r-plat-badge purple">{{wechatReadyCount}}</text>
+        <text wx:if="{{wechatReadyCount > 0}}" class="r-plat-badge green">{{wechatReadyCount}}</text>
         <text wx:elif="{{wechatAuditCount > 0}}" class="r-plat-badge amber">{{wechatAuditCount}}</text>
       </view>
       <view
@@ -27,7 +27,7 @@
         bindtap="onSwitchPlatform"
       >
         <text>抖音 ({{douyinCount}})</text>
-        <text wx:if="{{douyinReadyCount > 0}}" class="r-plat-badge purple">{{douyinReadyCount}}</text>
+        <text wx:if="{{douyinReadyCount > 0}}" class="r-plat-badge green">{{douyinReadyCount}}</text>
         <text wx:elif="{{douyinAuditCount > 0}}" class="r-plat-badge amber">{{douyinAuditCount}}</text>
       </view>
     </view>
@@ -51,24 +51,47 @@
     <text class="r-job-banner-go">查看 ›</text>
   </view>
 
-  <!-- Top Action Alerts: 待发外网 & 审核中 -->
-  <view wx:if="{{readyPublishList.length}}" class="r-alert-card purple">
-    <view class="r-alert-head">
-      <text class="r-alert-title purple">待发外网 ({{readyPublishList.length}})</text>
-      <text class="r-alert-sub">点游戏核对版本后办理</text>
+  <!-- Top Action Center: 待发外网（置顶一键直发） -->
+  <view wx:if="{{readyPublishList.length}}" class="r-ready-panel">
+    <view class="r-ready-head">
+      <view class="r-ready-title-wrap">
+        <view class="r-ready-dot"></view>
+        <text class="r-ready-title">待发外网 · 可立即上线</text>
+        <text class="r-ready-cnt num">{{readyPublishList.length}}</text>
+      </view>
+      <text class="r-ready-sub">点右侧一键发布</text>
     </view>
-    <view class="r-alert-chips">
+    <view class="r-ready-list">
       <view
-        class="r-alert-chip purple"
+        class="r-ready-row"
         wx:for="{{readyPublishList}}"
         wx:key="game_key"
-        hover-class="tap-scale"
+        hover-class="tap-fade"
         data-key="{{item.game_key}}"
         bindtap="openDetail"
       >
-        <text class="r-alert-cname">{{item.display_name}}</text>
-        <text wx:if="{{item.version}}" class="r-alert-cver num">v{{item.version}}</text>
-        <text class="r-alert-cgo">›</text>
+        <image wx:if="{{item.icon}}" class="r-ready-ico" src="{{item.icon}}" mode="aspectFill" />
+        <view wx:else class="r-ready-ico mono">{{item.mark}}</view>
+        <view class="r-ready-info">
+          <view class="r-ready-name-row">
+            <text class="r-ready-name">{{item.display_name}}</text>
+            <text wx:if="{{item.version}}" class="r-ready-ver num">v{{item.version}}</text>
+          </view>
+          <view class="r-ready-meta num">
+            <text wx:if="{{item.onlineVersion}}">替换线上 v{{item.onlineVersion}}</text>
+            <text wx:else>首次发布外网</text>
+            <text wx:if="{{item.hasNewerTrial && item.latestVersion}}" class="r-ready-trial"> · 新体验 v{{item.latestVersion}}</text>
+          </view>
+        </view>
+        <view
+          class="r-ready-btn"
+          hover-class="tap-scale"
+          data-id="{{item.activeReleaseId}}"
+          data-key="{{item.game_key}}"
+          data-name="{{item.display_name}}"
+          data-ver="{{item.activeVersion}}"
+          catchtap="onQuickPublish"
+        >{{item.btnText}}</view>
       </view>
     </view>
   </view>
@@ -95,8 +118,20 @@
     </view>
   </view>
 
-  <!-- Search -->
+  <!-- Status Filter Chips & Search -->
   <view class="r-toolbar">
+    <scroll-view wx:if="{{filterChips.length > 1}}" scroll-x="{{true}}" class="r-chips-scroll">
+      <view class="r-chips">
+        <view
+          wx:for="{{filterChips}}"
+          wx:key="key"
+          class="r-chip tone-{{item.tone}} {{statusFilter === item.key ? 'on' : ''}}"
+          hover-class="tap-scale"
+          data-f="{{item.key}}"
+          bindtap="onSelectStatusFilter"
+        >{{item.label}} <text class="r-chip-cnt num">{{item.count}}</text></view>
+      </view>
+    </scroll-view>
     <view class="r-search">
       <text class="r-search-ico">⌕</text>
       <input
@@ -142,7 +177,7 @@
         <view class="r-info">
           <view class="r-name-row">
             <text class="r-name">{{item.display_name}}</text>
-            <text wx:if="{{item.badgeText}}" class="pill pill-{{item.badgeTone}}">{{item.badgeText}}</text>
+            <text wx:if="{{item.badgeText}}" class="pill {{item.isReadyPublish ? 'pill-emerald-solid' : 'pill-' + item.badgeTone}}">{{item.badgeText}}</text>
           </view>
           <view class="r-meta">
             <text>{{item.subText}}</text>
@@ -257,7 +292,7 @@
           data-ver="{{item.activeVersion}}"
           data-key="{{item.game_key}}"
           bindtap="onQuickPublish"
-        >{{item.capability.blocked ? '去办理' : '本人发布'}}</view>
+        >{{item.publishBtnText}}</view>
         <view
           class="r-act manage"
           hover-class="tap-scale"
@@ -324,5 +359,5 @@
     id="jobModal"
     bindbannerchange="onJobBannerChange"
     binddone="onQuickJobDone"
-  />
+  ></release-job-modal>
 </view>

@@ -70,31 +70,82 @@
       <view class="btn btn-sm btn-blue" hover-class="tap-scale" bindtap="onRefresh">重检</view>
     </view>
 
+    <!-- Pinned Top Hero CTA: 待发外网（首屏直达，免翻找） -->
+    <view wx:if="{{readyBanner}}" class="rd-ready-hero">
+      <view class="rd-ready-hero-head">
+        <view class="rd-ready-hero-title-wrap">
+          <view class="rd-ready-hero-dot"></view>
+          <text class="rd-ready-hero-title">过审待发外网 · v{{readyBanner.version}}</text>
+        </view>
+        <text wx:if="{{readyBanner.onlineVersion}}" class="rd-ready-hero-online num">线上 v{{readyBanner.onlineVersion}}</text>
+      </view>
+      <view wx:if="{{readyBanner.description}}" class="rd-ready-hero-desc">{{readyBanner.description}}</view>
+      <view wx:if="{{readyBanner.hasNewerTrial && readyBanner.latestVersion}}" class="rd-ready-hero-warn">
+        体验服另有更新包 v{{readyBanner.latestVersion}}，本次发布已过审的 v{{readyBanner.version}}
+      </view>
+      <view class="rd-ready-hero-acts">
+        <view
+          class="btn btn-block btn-emerald-solid"
+          hover-class="tap-scale"
+          data-id="{{readyBanner.id}}"
+          data-ver="{{readyBanner.version}}"
+          bindtap="onPublishFull"
+        >{{readyBanner.btnText}}</view>
+        <view
+          wx:if="{{platform === 'wechat' && readyBanner.id}}"
+          class="rd-ready-hero-subact"
+          hover-class="tap-fade"
+          data-id="{{readyBanner.id}}"
+          data-ver="{{readyBanner.version}}"
+          data-intent="register"
+          bindtap="onPublishFull"
+        >已在微信发布？点此登记待核验</view>
+      </view>
+    </view>
+
+    <!-- Pinned Top Audit Banner: 审核中 -->
+    <view wx:elif="{{inAuditBanner}}" class="rd-audit-hero">
+      <view class="rd-audit-hero-head">
+        <view class="rd-audit-hero-dot"></view>
+        <text class="rd-audit-hero-title">审核中 · v{{inAuditBanner.version}}</text>
+        <text wx:if="{{inAuditBanner.elapsedText}}" class="rd-audit-hero-time">{{inAuditBanner.elapsedText}}</text>
+      </view>
+      <view class="rd-rel-acts">
+        <view class="btn btn-sm btn-primary rd-act-grow" hover-class="tap-scale" bindtap="onRunnerSync">{{inAuditBanner.blocked ? '刷新记录' : '查审核进度'}}</view>
+        <view wx:if="{{platform === 'wechat'}}" class="btn btn-sm btn-ghost rd-act-grow" hover-class="tap-scale" bindtap="openWxHelperDirect">去微信查看</view>
+      </view>
+    </view>
+
+    <!-- Compact Collapsible WeChat Capability Strip -->
     <view wx:if="{{platform === 'wechat'}}" class="card-tight rd-mp-card">
-      <view class="rd-mp-head">
+      <view class="rd-mp-head" hover-class="tap-fade" bindtap="toggleCaps">
         <view class="rd-mp-copy">
-          <view class="rd-mp-title">微信发版能力</view>
-          <view class="rd-mp-sub">发布需本人确认，返回后仅刷新进度。</view>
+          <view class="rd-mp-title">微信状态 · <text class="rd-state-{{capabilities.publish.state}}">发布{{capabilities.publish.label}}</text> · <text class="rd-state-{{capabilities.audit.state}}">查审{{capabilities.audit.label}}</text></view>
+          <view class="rd-mp-sub">{{capsExpanded ? '点击收起详细能力与草稿' : '点击展开 4 项能力明细与开发草稿'}}</view>
         </view>
-        <view class="rd-mp-btn primary" hover-class="tap-scale" bindtap="onRefresh">刷新状态</view>
+        <text class="rd-cap-chevron">{{capsExpanded ? '收起 ▴' : '明细 ▾'}}</text>
       </view>
-      <view class="rd-caps">
-        <view class="rd-cap" wx:for="{{capabilityList}}" wx:key="key">
-          <view class="rd-mp-title">{{item.name}} · <text class="rd-state-{{item.state}}">{{item.label}}</text></view>
-          <view wx:if="{{item.reason && item.reason !== item.label}}" class="rd-mp-sub">{{item.reason}}</view>
-          <view wx:if="{{item.time}}" class="rd-mp-sub">{{item.time}} 检查</view>
-        </view>
+      <view wx:if="{{capabilities.audit.state === 'verify'}}" class="rd-mp-verify-row">
+        <view class="btn btn-sm btn-blue rd-act-grow" hover-class="tap-scale" bindtap="onVerifyAudit">本人核验微信审核状态</view>
       </view>
-      <view wx:if="{{capabilities.audit.state === 'verify'}}" class="btn btn-sm btn-ghost" bindtap="onVerifyAudit">本人核验微信审核状态</view>
-      <view wx:if="{{drafts.length}}" class="rd-mp-drafts">
-        <view class="rd-mp-drafts-k">最近记录的开发草稿 ({{drafts.length}})</view>
-        <view class="rd-mp-draft-list">
-          <view class="rd-mp-draft-chip" wx:for="{{drafts}}" wx:key="version">
-            <text class="rd-mp-draft-ver num">v{{item.version}}</text>
-            <text wx:if="{{item.desc}}" class="rd-mp-draft-desc">{{item.desc}}</text>
+      <block wx:if="{{capsExpanded}}">
+        <view class="rd-caps">
+          <view class="rd-cap" wx:for="{{capabilityList}}" wx:key="key">
+            <view class="rd-mp-title">{{item.name}} · <text class="rd-state-{{item.state}}">{{item.label}}</text></view>
+            <view wx:if="{{item.reason && item.reason !== item.label}}" class="rd-mp-sub">{{item.reason}}</view>
+            <view wx:if="{{item.time}}" class="rd-mp-sub">{{item.time}} 检查</view>
           </view>
         </view>
-      </view>
+        <view wx:if="{{drafts.length}}" class="rd-mp-drafts">
+          <view class="rd-mp-drafts-k">最近记录的开发草稿 ({{drafts.length}})</view>
+          <view class="rd-mp-draft-list">
+            <view class="rd-mp-draft-chip" wx:for="{{drafts}}" wx:key="version">
+              <text class="rd-mp-draft-ver num">v{{item.version}}</text>
+              <text wx:if="{{item.desc}}" class="rd-mp-draft-desc">{{item.desc}}</text>
+            </view>
+          </view>
+        </view>
+      </block>
     </view>
 
     <!-- 2-Tab Switch: 发布 | 历史 -->
@@ -110,11 +161,11 @@
       </view>
 
       <view wx:else class="rd-rel-list">
-        <view class="card rd-rel-card" wx:for="{{releases}}" wx:key="id">
+        <view class="card rd-rel-card {{item.canPublish ? 'is-ready' : ''}}" wx:for="{{releases}}" wx:key="id">
           <view class="rd-rel-top">
             <view class="rd-rel-ver-wrap">
               <text class="rd-rel-ver num">v{{item.version}}</text>
-              <text class="pill pill-{{item.stageTone}}">{{item.stageText}}</text>
+              <text class="pill {{item.canPublish ? 'pill-emerald-solid' : 'pill-' + item.stageTone}}">{{item.stageText}}</text>
             </view>
             <text class="rd-rel-time">{{item.timeText}}</text>
           </view>
@@ -289,5 +340,5 @@
     </view>
   </view>
 
-  <release-job-modal id="jobModal" bindbannerchange="onJobBannerChange" binddone="onRefresh" />
+  <release-job-modal id="jobModal" bindbannerchange="onJobBannerChange" binddone="onRefresh"></release-job-modal>
 </view>

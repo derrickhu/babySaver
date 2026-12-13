@@ -537,3 +537,198 @@ test('release-job-modal resumes immediately on wx.onAppShow and jumps from await
     global.wx = prevWx
   }
 })
+
+test('外部微信后台过审且存在更新体验版（别捞水果 hotpot 场景）：列表置顶直发、详情置顶过审版、发布携带 auto_approve_qa', async (t) => {
+  const { calls, makeModal, makePage } = harness(t)
+  const modal = makeModal()
+  const home = makePage('home', modal)
+  const list = makePage('releases', modal)
+  const detail = makePage('release-detail', modal)
+
+  const hotpotRow = {
+    game_key: 'hotpot',
+    display_name: '别捞水果',
+    wechat_live: {
+      online_version: '1.0.43',
+      exp_version: '1.0.58',
+      audit_status: { status: 0, status_text: '过审待发外网', audit_version: '1.0.52' },
+    },
+    latest_release: {
+      id: 307,
+      version: '1.0.58',
+      stage: 'trial_uploaded',
+      qa_status: 'pending',
+      description: 'newer dev build',
+      updated_at: Date.now() - 10 * 60000,
+    },
+    active_audit_release: {
+      id: 296,
+      version: '1.0.52',
+      stage: 'trial_uploaded',
+      qa_status: 'pending',
+      description: 'mp submitted build',
+      updated_at: Date.now() - 2 * 3600000,
+    },
+    wx_capabilities: {
+      draft: { state: 'available', label: '可读取' },
+      submit: { state: 'confirm', label: '需本人确认' },
+      audit: { state: 'available', label: '已核验' },
+      publish: { state: 'confirm', label: '需本人确认' },
+    },
+  }
+
+  const st = resolvePlatformReleaseState(hotpotRow, 'wechat')
+  assert.equal(st.isReadyPublish, true)
+  assert.equal(st.auditVersion, '1.0.52')
+  assert.equal(st.activeReleaseId, 296)
+  assert.equal(st.hasNewerTrial, true)
+  assert.equal(st.needsQaOnPublish, true)
+
+  // 1. 首页动态条可见且可直接点击发外网
+  home.applyReleaseOverview([hotpotRow], { wechat_online: true })
+  assert.equal(home.data.hasReadyPublishAlert, true)
+  assert.equal(home.data.releaseAlerts.length, 1)
+  assert.equal(home.data.releaseAlerts[0].canPublish, true)
+  assert.equal(home.data.releaseAlerts[0].releaseId, 296)
+  assert.equal(home.data.releaseAlerts[0].version, '1.0.52')
+
+  // 2. 版本列表顶部「待发外网 · 可立即上线」直发专区 + 卡片按钮均可见且可点击
+  list.rebuildView('wechat', [hotpotRow], { wechat_online: true }, '')
+  assert.equal(list.data.readyPublishList.length, 1)
+  assert.equal(list.data.readyPublishList[0].activeReleaseId, 296)
+  assert.equal(list.data.readyPublishList[0].version, '1.0.52')
+  assert.equal(list.data.readyPublishList[0].onlineVersion, '1.0.43')
+  assert.equal(list.data.readyPublishList[0].hasNewerTrial, true)
+  assert.equal(list.data.items[0].canPublish, true)
+  assert.equal(list.data.items[0].badgeTone, 'green')
+
+  // 点击顶部直发按钮 -> 弹出本人确认并携带新体验版/验收提示 -> 确认后携带 auto_approve_qa: true
+  list.onQuickPublish(event({ key: 'hotpot', id: 296, ver: '1.0.52', platform: 'wechat' }))
+  const prompt = calls.prompts.pop()
+  assert.match(prompt.title, /本人确认/)
+  assert.match(prompt.content, /别捞水果 v1\.0\.52/)
+  assert.match(prompt.content, /1\.0\.43/)
+  assert.match(prompt.content, /1\.0\.58/)
+  assert.match(prompt.content, /体验验收/)
+  prompt.success({ confirm: true })
+  await settle()
+  assert.equal(calls.posts[0].path, '/api/manage/releases/296/publish')
+  assert.equal(calls.posts[0].body.confirm_publish, true)
+  assert.equal(calls.posts[0].body.auto_approve_qa, true)
+
+  // 3. 详情页：即使 v1.0.52 排在历史第 7 条，也必须置顶展示并呈现顶部 readyBanner + 默认折叠能力条
+  const sevenReleases = [
+    { id: 307, version: '1.0.58', stage: 'trial_uploaded', qa_status: 'pending' },
+    { id: 306, version: '1.0.57', stage: 'trial_uploaded', qa_status: 'pending' },
+    { id: 305, version: '1.0.56', stage: 'trial_uploaded', qa_status: 'pending' },
+    { id: 304, version: '1.0.55', stage: 'trial_uploaded', qa_status: 'pending' },
+    { id: 303, version: '1.0.54', stage: 'trial_uploaded', qa_status: 'pending' },
+    { id: 302, version: '1.0.53', stage: 'trial_uploaded', qa_status: 'pending' },
+    { id: 296, version: '1.0.52', stage: 'trial_uploaded', qa_status: 'pending', description: 'mp submitted' },
+    { id: 290, version: '1.0.43', stage: 'released', qa_status: 'approved' },
+  ]
+  detail.onLoad({ gameKey: 'hotpot' })
+  calls.getResult = {
+    ok: true,
+    game: hotpotRow,
+    wechat_live: hotpotRow.wechat_live,
+    wx_capabilities: hotpotRow.wx_capabilities,
+    releases: sevenReleases,
+  }
+  await detail.load()
+  assert.equal(detail.data.capsExpanded, false)
+  assert.equal(detail.data.capabilityList.length, 4)
+  detail.toggleCaps()
+  assert.equal(detail.data.capsExpanded, true)
+  assert.ok(detail.data.readyBanner)
+  assert.equal(detail.data.readyBanner.id, 296)
+  assert.equal(detail.data.readyBanner.version, '1.0.52')
+  assert.equal(detail.data.readyBanner.needsQaOnPublish, true)
+  assert.equal(detail.data.releases[0].id, 296)
+  assert.equal(detail.data.releases[0].canPublish, true)
+  assert.equal(detail.data.releases[0].historical, false)
+  assert.equal(detail.data.releases[0].stageText, '待发外网')
+})
+
+test('外部微信过审且存在更高版本号旧包（无尽纹章 wujin_wenzhang 场景）：不误标历史版本，直接可发外网', async (t) => {
+  const { calls, makeModal, makePage } = harness(t)
+  const modal = makeModal()
+  const detail = makePage('release-detail', modal)
+  const wujinRow = {
+    game_key: 'wujin_wenzhang',
+    display_name: '无尽纹章',
+    wechat_live: {
+      online_version: '1.0.17',
+      exp_version: '1.0.7',
+      audit_status: { status: 0, status_text: '过审待发外网', audit_version: '1.0.7' },
+    },
+    wx_capabilities: { publish: { state: 'confirm', label: '需本人确认' } },
+  }
+  detail.onLoad({ gameKey: 'wujin_wenzhang' })
+  calls.getResult = {
+    ok: true,
+    game: wujinRow,
+    wechat_live: wujinRow.wechat_live,
+    wx_capabilities: wujinRow.wx_capabilities,
+    releases: [
+      { id: 243, version: '1.1.0', stage: 'trial_uploaded', qa_status: 'pending' },
+      { id: 270, version: '1.0.7', stage: 'trial_uploaded', qa_status: 'pending', description: 'approved build' },
+    ],
+  }
+  await detail.load()
+  assert.ok(detail.data.readyBanner)
+  assert.equal(detail.data.readyBanner.id, 270)
+  assert.equal(detail.data.readyBanner.version, '1.0.7')
+  assert.equal(detail.data.releases[0].id, 270)
+  assert.equal(detail.data.releases[0].historical, false)
+  assert.equal(detail.data.releases[0].canPublish, true)
+})
+
+test('版本列表状态筛选（全部/待发外网/审核中/待提审/已上线）与底部红点同步', (t) => {
+  const { makeModal, makePage } = harness(t)
+  const list = makePage('releases', makeModal())
+  let tabBadge = null
+  list.getTabBar = () => ({ setData: (d) => { tabBadge = d } })
+  const rows = [
+    {
+      game_key: 'g_ready',
+      display_name: '水果',
+      wechat_live: { online_version: '1.0.1', audit_status: { status: 0, audit_version: '1.0.2' } },
+      active_audit_release: { id: 1, version: '1.0.2', stage: 'audit_approved' },
+      wx_capabilities: { publish: { state: 'confirm' } },
+    },
+    {
+      game_key: 'g_audit',
+      display_name: '灵宠',
+      wechat_live: { online_version: '2.0.0', audit_status: { status: 2, audit_version: '2.0.1' } },
+      active_audit_release: { id: 2, version: '2.0.1', stage: 'audit_submitted' },
+    },
+    {
+      game_key: 'g_submit',
+      display_name: '宋江',
+      wechat_live: { online_version: '1.0.0', exp_version: '1.0.3' },
+      latest_release: { id: 3, version: '1.0.3', stage: 'trial_uploaded' },
+    },
+    {
+      game_key: 'g_live',
+      display_name: '花花',
+      wechat_live: { online_version: '1.5.0' },
+      latest_release: { id: 4, version: '1.5.0', stage: 'released' },
+    },
+  ]
+  list.rebuildView('wechat', rows, { wechat_online: true }, '')
+  assert.equal(list.data.items.length, 4)
+  assert.equal(tabBadge.releaseReadyCount, 1)
+  assert.equal(tabBadge.releaseAuditCount, 1)
+
+  list.onSelectStatusFilter(event({ f: 'ready' }))
+  assert.deepEqual(list.data.filteredItems.map((x) => x.game_key), ['g_ready'])
+  list.onSelectStatusFilter(event({ f: 'audit' }))
+  assert.deepEqual(list.data.filteredItems.map((x) => x.game_key), ['g_audit'])
+  list.onSelectStatusFilter(event({ f: 'submit' }))
+  assert.deepEqual(list.data.filteredItems.map((x) => x.game_key), ['g_submit'])
+  list.onSelectStatusFilter(event({ f: 'live' }))
+  assert.deepEqual(list.data.filteredItems.map((x) => x.game_key), ['g_live'])
+  list.onSelectStatusFilter(event({ f: 'all' }))
+  assert.equal(list.data.filteredItems.length, 4)
+})

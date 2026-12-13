@@ -484,5 +484,5 @@
     id="jobModal"
     bindbannerchange="onJobBannerChange"
     binddone="onQuickJobDone"
-  />
+  ></release-job-modal>
 </view>

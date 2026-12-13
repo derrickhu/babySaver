@@ -346,20 +346,46 @@ Component({
       if (this.data.busy || this.blockWrite(opts.gameKey, platform)) return
       if (isWx && (!opts.capability || opts.capability.blocked)) return openWxHelper()
       if (isWx && opts.capability.state !== 'confirm') {
-        return wx.showToast({ title: '请先核验微信过审版本', icon: 'none' })
+        return wx.showModal({
+          title: '需先核验微信过审状态',
+          content: `${opts.displayName || '该游戏'}尚未读取到近期微信版本管理审核结果，是否立即核验后再发布？`,
+          confirmText: '立即核验',
+          confirmColor: '#2563EB',
+          success: (m) => {
+            if (m.confirm) {
+              this.refreshProgress(opts.gameKey, 'wechat', { state: 'verify', blocked: false }, true)
+            }
+          },
+        })
       }
       if (!opts.releaseId || !opts.version) return wx.showToast({ title: '请先核对版本', icon: 'none' })
+      const lines = [
+        `${opts.displayName} v${opts.version}${opts.onlineVersion ? `（当前线上 v${opts.onlineVersion}）` : ''} 将面向全部用户发布。`,
+      ]
+      if (opts.hasNewerTrial && opts.latestVersion) {
+        lines.push(`提示：体验服另有更新包 v${opts.latestVersion}，本次发布的是已过审的 v${opts.version}。`)
+      }
+      if (isWx && opts.needsQaOnPublish) {
+        lines.push(`确认本人已完成 v${opts.version} 体验验收，并将按微信提示完成发布验证。`)
+      } else if (isWx) {
+        lines.push('请本人确认版本，并按微信提示完成验证。')
+      }
       wx.showModal({
         title: isWx ? '本人确认发布微信外网？' : '确认发布抖音外网？',
-        content: `${opts.displayName} v${opts.version} 将面向全部用户发布。${isWx ? '请本人确认版本，并按微信提示完成验证。' : ''}`,
+        content: lines.join('\n'),
         confirmText: '确认发布',
         confirmColor: '#059669',
         success: (m) => {
           if (!m.confirm || this.blockWrite(opts.gameKey, platform)) return
-          this.executeAction('申请发布…', () => api.post(`/api/manage/releases/${opts.releaseId}/publish`, {
-            mode: 'full', sync_runtime_control: !isWx, source: 'miniprogram',
-            confirm_publish: isWx, build_id: opts.buildId,
-          }), '已请求发布，请核对进度')
+          const body = {
+            mode: 'full',
+            sync_runtime_control: !isWx,
+            source: 'miniprogram',
+            confirm_publish: isWx,
+            build_id: opts.buildId,
+          }
+          if (isWx && opts.needsQaOnPublish) body.auto_approve_qa = true
+          this.executeAction('申请发布…', () => api.post(`/api/manage/releases/${opts.releaseId}/publish`, body), '已请求发布，请核对进度')
         },
       })
     },

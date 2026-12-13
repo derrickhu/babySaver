@@ -9,9 +9,9 @@ const STAGE_META = {
   trial_uploaded: { text: '待提审', tone: 'blue' },
   trial_verified: { text: '待提审', tone: 'blue' },
   audit_submitted: { text: '审核中', tone: 'amber' },
-  audit_approved: { text: '待发外网', tone: 'purple' },
+  audit_approved: { text: '待发外网', tone: 'green' },
   gray_releasing: { text: '灰度中', tone: 'purple' },
-  released: { text: '已发外网', tone: 'green' },
+  released: { text: '已发外网', tone: 'muted' },
   rejected: { text: '待重提', tone: 'red' },
 }
 
@@ -48,7 +48,7 @@ function mapPlatformRow(row, platform) {
   let badgeTone = 'muted'
   if (st.isReadyPublish) {
     badgeText = '待发外网'
-    badgeTone = 'purple'
+    badgeTone = 'green'
   } else if (st.isInAudit) {
     badgeText = '审核中'
     badgeTone = 'amber'
@@ -60,7 +60,7 @@ function mapPlatformRow(row, platform) {
     badgeTone = STAGE_META[st.stage].tone
   } else if (st.onlineVersion) {
     badgeText = '已发外网'
-    badgeTone = 'green'
+    badgeTone = 'muted'
   } else if (st.latestVersion) {
     badgeText = '待提审'
     badgeTone = 'blue'
@@ -75,9 +75,9 @@ function mapPlatformRow(row, platform) {
   let subText = ''
   if (st.isReadyPublish) {
     subText = [
-      st.auditVersion ? `v${st.auditVersion} 待发外网` : '待发外网',
-      st.hasNewerTrial ? `新包 v${st.latestVersion}` : '',
-      onlineTag,
+      st.auditVersion ? `过审 v${st.auditVersion}` : '已过审待发',
+      onlineTag ? `→ ${onlineTag}` : '',
+      st.hasNewerTrial ? `新体验 v${st.latestVersion}` : '',
     ]
       .filter(Boolean)
       .join(' · ')
@@ -115,6 +115,23 @@ function mapPlatformRow(row, platform) {
     ? live.exp_qr_short_url || (st.latest && st.latest.qr_short_url) || ''
     : ''
 
+  const capBlocked = Boolean(st.capability && st.capability.blocked)
+  const capVerify = Boolean(!isDy && st.capability && st.capability.state === 'verify')
+  let publishBtnText = '发外网'
+  if (!isDy) {
+    if (capBlocked) publishBtnText = '去办理'
+    else if (capVerify) publishBtnText = '核验后发'
+    else if (!st.activeReleaseId) publishBtnText = '去微信发'
+    else if (st.hasNewerTrial && st.activeVersion) publishBtnText = `发 v${st.activeVersion}`
+    else publishBtnText = '本人发布'
+  }
+
+  let statusBucket = 'other'
+  if (st.isReadyPublish) statusBucket = 'ready'
+  else if (st.isInAudit) statusBucket = 'audit'
+  else if (st.canQuickSubmit || st.isRejected) statusBucket = 'submit'
+  else if (st.stage === 'released' || st.onlineVersion) statusBucket = 'live'
+
   return {
     game_key: row.game_key,
     display_name: displayName,
@@ -128,6 +145,7 @@ function mapPlatformRow(row, platform) {
     onlineVersion: st.onlineVersion,
     hasNewerTrial: st.hasNewerTrial,
     stage: st.stage,
+    statusBucket,
     updatedAt,
     elapsedText: st.elapsedText,
     isReadyPublish: st.isReadyPublish,
@@ -138,9 +156,11 @@ function mapPlatformRow(row, platform) {
     submitDesc: st.submitDesc,
     activeReleaseId: st.activeReleaseId,
     activeVersion: st.activeVersion,
+    needsQaOnPublish: st.needsQaOnPublish,
     capability: st.capability,
     capabilityText: st.capabilityText,
-    canPublish: Boolean(st.activeReleaseId && !st.hasNewerTrial),
+    canPublish: Boolean(st.isReadyPublish),
+    publishBtnText,
     actionRank: getActionRank(st),
     badgeText,
     badgeTone,
@@ -156,6 +176,8 @@ Page({
     refreshing: false,
     error: '',
     keyword: '',
+    statusFilter: 'all',
+    filterChips: [],
     douyinOnline: false,
     wechatCount: 0,
     douyinCount: 0,
@@ -198,10 +220,12 @@ Page({
     this.load(true).finally(() => wx.stopPullDownRefresh())
   },
 
-  applyFilter(items, keyword) {
+  applyFilter(items, keyword, statusFilter) {
     const kw = String(keyword || '').trim().toLowerCase()
-    if (!kw) return items || []
+    const sf = statusFilter || 'all'
     return (items || []).filter((x) => {
+      if (sf !== 'all' && x.statusBucket !== sf) return false
+      if (!kw) return true
       const hitName = String(x.display_name || '').toLowerCase().indexOf(kw) >= 0
       const hitKey = String(x.game_key || '').toLowerCase().indexOf(kw) >= 0
       const hitId = String(x.douyin_app_id || x.wechat_app_id || '').toLowerCase().indexOf(kw) >= 0
@@ -209,7 +233,7 @@ Page({
     })
   },
 
-  rebuildView(platform, rawGames, runnerStatus, keyword) {
+  rebuildView(platform, rawGames, runnerStatus, keyword, statusFilterInput) {
     const isDy = platform === 'douyin'
     const rs = runnerStatus || {}
     this._rawGames = rawGames
@@ -232,7 +256,16 @@ Page({
       .map((x) => ({
         game_key: x.game_key,
         display_name: x.display_name,
+        mark: x.mark,
+        icon: x.icon,
         version: x.auditVersion || x.version,
+        onlineVersion: x.onlineVersion,
+        hasNewerTrial: x.hasNewerTrial,
+        latestVersion: x.latestVersion,
+        activeReleaseId: x.activeReleaseId,
+        activeVersion: x.activeVersion,
+        needsQaOnPublish: x.needsQaOnPublish,
+        btnText: isDy ? '发外网' : (x.capability && x.capability.blocked ? '去办理' : x.capability && x.capability.state === 'verify' ? '核验' : x.activeReleaseId ? '发外网' : '去微信发'),
       }))
     const inAuditList = items
       .filter((x) => x.isInAudit)
@@ -243,22 +276,49 @@ Page({
         elapsedText: x.elapsedText,
       }))
 
+    const readyCnt = readyPublishList.length
+    const auditCnt = inAuditList.length
+    const submitCnt = items.filter((x) => x.statusBucket === 'submit').length
+    const liveCnt = items.filter((x) => x.statusBucket === 'live').length
+    const filterChips = [
+      { key: 'all', label: '全部', count: items.length, tone: 'dark' },
+    ]
+    if (readyCnt > 0) filterChips.push({ key: 'ready', label: '待发外网', count: readyCnt, tone: 'green' })
+    if (auditCnt > 0) filterChips.push({ key: 'audit', label: '审核中', count: auditCnt, tone: 'amber' })
+    if (submitCnt > 0) filterChips.push({ key: 'submit', label: '待提审', count: submitCnt, tone: 'blue' })
+    if (liveCnt > 0) filterChips.push({ key: 'live', label: '已上线', count: liveCnt, tone: 'muted' })
+
+    let statusFilter = statusFilterInput !== undefined ? statusFilterInput : (this.data.statusFilter || 'all')
+    if (statusFilter !== 'all' && !filterChips.some((c) => c.key === statusFilter)) {
+      statusFilter = 'all'
+    }
+
+    const wechatReadyCount = wxItems.filter((x) => x.isReadyPublish).length
+    const wechatAuditCount = wxItems.filter((x) => x.isInAudit).length
+    const douyinReadyCount = dyItems.filter((x) => x.isReadyPublish).length
+    const douyinAuditCount = dyItems.filter((x) => x.isInAudit).length
+    if (auth.setReleaseBadge) {
+      auth.setReleaseBadge(this, wechatReadyCount + douyinReadyCount, wechatAuditCount + douyinAuditCount)
+    }
+
     this.setData({
       platform,
       loading: false,
       refreshing: false,
+      statusFilter,
+      filterChips,
       douyinOnline: Boolean(rs.douyin_online || rs.douyinOnline),
       wechatCount: wxItems.length,
       douyinCount: dyItems.length,
       availableAuditCount: wxItems.filter((x) => x.isInAudit && x.capability.state === 'available').length,
-      wechatReadyCount: wxItems.filter((x) => x.isReadyPublish).length,
-      wechatAuditCount: wxItems.filter((x) => x.isInAudit).length,
-      douyinReadyCount: dyItems.filter((x) => x.isReadyPublish).length,
-      douyinAuditCount: dyItems.filter((x) => x.isInAudit).length,
+      wechatReadyCount,
+      wechatAuditCount,
+      douyinReadyCount,
+      douyinAuditCount,
       readyPublishList,
       inAuditList,
       items,
-      filteredItems: this.applyFilter(items, keyword),
+      filteredItems: this.applyFilter(items, keyword, statusFilter),
     })
   },
 
@@ -293,7 +353,16 @@ Page({
   onSwitchPlatform(event) {
     const next = event.currentTarget.dataset.p || 'wechat'
     if (next === this.data.platform) return
-    this.rebuildView(next, this._rawGames || [], this._runnerStatus, this.data.keyword)
+    this.rebuildView(next, this._rawGames || [], this._runnerStatus, this.data.keyword, 'all')
+  },
+
+  onSelectStatusFilter(event) {
+    const next = (event.currentTarget && event.currentTarget.dataset && event.currentTarget.dataset.f) || 'all'
+    if (next === this.data.statusFilter) return
+    this.setData({
+      statusFilter: next,
+      filteredItems: this.applyFilter(this.data.items, this.data.keyword, next),
+    })
   },
 
   onRefresh() {
@@ -305,14 +374,14 @@ Page({
     const keyword = e.detail.value || ''
     this.setData({
       keyword,
-      filteredItems: this.applyFilter(this.data.items, keyword),
+      filteredItems: this.applyFilter(this.data.items, keyword, this.data.statusFilter),
     })
   },
 
   clearSearch() {
     this.setData({
       keyword: '',
-      filteredItems: this.applyFilter(this.data.items, ''),
+      filteredItems: this.applyFilter(this.data.items, '', this.data.statusFilter),
     })
   },
 

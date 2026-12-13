@@ -29,6 +29,8 @@
           <view class="lay l2"></view>
           <view class="lay l3"></view>
         </view>
+        <text wx:if="{{item.icon === 'release' && releaseReadyCount > 0}}" class="dock-badge green num">{{releaseReadyCount > 9 ? '9+' : releaseReadyCount}}</text>
+        <view wx:elif="{{item.icon === 'release' && releaseAuditCount > 0}}" class="dock-dot amber"></view>
         <!-- 舆情：对话气泡原声 -->
         <view wx:elif="{{item.icon === 'feedback'}}" class="ico ico-fb">
           <view class="fb-bub">

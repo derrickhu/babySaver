@@ -22,7 +22,7 @@ function getStageMeta(item, platform) {
     return { text: '审核中', tone: 'amber' }
   }
   if (stage === 'audit_approved') {
-    return { text: '待发外网', tone: 'purple' }
+    return { text: '待发外网', tone: 'green' }
   }
   if (stage === 'gray_releasing') {
     return { text: '灰度中', tone: 'purple' }
@@ -72,6 +72,9 @@ Page({
     channelReady: false,
     capabilities: resolveWxCapabilities(),
     capabilityList: [],
+    capsExpanded: false,
+    readyBanner: null,
+    inAuditBanner: null,
     drafts: [],
     qrModalVisible: false,
     qr: {
@@ -131,6 +134,10 @@ Page({
   switchTab(e) {
     const tab = e.currentTarget.dataset.t || 'pipeline'
     this.setData({ activeTab: tab })
+  },
+
+  toggleCaps() {
+    this.setData({ capsExpanded: !this.data.capsExpanded })
   },
 
   noop() {},
@@ -278,8 +285,8 @@ Page({
         const isDy = platform === 'douyin'
         wx.setNavigationBarTitle({ title: displayName })
 
-        const wl = res.wechat_live || {}
-        const dl = res.douyin_live || {}
+        const wl = res.wechat_live || (res.game && res.game.wechat_live) || {}
+        const dl = res.douyin_live || (res.game && res.game.douyin_live) || {}
         const rs = res.runner_status || {}
         const channelReady = Boolean(isDy && (rs.douyin_online || dl.third_party_authorized))
         const capabilities = resolveWxCapabilities(res.wx_capabilities)
@@ -289,9 +296,21 @@ Page({
         })
 
         const rawReleases = res.releases || []
-        // 永远保留所有处于审核中/待发外网的在途记录，避免被后续新上传的开发版挤出前 6 条
+        const liveAudit = isDy ? (dl && dl.audit_status) : (wl && wl.audit_status)
+        const liveAuditVer = (liveAudit && liveAudit.audit_version) || ''
+        const liveApproved = Boolean(liveAudit && liveAudit.status === 0 && liveAuditVer)
+        const liveInAudit = Boolean(liveAudit && liveAudit.status === 2 && liveAuditVer)
+
+        // 优先置顶与官方实时审核/过审版本号精确匹配的记录，再保留前 6 条与所有在途记录
         const seenIds = {}
         const pinnedReleases = []
+        if (liveAuditVer) {
+          const liveMatch = rawReleases.find((item) => item && item.id && item.version === liveAuditVer)
+          if (liveMatch) {
+            seenIds[liveMatch.id] = true
+            pinnedReleases.push(liveMatch)
+          }
+        }
         rawReleases.slice(0, 6).forEach((item) => {
           if (item && item.id && !seenIds[item.id]) {
             seenIds[item.id] = true
@@ -310,29 +329,49 @@ Page({
           }
         })
         const latest = !isDy && latestWechatRelease(rawReleases)
-        if (latest && !seenIds[latest.id]) pinnedReleases.unshift(latest)
+        if (latest && !seenIds[latest.id]) {
+          if (liveAuditVer && pinnedReleases.length && pinnedReleases[0].version === liveAuditVer) {
+            pinnedReleases.splice(1, 0, latest)
+          } else {
+            pinnedReleases.unshift(latest)
+          }
+        }
         const releases = pinnedReleases.map((item) => {
           const st = getStageMeta(item, platform)
           const stage = item.stage || ''
           const autoPublishOnApprove = isDy && item.wx_audit_status === 'submitted_auto_publish'
           const current = isDy || (latest && latest.id === item.id)
-          const canSubmit = current && !item.wx_build_conflict &&
-            (stage === 'trial_uploaded' || stage === 'trial_verified' || (isDy && stage === 'rejected'))
-          const inAudit = stage === 'audit_submitted'
           const auditVersion = wl.audit_status && wl.audit_status.audit_version
-          const canPublish = !item.wx_build_conflict && stage === 'audit_approved' &&
-            (isDy || (auditVersion ? auditVersion === item.version && wl.audit_status.status === 0 : current))
+          const isLiveApprovedItem = Boolean(
+            !isDy && liveApproved && item.version === liveAuditVer && !item.wx_build_conflict &&
+            stage !== 'released' && stage !== 'rejected' && item.qa_status !== 'rejected',
+          )
+          const isLiveAuditItem = Boolean(
+            !isDy && liveInAudit && item.version === liveAuditVer && !item.wx_build_conflict &&
+            stage !== 'released' && stage !== 'rejected',
+          )
+          const canPublish = !item.wx_build_conflict && (
+            (stage === 'audit_approved' && (isDy || (auditVersion ? auditVersion === item.version && wl.audit_status.status === 0 : current))) ||
+            isLiveApprovedItem
+          )
+          const needsQaOnPublish = Boolean(!isDy && canPublish && (stage !== 'audit_approved' || item.qa_status !== 'approved'))
+          const inAudit = (stage === 'audit_submitted' || isLiveAuditItem) && !canPublish
+          const canSubmit = !canPublish && !inAudit && current && !item.wx_build_conflict &&
+            (stage === 'trial_uploaded' || stage === 'trial_verified' || (isDy && stage === 'rejected'))
+          const stageText = isLiveApprovedItem ? '待发外网' : isLiveAuditItem ? '审核中' : st.text
+          const stageTone = isLiveApprovedItem ? 'green' : isLiveAuditItem ? 'amber' : st.tone
           return Object.assign({}, item, {
-            stageText: st.text,
-            stageTone: st.tone,
+            stageText,
+            stageTone,
             timeText: fmtTime(item.updated_at),
             elapsedText: inAudit ? formatElapsed(item.updated_at) : '',
-            historical: !isDy && !current,
+            historical: !isDy && !current && !canPublish && !inAudit,
             wx_audit_reason: releaseText(item.wx_audit_reason, ''),
             autoPublishOnApprove,
             canSubmit,
             inAudit,
             canPublish,
+            needsQaOnPublish,
             isReleased: stage === 'released',
           })
         })
@@ -355,6 +394,44 @@ Page({
         const rawMp = !isDy ? res.wx_mp_session || null : null
         const drafts = Array.isArray(rawMp && rawMp.draft_versions) ? rawMp.draft_versions.slice(0, 6) : []
 
+        const readyItem = releases.find((r) => r.canPublish) || null
+        const auditItem = !readyItem ? (releases.find((r) => r.inAudit) || null) : null
+        const newestVer = (latest && latest.version) || (isDy ? dl.exp_version : wl.exp_version) || ''
+        let readyBanner = null
+        if (readyItem || (!isDy && liveApproved)) {
+          const bannerVer = (readyItem && readyItem.version) || liveAuditVer
+          const capBlocked = Boolean(!isDy && capabilities.publish.blocked)
+          const capVerify = Boolean(!isDy && capabilities.publish.state === 'verify')
+          readyBanner = {
+            id: (readyItem && readyItem.id) || 0,
+            version: bannerVer,
+            onlineVersion,
+            description: (readyItem && readyItem.description) || '',
+            hasNewerTrial: Boolean(newestVer && bannerVer && newestVer !== bannerVer),
+            latestVersion: newestVer,
+            needsQaOnPublish: Boolean(readyItem && readyItem.needsQaOnPublish),
+            blocked: capBlocked,
+            needsVerify: capVerify,
+            btnText: isDy
+              ? `发布外网 v${bannerVer}`
+              : capBlocked
+                ? '去微信办理'
+                : capVerify
+                  ? '先核验微信状态'
+                  : readyItem
+                    ? `本人确认发布 v${bannerVer}`
+                    : '去微信助手发布',
+          }
+        }
+        let inAuditBanner = null
+        if (!readyBanner && (auditItem || (!isDy && liveInAudit))) {
+          inAuditBanner = {
+            version: (auditItem && auditItem.version) || liveAuditVer,
+            elapsedText: (auditItem && auditItem.elapsedText) || '',
+            blocked: Boolean(!isDy && capabilities.audit.blocked),
+          }
+        }
+
         this.setData({
           loading: false,
           refreshing: false,
@@ -365,6 +442,8 @@ Page({
           channelReady,
           capabilities,
           capabilityList,
+          readyBanner,
+          inAuditBanner,
           drafts,
           releases,
           logs,
@@ -466,14 +545,27 @@ Page({
   },
 
   onPublishFull(e) {
-    const { gameKey, platform, detail, releases, capabilities } = this.data
+    const { gameKey, platform, detail, releases, capabilities, readyBanner, onlineVersion } = this.data
     const { id, ver, intent } = e.currentTarget.dataset
     const modal = this.getJobModal()
-    if (!modal || !releases.some((r) => r.canPublish && Number(r.id) === Number(id) && r.version === ver)) return
+    if (!modal) return
+    if (!Number(id) && platform === 'wechat') {
+      return openWxHelper()
+    }
+    const targetRec = releases.find((r) => r.canPublish && Number(r.id) === Number(id) && r.version === ver)
+    if (!targetRec) return
     const opts = {
-      gameKey, platform, displayName: detail.game.display_name || gameKey,
-      releaseId: Number(id), version: ver, capability: capabilities.publish,
-      buildId: releases.find(r => Number(r.id) === Number(id)).build_id,
+      gameKey,
+      platform,
+      displayName: (detail && detail.game && detail.game.display_name) || gameKey,
+      releaseId: Number(id),
+      version: ver,
+      capability: capabilities.publish,
+      buildId: targetRec.build_id,
+      onlineVersion: onlineVersion || '',
+      hasNewerTrial: Boolean(readyBanner && readyBanner.hasNewerTrial),
+      latestVersion: (readyBanner && readyBanner.latestVersion) || '',
+      needsQaOnPublish: Boolean(targetRec.needsQaOnPublish),
     }
     if (intent === 'register' && platform === 'wechat') return modal.registerWechat(opts)
     modal.publishFull(opts)
