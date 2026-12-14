@@ -25,6 +25,30 @@ function releaseText(value, fallback) {
     ? fallback : text
 }
 
+/**
+ * 失败原因严禁被脱敏正则吞成空白：保留明确原因、剔除底层 URL 与技术词，确保「未完成」必有清晰可行动说明。
+ */
+function formatJobError(value, status) {
+  const raw = String(value || '').trim()
+  if (!raw) {
+    return status === 'failed' ? '本次操作未完成，请稍后重试或前往微信公众平台「版本管理」核对。' : ''
+  }
+  const direct = releaseText(raw, '')
+  if (direct) return direct
+  if (/登录|过期|授权|cookie|session|token|凭证/i.test(raw)) {
+    return '微信授权已过期，请重新点击发起并在弹窗内扫码确认（本次未提交）。'
+  }
+  if (/runner|执行器|离线|服务未启动/i.test(raw)) {
+    return '本机发版执行服务离线或异常，请确认服务在线后重试。'
+  }
+  const cleaned = raw
+    .replace(/https?:\/\/\S+/gi, '')
+    .replace(/\b(cookie|session|token|runner|mp)\b/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+  return cleaned || '本次操作未完成，请稍后重试或前往微信公众平台「版本管理」核对。'
+}
+
 function resolveWxCapabilities(raw) {
   const result = {}
   Object.keys(WX_ACTIONS).forEach((key) => {
@@ -108,7 +132,7 @@ function buildJobModalState(job, visible) {
     qrDataUrl: j.status === 'awaiting_scan' ? j.qr_image_data_url || '' : '',
     proofImageUrl: j.result_screenshot_data_url || '',
     snapSummary,
-    errorMessage: releaseText(j.error_message, ''),
+    errorMessage: formatJobError(j.error_message, j.status),
     autoPublish: Boolean(j.platform === 'douyin' && j.options && j.options.auto_publish),
   }
 }

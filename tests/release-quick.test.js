@@ -732,3 +732,47 @@ test('版本列表状态筛选（全部/待发外网/审核中/待提审/已上�
   list.onSelectStatusFilter(event({ f: 'all' }))
   assert.equal(list.data.filteredItems.length, 4)
 })
+
+test('任务失败绝不隐藏错误原因；扫码授权文案与二维码可完整透出', () => {
+  const failedExpired = buildJobModalState({
+    id: 215,
+    action: 'submit_audit',
+    platform: 'wechat',
+    game_key: 'songjiang',
+    display_name: '营救宋江',
+    version: '1.3.11',
+    status: 'failed',
+    step_text: '执行未完成',
+    error_message: '微信官方助手登录态已过期（约24小时需续期），请在 Mac 打开 http://localhost.weixin.qq.com:18081/onboarding 扫一次码后重试，未提审',
+  }, true)
+  assert.equal(failedExpired.status, 'failed')
+  assert.ok(failedExpired.errorMessage.length > 0, '失败弹窗严禁吞掉错误原因')
+  assert.doesNotMatch(failedExpired.errorMessage, /https?:\/\//i)
+  assert.match(failedExpired.errorMessage, /授权已过期|扫码/)
+
+  const failedEmpty = buildJobModalState({
+    id: 216,
+    action: 'submit_audit',
+    status: 'failed',
+    step_text: '执行未完成',
+    error_message: '',
+  }, true)
+  assert.ok(failedEmpty.errorMessage.length > 0, '即使后端未填错误也须给出默认排查提示')
+
+  const qrModal = buildJobModalState({
+    id: 217,
+    action: 'submit_audit',
+    platform: 'wechat',
+    game_key: 'songjiang',
+    display_name: '营救宋江',
+    version: '1.3.11',
+    status: 'awaiting_scan',
+    step_text: '请扫码确认微信授权，确认后自动继续提审',
+    scan_hint: '长按或保存二维码用微信扫一扫，确认一次后全部游戏约24小时无需重复扫码',
+    qr_image_data_url: 'data:image/png;base64,LIVEQR',
+  }, true)
+  assert.equal(qrModal.status, 'awaiting_scan')
+  assert.equal(qrModal.stepText, '请扫码确认微信授权，确认后自动继续提审')
+  assert.equal(qrModal.scanHint, '长按或保存二维码用微信扫一扫，确认一次后全部游戏约24小时无需重复扫码')
+  assert.equal(qrModal.qrDataUrl, 'data:image/png;base64,LIVEQR')
+})
