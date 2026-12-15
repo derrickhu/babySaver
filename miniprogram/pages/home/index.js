@@ -1306,9 +1306,13 @@ Page({
             parts.push(`${g.display_name} ${g.valuable_count}条高价值`)
           }
         })
-        const brief = parts.length
+        const sh = res.sync_health
+        let brief = parts.length
           ? `${parts.slice(0, 2).join(' · ')} · 点入「舆情」看规划`
           : '近30天暂无新增异常'
+        if (sh && (sh.status === 'error' || sh.status === 'stale')) {
+          brief = `⚠️ ${sh.headline || '舆情未更新到最新'} · 点入「舆情」查看原因`
+        }
         this.setData({
           feedbackSummary: res.summary,
           feedbackBrief: brief,

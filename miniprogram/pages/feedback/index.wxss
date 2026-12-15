@@ -201,6 +201,110 @@
   line-height: 1.45;
 }
 
+.fb-sync-box {
+  border-radius: 20rpx;
+  padding: 18rpx 22rpx;
+  margin-bottom: 16rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+
+.fb-sync-box.tone-danger {
+  background: #FEF2F2;
+  border: 1rpx solid #FECACA;
+}
+
+.fb-sync-box.tone-warn {
+  background: #FFFBEB;
+  border: 1rpx solid #FDE68A;
+}
+
+.fb-sync-box.tone-info {
+  background: #EFF6FF;
+  border: 1rpx solid #BFDBFE;
+}
+
+.fb-sync-box.tone-ok {
+  background: #ECFDF5;
+  border: 1rpx solid #A7F3D0;
+}
+
+.fb-sync-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+
+.fb-sync-title {
+  font-size: 25rpx;
+  font-weight: 700;
+  color: #0F172A;
+}
+
+.fb-sync-box.tone-danger .fb-sync-title { color: #B91C1C; }
+.fb-sync-box.tone-warn .fb-sync-title { color: #92400E; }
+.fb-sync-box.tone-info .fb-sync-title { color: #1D4ED8; }
+.fb-sync-box.tone-ok .fb-sync-title { color: #047857; }
+
+.fb-sync-sub {
+  font-size: 22rpx;
+  color: #475569;
+  line-height: 1.5;
+}
+
+.fb-sync-box.tone-danger .fb-sync-sub { color: #991B1B; }
+.fb-sync-box.tone-warn .fb-sync-sub { color: #B45309; }
+.fb-sync-box.tone-info .fb-sync-sub { color: #1E40AF; }
+
+.fb-sync-retry,
+.fb-sync-close {
+  font-size: 22rpx;
+  font-weight: 700;
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+  flex-shrink: 0;
+  background: rgba(15, 23, 42, 0.08);
+  color: #334155;
+}
+
+.fb-sync-box.tone-danger .fb-sync-retry {
+  background: #DC2626;
+  color: #FFFFFF;
+}
+
+.fb-sync-box.tone-warn .fb-sync-retry {
+  background: #D97706;
+  color: #FFFFFF;
+}
+
+.fb-newer-tip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  padding: 14rpx 20rpx;
+  margin-bottom: 16rpx;
+  border-radius: 16rpx;
+  background: #F1F5F9;
+  border: 1rpx solid #CBD5E1;
+}
+
+.fb-newer-txt {
+  font-size: 22rpx;
+  color: #334155;
+  flex: 1;
+  line-height: 1.4;
+}
+
+.fb-newer-act {
+  font-size: 22rpx;
+  font-weight: 700;
+  color: #2563EB;
+  flex-shrink: 0;
+}
+
 .fb-seg {
   margin-bottom: 16rpx;
 }

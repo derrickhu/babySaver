@@ -5,8 +5,10 @@ const diag = require('../../utils/diag')
 const {
   buildClassificationChips,
   buildRoadmapCopyText,
+  buildSyncHealthBanner,
   formatDateTime,
   mapFeedbackCard,
+  summarizeSyncOutcome,
 } = require('../../utils/feedback-view')
 
 const WINDOW_OPTIONS = [
@@ -27,6 +29,9 @@ Page({
   data: {
     loading: true,
     syncing: false,
+    syncProgressText: '',
+    syncAlert: null,
+    syncHealth: null,
     generatingRoadmap: false,
     error: '',
     activeTab: 'feed',
@@ -203,6 +208,7 @@ Page({
               }
 
         const chips = buildClassificationChips(ov)
+        const syncHealth = buildSyncHealthBanner(ov, gameParam, Date.now())
         const rawItems = Array.isArray(list.items) ? list.items : []
         const nowMs = Date.now()
         const items = rawItems.map((it) => mapFeedbackCard(it, (gk) => icons.displaySrc(gk), nowMs))
@@ -218,6 +224,7 @@ Page({
           loading: false,
           summary: ovSum,
           viewStats,
+          syncHealth,
           gameChips,
           channelChips: chips.channelChips,
           categoryChips: chips.categoryChips,
@@ -232,9 +239,10 @@ Page({
       })
       .catch((err) => {
         if (seq !== this._seq) return
+        const msg = (err && err.message) || '网络或服务异常，未能拉取最新舆情'
         this.setData({
           loading: false,
-          error: (err && err.message) || '加载失败',
+          error: `舆情加载失败（当前未更新到最新）：${msg}`,
         })
       })
   },
@@ -304,53 +312,140 @@ Page({
     wx.previewImage({ current: current || urls[0], urls })
   },
 
+  onShowAllRecent() {
+    this.setData({
+      valuableOnly: false,
+      sourceFilter: 'all',
+      categoryFilter: 'all',
+      statusFilter: 'all',
+    })
+    this.load()
+  },
+
+  onDismissSyncAlert() {
+    this.setData({ syncAlert: null })
+  },
+
   onSyncNow() {
     if (this.data.syncing) return
-    this.setData({ syncing: true })
+    const syncToken = (this._syncToken || 0) + 1
+    this._syncToken = syncToken
+    this.setData({
+      syncing: true,
+      syncProgressText: '正在同步微信官方用户反馈并派发游戏圈拉取…',
+      syncAlert: null,
+    })
     api
       .post('/api/manage/feedback/sync-now', {
         game_key: this.data.selectedGame || 'all',
         actor: '胡毅(小程序)',
       })
       .then((res) => {
-        if (!res || res.ok === false) throw new Error((res && res.error) || '派发拉取失败')
-        wx.showToast({ title: '已触发同步，稍候刷新', icon: 'none', duration: 2200 })
+        if (syncToken !== this._syncToken) return
+        if (!res || res.ok === false) {
+          throw new Error((res && (res.error || res.message)) || '派发拉取失败')
+        }
         const jobId = res.job && res.job.id
         if (!jobId) {
-          setTimeout(() => {
-            this.setData({ syncing: false })
-            this.load()
-          }, 5000)
+          const outcome = summarizeSyncOutcome({ syncRes: res })
+          this.setData({
+            syncing: false,
+            syncProgressText: '',
+            syncAlert: outcome,
+          })
+          wx.showToast({
+            title: outcome.toastTitle,
+            icon: outcome.tone === 'ok' ? 'success' : 'none',
+            duration: 2800,
+          })
+          this.load()
           return
         }
+        this.setData({
+          syncProgressText: res.message
+            ? `${res.message}，正在等待游戏圈拉取完成…`
+            : '微信官方反馈已触发，正在拉取微信游戏圈最新帖子…',
+        })
         let tries = 0
+        const maxTries = 45
         const poll = () => {
+          if (syncToken !== this._syncToken) return
           tries += 1
           api
-            .get(`/api/manage/releases/jobs/${encodeURIComponent(String(jobId))}`, { _t: Date.now() }, { timeout: 8000 })
+            .get(`/api/manage/releases/jobs/${encodeURIComponent(String(jobId))}`, { _t: Date.now() }, { timeout: 10000 })
             .then((jr) => {
-              const st = jr && jr.job && jr.job.status
-              if (st === 'succeeded') {
-                this.setData({ syncing: false })
-                wx.showToast({ title: '舆情已更新', icon: 'success' })
+              if (syncToken !== this._syncToken) return
+              const job = (jr && jr.job) || null
+              const st = job && job.status
+              if (st === 'succeeded' || st === 'failed') {
+                const outcome = summarizeSyncOutcome({ syncRes: res, job })
+                this.setData({
+                  syncing: false,
+                  syncProgressText: '',
+                  syncAlert: outcome.tone === 'ok' ? null : outcome,
+                })
+                wx.showToast({
+                  title: outcome.toastTitle,
+                  icon: outcome.tone === 'ok' ? 'success' : 'none',
+                  duration: 2800,
+                })
+                if (outcome.tone === 'danger') {
+                  wx.showModal({
+                    title: outcome.title,
+                    content: outcome.detail,
+                    showCancel: false,
+                    confirmText: '我知道了',
+                  })
+                }
                 this.load()
-              } else if (st === 'failed' || tries >= 10) {
-                this.setData({ syncing: false })
+              } else if (tries >= maxTries) {
+                const outcome = summarizeSyncOutcome({ syncRes: res, job, timedOut: true })
+                this.setData({
+                  syncing: false,
+                  syncProgressText: '',
+                  syncAlert: outcome,
+                })
+                wx.showToast({ title: outcome.toastTitle, icon: 'none', duration: 2800 })
                 this.load()
               } else {
-                setTimeout(poll, 2000)
+                if (job && job.step_text) {
+                  this.setData({ syncProgressText: job.step_text })
+                }
+                setTimeout(poll, 2500)
               }
             })
-            .catch(() => {
-              this.setData({ syncing: false })
+            .catch((err) => {
+              if (syncToken !== this._syncToken) return
+              if (tries < maxTries) {
+                setTimeout(poll, 2500)
+                return
+              }
+              const outcome = summarizeSyncOutcome({ error: err })
+              this.setData({
+                syncing: false,
+                syncProgressText: '',
+                syncAlert: outcome,
+              })
+              wx.showToast({ title: outcome.toastTitle, icon: 'none', duration: 2800 })
               this.load()
             })
         }
         setTimeout(poll, 2000)
       })
       .catch((err) => {
-        this.setData({ syncing: false })
-        wx.showToast({ title: (err && err.message) || '同步失败', icon: 'none' })
+        if (syncToken !== this._syncToken) return
+        const outcome = summarizeSyncOutcome({ error: err })
+        this.setData({
+          syncing: false,
+          syncProgressText: '',
+          syncAlert: outcome,
+        })
+        wx.showModal({
+          title: outcome.title,
+          content: outcome.detail,
+          showCancel: false,
+          confirmText: '我知道了',
+        })
       })
   },
 

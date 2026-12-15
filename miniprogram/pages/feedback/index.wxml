@@ -5,7 +5,7 @@
       <view>
         <view class="fb-hero-title">玩家舆情与版本规划</view>
         <view class="fb-hero-sub">
-          {{windowDays > 0 ? '聚焦近' + windowDays + '天 · 早期旧帖已自动归档' : '查看全部历史归档（含早期旧帖）'}}
+          {{syncHealth && syncHealth.freshnessText ? syncHealth.freshnessText : (windowDays > 0 ? '聚焦近' + windowDays + '天 · 早期旧帖已自动归档' : '查看全部历史归档（含早期旧帖）')}}
         </view>
       </view>
       <view class="fb-hero-acts">
@@ -79,6 +79,33 @@
       </view>
     </view>
   </scroll-view>
+
+  <!-- Live Sync Progress / Explicit Failure & Staleness Alerts -->
+  <view wx:if="{{syncing && syncProgressText}}" class="fb-sync-box tone-info">
+    <text class="fb-sync-title">正在同步最新舆情…</text>
+    <text class="fb-sync-sub">{{syncProgressText}}</text>
+  </view>
+
+  <view wx:elif="{{syncAlert}}" class="fb-sync-box tone-{{syncAlert.tone}}">
+    <view class="fb-sync-head">
+      <text class="fb-sync-title">{{syncAlert.title}}</text>
+      <text class="fb-sync-close" bindtap="onDismissSyncAlert">知道了</text>
+    </view>
+    <text wx:if="{{syncAlert.detail}}" class="fb-sync-sub">{{syncAlert.detail}}</text>
+  </view>
+
+  <view wx:elif="{{syncHealth && syncHealth.showBanner}}" class="fb-sync-box tone-{{syncHealth.tone}}">
+    <view class="fb-sync-head">
+      <text class="fb-sync-title">{{syncHealth.title}}</text>
+      <text class="fb-sync-retry" bindtap="onSyncNow">重试拉取</text>
+    </view>
+    <text wx:if="{{syncHealth.detail}}" class="fb-sync-sub">{{syncHealth.detail}}</text>
+  </view>
+
+  <view wx:if="{{valuableOnly && syncHealth && syncHealth.hasHiddenNewer && !syncing}}" class="fb-newer-tip" hover-class="tap-scale" bindtap="onShowAllRecent">
+    <text class="fb-newer-txt">已同步至最新（{{syncHealth.latestItemText}}），另有 {{syncHealth.hiddenNewerCount}} 条近期原声被「仅高价值」折叠</text>
+    <text class="fb-newer-act">查看全部 ›</text>
+  </view>
 
   <!-- Needs-Bind Notice -->
   <view wx:if="{{selectedNeedsBind}}" class="fb-warn-box">

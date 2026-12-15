@@ -6,9 +6,11 @@ const path = require('node:path')
 const {
   buildClassificationChips,
   buildRoadmapCopyText,
+  buildSyncHealthBanner,
   formatAgeBadge,
   formatDeviceBadge,
   mapFeedbackCard,
+  summarizeSyncOutcome,
 } = require('../miniprogram/utils/feedback-view')
 
 test('formatDeviceBadge renders brand, model, OS, CPU, and RAM cleanly', () => {
@@ -123,4 +125,89 @@ test('buildRoadmapCopyText formats P0/P1/P2 buckets and highlights for clipboard
   assert.match(text, /P0 必修缺陷/)
   assert.match(text, /华为黑屏/)
   assert.match(text, /老玩家喜欢水果主题/)
+})
+
+test('buildSyncHealthBanner exposes explicit not-updated alert on error/stale/offline and hidden newer count', () => {
+  const now = Date.UTC(2026, 11, 15, 14, 0, 0)
+  const errBanner = buildSyncHealthBanner(
+    {
+      sync_health: {
+        status: 'error',
+        runner_online: false,
+        last_ok_sync_at: now - 3 * 3600000,
+        headline: '舆情拉取失败，当前未更新到最新',
+        reasons: ['本机执行器离线', '微信 MP 登录态已过期'],
+        latest_item_at: now - 600000,
+        hidden_newer_count: 3,
+      },
+    },
+    'all',
+    now,
+  )
+  assert.equal(errBanner.tone, 'danger')
+  assert.equal(errBanner.showBanner, true)
+  assert.match(errBanner.title, /未更新到最新/)
+  assert.match(errBanner.detail, /执行器离线/)
+  assert.equal(errBanner.hasHiddenNewer, true)
+  assert.equal(errBanner.hiddenNewerCount, 3)
+
+  const okBanner = buildSyncHealthBanner(
+    {
+      sync_health: {
+        status: 'ok',
+        runner_online: true,
+        last_ok_sync_at: now - 60000,
+        headline: '刚刚已同步至最新',
+        reasons: [],
+        latest_item_at: now - 120000,
+        hidden_newer_count: 2,
+      },
+    },
+    'all',
+    now,
+  )
+  assert.equal(okBanner.tone, 'ok')
+  assert.equal(okBanner.showBanner, false)
+  assert.equal(okBanner.hasHiddenNewer, true)
+})
+
+test('summarizeSyncOutcome never swallows job failure, timeout, offline runner, or partial warning', () => {
+  const failed = summarizeSyncOutcome({
+    job: { status: 'failed', error_message: '微信 MP 登录态已全部过期' },
+  })
+  assert.equal(failed.tone, 'danger')
+  assert.match(failed.title, /未更新到最新/)
+  assert.match(failed.detail, /已全部过期/)
+
+  const timeout = summarizeSyncOutcome({
+    job: { status: 'running', step_text: '正在拉取微信游戏圈（8/16）' },
+    timedOut: true,
+  })
+  assert.equal(timeout.tone, 'warn')
+  assert.match(timeout.detail, /可能还不是最新/)
+  assert.match(timeout.detail, /8\/16/)
+
+  const offline = summarizeSyncOutcome({
+    syncRes: { ok: true, partial: true, runner: 'offline', job: null, message: '执行器离线，游戏圈未同步' },
+  })
+  assert.equal(offline.tone, 'warn')
+  assert.match(offline.title, /执行器离线/)
+  assert.match(offline.detail, /游戏圈未同步/)
+
+  const ok = summarizeSyncOutcome({
+    syncRes: { ok: true, partial: false, job: { id: 1 } },
+    job: { status: 'succeeded', step_text: '✅ 玩家舆情已同步至最新' },
+  })
+  assert.equal(ok.tone, 'ok')
+})
+
+test('feedback mini-program source stays free of ES6 spread syntax for WeChat Babel safety', () => {
+  const files = [
+    path.join(__dirname, '..', 'miniprogram', 'utils', 'feedback-view.js'),
+    path.join(__dirname, '..', 'miniprogram', 'pages', 'feedback', 'index.js'),
+  ]
+  files.forEach((f) => {
+    const src = fs.readFileSync(f, 'utf8')
+    assert.doesNotMatch(src, /\.\.\.[a-zA-Z_$]/, `${path.basename(f)} should avoid spread operator`)
+  })
 })

@@ -191,15 +191,188 @@ function buildRoadmapCopyText(gameName, digest) {
   return lines.join('\n')
 }
 
+function formatRelativeSyncTime(ts, nowMs) {
+  if (!ts) return '尚未同步'
+  const n = Number(ts)
+  if (!Number.isFinite(n) || n <= 0) return '尚未同步'
+  const now = nowMs != null ? Number(nowMs) : Date.now()
+  const diffMin = Math.max(0, Math.floor((now - n) / 60000))
+  if (diffMin <= 1) return '刚刚更新'
+  if (diffMin < 60) return `${diffMin}分钟前`
+  const hours = Math.floor(diffMin / 60)
+  if (hours < 24) return `${hours}小时前`
+  return formatDateTime(n, now)
+}
+
+function buildSyncHealthBanner(overview, selectedGame, nowMs) {
+  const ov = overview || {}
+  const now = nowMs != null ? Number(nowMs) : Date.now()
+  const sh = ov.sync_health
+  if (sh && typeof sh === 'object') {
+    const lastOk = sh.last_ok_sync_at || sh.last_sync_at || 0
+    const freshnessText = lastOk
+      ? `最近同步 ${formatDateTime(lastOk, now)}（${formatRelativeSyncTime(lastOk, now)}）`
+      : '尚未有成功同步记录'
+    const reasons = Array.isArray(sh.reasons) ? sh.reasons.filter(Boolean) : []
+    const tone = sh.status === 'error' ? 'danger' : sh.status === 'stale' || sh.status === 'partial' ? 'warn' : 'ok'
+    const showBanner = tone !== 'ok'
+    const hiddenNewerCount = Number(sh.hidden_newer_count || 0)
+    return {
+      status: sh.status || 'ok',
+      tone,
+      showBanner,
+      runnerOnline: sh.runner_online !== false,
+      title: sh.headline || (showBanner ? '舆情未更新到最新' : '舆情已同步至最新'),
+      detail: reasons.join('；'),
+      freshnessText,
+      latestItemText: sh.latest_item_at ? formatDateTime(sh.latest_item_at, now) : '',
+      hiddenNewerCount,
+      hasHiddenNewer: hiddenNewerCount > 0,
+    }
+  }
+
+  // 向下兼容旧后端：从 games[].channels 推导真实同步状态
+  const games = Array.isArray(ov.games) ? ov.games : []
+  const scoped =
+    selectedGame && selectedGame !== 'all'
+      ? games.filter((g) => g && g.game_key === selectedGame)
+      : games
+  let lastOk = 0
+  let okCnt = 0
+  const errMsgs = []
+  scoped.forEach((g) => {
+    const chs = Array.isArray(g && g.channels) ? g.channels : []
+    chs.forEach((c) => {
+      if (!c) return
+      const ts = Number(c.synced_at || 0)
+      if (c.status === 'ok') {
+        okCnt += 1
+        if (ts > lastOk) lastOk = ts
+      } else if (c.status === 'error' || c.status === 'cookie_expired') {
+        errMsgs.push(`${g.display_name || g.game_key}：${c.message || c.status}`)
+      }
+    })
+  })
+  const staleMin = lastOk > 0 ? Math.floor((now - lastOk) / 60000) : null
+  const isErr = okCnt === 0 && errMsgs.length > 0
+  const isStale = !lastOk || (staleMin !== null && staleMin >= 120)
+  const isPartial = errMsgs.length > 0 && okCnt > 0
+  const tone = isErr ? 'danger' : isStale || isPartial ? 'warn' : 'ok'
+  const title = isErr
+    ? '舆情拉取失败，当前未更新到最新'
+    : isStale
+      ? '舆情较久未更新，当前可能不是最新'
+      : isPartial
+        ? '部分渠道同步异常，最新内容可能不全'
+        : '舆情同步正常'
+  const detail = errMsgs.length
+    ? errMsgs.slice(0, 2).join('；')
+    : isStale && lastOk > 0
+      ? `距上次成功同步已超过 ${Math.floor(staleMin / 60)} 小时，可点「立即拉取」刷新`
+      : isStale
+        ? '尚未有成功同步记录'
+        : ''
+  return {
+    status: isErr ? 'error' : isStale ? 'stale' : isPartial ? 'partial' : 'ok',
+    tone,
+    showBanner: tone !== 'ok',
+    runnerOnline: true,
+    title,
+    detail,
+    freshnessText: lastOk ? `最近同步 ${formatDateTime(lastOk, now)}（${formatRelativeSyncTime(lastOk, now)}）` : '尚未同步',
+    latestItemText: '',
+    hiddenNewerCount: 0,
+    hasHiddenNewer: false,
+  }
+}
+
+function summarizeSyncOutcome(opts) {
+  const o = opts || {}
+  if (o.error) {
+    const msg = typeof o.error === 'string' ? o.error : (o.error && o.error.message) || '网络或服务异常'
+    return {
+      tone: 'danger',
+      title: '拉取失败 · 当前未更新到最新',
+      detail: msg,
+      toastTitle: '拉取失败，请看顶部原因',
+    }
+  }
+  const job = o.job || null
+  const res = o.syncRes || null
+  if (job && job.status === 'failed') {
+    return {
+      tone: 'danger',
+      title: '舆情拉取失败 · 当前未更新到最新',
+      detail: job.error_message || job.step_text || '执行器拉取异常，请检查微信 MP 登录态或网络后重试',
+      toastTitle: '拉取失败，未更新到最新',
+    }
+  }
+  if (o.timedOut) {
+    const progress = job && job.step_text ? `（当前进度：${job.step_text}）` : ''
+    return {
+      tone: 'warn',
+      title: '拉取耗时较长 · 后台仍在同步中',
+      detail: `当前列表可能还不是最新${progress}，请等待约 30 秒后点右上角「刷新」查看最新结果。`,
+      toastTitle: '后台仍在同步，稍后刷新',
+    }
+  }
+  if (job && job.status === 'succeeded') {
+    const step = String(job.step_text || '')
+    const hasWarn = step.indexOf('⚠️') >= 0 || /失败|部分更新/.test(step)
+    const preNote = res && res.partial && res.message ? `；${res.message}` : ''
+    if (hasWarn || (res && res.partial)) {
+      return {
+        tone: 'warn',
+        title: '部分渠道未更新到最新',
+        detail: `${step || '部分游戏拉取异常'}${preNote}`,
+        toastTitle: '部分同步异常，请看提示',
+      }
+    }
+    return {
+      tone: 'ok',
+      title: '舆情已同步至最新',
+      detail: step || (res && res.message) || '微信官方用户反馈与游戏圈均已刷新',
+      toastTitle: '舆情已更新至最新',
+    }
+  }
+  if (res) {
+    if (res.ok === false) {
+      return {
+        tone: 'danger',
+        title: '拉取失败 · 当前未更新到最新',
+        detail: res.error || res.message || '服务端同步失败',
+        toastTitle: '拉取失败，未更新到最新',
+      }
+    }
+    if (res.runner === 'offline' || res.partial || !res.job) {
+      return {
+        tone: 'warn',
+        title: res.runner === 'offline' ? '执行器离线 · 游戏圈未更新到最新' : '部分渠道未更新到最新',
+        detail: res.message || '微信官方用户反馈已刷新，但游戏圈未能同步，请确认 Mac 本机执行器在线。',
+        toastTitle: '部分未更新，请看原因',
+      }
+    }
+  }
+  return {
+    tone: 'ok',
+    title: '舆情已更新',
+    detail: '',
+    toastTitle: '舆情已更新',
+  }
+}
+
 module.exports = {
   SOURCE_META,
   CATEGORY_META,
   CATEGORY_ORDER,
   STATUS_META,
   formatDateTime,
+  formatRelativeSyncTime,
   formatAgeBadge,
   formatDeviceBadge,
   buildClassificationChips,
+  buildSyncHealthBanner,
+  summarizeSyncOutcome,
   mapFeedbackCard,
   buildRoadmapCopyText,
 }
