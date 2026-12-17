@@ -1,4 +1,5 @@
 const api = require('../../utils/api')
+const auth = require('../../utils/auth')
 const icons = require('../../utils/game-icon')
 const filterStore = require('../../utils/filter')
 const { drawTrend } = require('../../utils/curve')
@@ -18,6 +19,13 @@ function hapticLight() {
 
 Page({
   data: {
+    pubMode: 'ua',
+    uaSummary: {
+      activeCount: 0,
+      pendingReviewCount: 0,
+      rejectedReviewCount: 0,
+      p0Count: 0,
+    },
     loading: true,
     refreshing: false,
     loaded: false,
@@ -31,11 +39,10 @@ Page({
       { days: 30, label: '近 30 天' },
     ],
     sectionTabs: [
-      { key: 'ua', label: '投放' },
       { key: 'all', label: '全景' },
-      { key: 'exposure', label: '曝光' },
-      { key: 'backflow', label: '回流' },
-      { key: 'sources', label: '渠道' },
+      { key: 'exposure', label: '内容曝光' },
+      { key: 'backflow', label: '游戏回流' },
+      { key: 'sources', label: '渠道/CPS' },
     ],
     sortOptions: [
       { key: 'returning', label: '回流' },
@@ -54,8 +61,8 @@ Page({
 
   onLoad(options) {
     const initialTab = options && options.tab
-    if (initialTab && ['ua', 'all', 'exposure', 'backflow', 'sources'].includes(initialTab)) {
-      this.setData({ activeSection: initialTab })
+    if (initialTab && ['all', 'exposure', 'backflow', 'sources'].includes(initialTab)) {
+      this.setData({ pubMode: 'organic', activeSection: initialTab })
     }
     this._activeIndex = null
     this._tracker = createGestureTracker({
@@ -76,16 +83,56 @@ Page({
         })
       },
     })
-    this.load()
+    if (this.data.pubMode === 'organic') {
+      this.load()
+    }
+  },
+
+  onShow() {
+    auth.selectTab(this, 2)
+    if (this.data.pubMode === 'ua') {
+      const ua = this.selectComponent ? this.selectComponent('#pubUaCockpit') : null
+      if (ua && ua.refresh) ua.refresh(false)
+    } else if (!this.data.loaded) {
+      this.load()
+    }
+  },
+
+  onSwitchPubMode(event) {
+    const next = (event && event.currentTarget && event.currentTarget.dataset && event.currentTarget.dataset.mode) || 'ua'
+    if (next === this.data.pubMode) return
+    hapticLight()
+    this.setData({ pubMode: next }, () => {
+      if (next === 'organic') {
+        if (!this.data.loaded) this.load()
+        else if (this.data.activeSection === 'all' || this.data.activeSection === 'backflow') {
+          this._scheduleDraw()
+        }
+      }
+    })
+  },
+
+  onUaSummary(event) {
+    const d = (event && event.detail) || {}
+    this.setData({
+      uaSummary: {
+        activeCount: Number(d.activeCount) || 0,
+        pendingReviewCount: Number(d.pendingReviewCount) || 0,
+        rejectedReviewCount: Number(d.rejectedReviewCount) || 0,
+        p0Count: Number(d.p0Count) || 0,
+      },
+    })
   },
 
   onPullDownRefresh() {
-    if (this.data.activeSection === 'ua') {
+    if (this.data.pubMode === 'ua') {
       const ua = this.selectComponent ? this.selectComponent('#pubUaCockpit') : null
       if (ua && ua.refresh) {
         ua.refresh(true).finally(() => wx.stopPullDownRefresh())
         return
       }
+      wx.stopPullDownRefresh()
+      return
     }
     this.load(true).finally(() => wx.stopPullDownRefresh())
   },

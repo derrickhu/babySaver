@@ -1,5 +1,5 @@
 <view class="page">
-  <!-- Top-Level Mode Switch: 版本发布 / 发行投放 -->
+  <!-- Top-Level Mode Switch: 版本发布 / 账号与管理 -->
   <view class="r-mode-switch">
     <view
       class="r-mode-item {{tabMode === 'release' ? 'on' : ''}}"
@@ -11,25 +11,23 @@
       <text wx:if="{{wechatReadyCount + douyinReadyCount > 0}}" class="r-mode-badge green num">{{wechatReadyCount + douyinReadyCount}}</text>
     </view>
     <view
-      class="r-mode-item {{tabMode === 'ua' ? 'on' : ''}}"
+      class="r-mode-item {{tabMode === 'gm' ? 'on' : ''}}"
       hover-class="tap-scale"
-      data-mode="ua"
+      data-mode="gm"
       bindtap="onSwitchTabMode"
     >
-      <text>发行投放</text>
-      <text wx:if="{{uaSummary.p0Count > 0 || uaSummary.rejectedReviewCount > 0}}" class="r-mode-badge red num">!</text>
-      <text wx:elif="{{uaSummary.pendingReviewCount > 0}}" class="r-mode-badge amber num">审</text>
-      <text wx:elif="{{uaSummary.activeCount > 0}}" class="r-mode-badge green num">{{uaSummary.activeCount}}</text>
+      <text>账号与管理</text>
+      <text wx:if="{{gmSummary.pendingCount > 0}}" class="r-mode-badge amber num">{{gmSummary.pendingCount}}</text>
     </view>
   </view>
 
-  <ua-cockpit
-    wx:if="{{tabMode === 'ua'}}"
-    id="uaCockpit"
+  <gm-panel
+    wx:if="{{tabMode === 'gm'}}"
+    id="gmPanel"
     embedded="{{true}}"
-    showOrganicEntry="{{true}}"
-    bind:summary="onUaSummary"
-  ></ua-cockpit>
+    bind:sheettoggle="onGmSheetToggle"
+    bind:stats="onGmStats"
+  ></gm-panel>
 
   <block wx:if="{{tabMode === 'release'}}">
   <!-- Clean Release Header -->

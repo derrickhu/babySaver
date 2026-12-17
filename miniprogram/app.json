@@ -31,16 +31,16 @@
         "text": "大盘"
       },
       {
-        "pagePath": "pages/releases/index",
-        "text": "发布"
+        "pagePath": "pages/publishing/index",
+        "text": "发行"
       },
       {
         "pagePath": "pages/feedback/index",
         "text": "舆情"
       },
       {
-        "pagePath": "pages/gm/index",
-        "text": "管理"
+        "pagePath": "pages/releases/index",
+        "text": "版本"
       }
     ]
   },

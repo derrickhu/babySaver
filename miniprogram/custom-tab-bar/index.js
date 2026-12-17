@@ -7,9 +7,9 @@ Component({
     list: [
       { pagePath: '/pages/home/index', text: '总览', icon: 'home' },
       { pagePath: '/pages/dashboard/index', text: '大盘', icon: 'dash' },
-      { pagePath: '/pages/releases/index', text: '发布', icon: 'release' },
+      { pagePath: '/pages/publishing/index', text: '发行', icon: 'pub' },
       { pagePath: '/pages/feedback/index', text: '舆情', icon: 'feedback' },
-      { pagePath: '/pages/gm/index', text: '管理', icon: 'manage' },
+      { pagePath: '/pages/releases/index', text: '版本', icon: 'release' },
     ],
   },
   methods: {

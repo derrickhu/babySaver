@@ -1,4 +1,7 @@
 {
-  "navigationBarTitleText": "管理中心",
-  "enablePullDownRefresh": true
+  "navigationBarTitleText": "账号与管理",
+  "enablePullDownRefresh": true,
+  "usingComponents": {
+    "gm-panel": "/components/gm-panel/index"
+  }
 }

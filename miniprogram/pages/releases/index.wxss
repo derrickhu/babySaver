@@ -1,4 +1,4 @@
-/* Top-Level Mode Switch: 版本发布 / 发行投放 */
+/* Top-Level Mode Switch: 版本发布 / 账号与管理 */
 .r-mode-switch {
   display: grid;
   grid-template-columns: repeat(2, 1fr);

@@ -92,7 +92,7 @@ test('mapFeedbackCard formats WeChat MP feedback & archive badge cleanly', () =>
   assert.match(card.ageBadge, /早期·4个月前/)
 })
 
-test('app.json tabBar and custom-tab-bar stay aligned on all 5 tabs including 舆情', () => {
+test('app.json tabBar and custom-tab-bar stay aligned on all 5 tabs (总览/大盘/发行/舆情/版本)', () => {
   const appJson = JSON.parse(
     fs.readFileSync(path.join(__dirname, '..', 'miniprogram', 'app.json'), 'utf8'),
   )
@@ -100,16 +100,24 @@ test('app.json tabBar and custom-tab-bar stay aligned on all 5 tabs including �
   assert.deepEqual(tabPaths, [
     'pages/home/index',
     'pages/dashboard/index',
-    'pages/releases/index',
+    'pages/publishing/index',
     'pages/feedback/index',
-    'pages/gm/index',
+    'pages/releases/index',
   ])
   const tabBarJs = fs.readFileSync(
     path.join(__dirname, '..', 'miniprogram', 'custom-tab-bar', 'index.js'),
     'utf8',
   )
-  tabPaths.forEach((p) => {
+  tabPaths.forEach((p, idx) => {
     assert.ok(tabBarJs.includes(`/${p}`), `custom-tab-bar missing /${p}`)
+    const pageJs = fs.readFileSync(
+      path.join(__dirname, '..', 'miniprogram', `${p}.js`),
+      'utf8',
+    )
+    assert.ok(
+      pageJs.includes(`auth.selectTab(this, ${idx})`),
+      `${p}.js must call auth.selectTab(this, ${idx})`,
+    )
   })
 })
 

@@ -172,11 +172,10 @@ function mapPlatformRow(row, platform) {
 Page({
   data: {
     tabMode: 'release',
-    uaSummary: {
-      activeCount: 0,
-      pendingReviewCount: 0,
-      rejectedReviewCount: 0,
-      p0Count: 0,
+    gmSummary: {
+      pendingCount: 0,
+      gmTotal: 0,
+      testerCount: 0,
     },
     platform: 'wechat',
     loading: true,
@@ -213,42 +212,28 @@ Page({
 
   onShow() {
     diag.log('releases-onShow')
-    auth.selectTab(this, 2)
-    if (this.data.tabMode === 'ua') {
-      const ua = this.getUaCockpit()
-      if (ua && ua.refresh) ua.refresh(false)
+    auth.selectTab(this, 4)
+    if (this.data.tabMode === 'gm') {
+      const panel = this.getGmPanel()
+      if (panel && panel.load) panel.load()
       return
     }
     const modal = this.getJobModal && this.getJobModal()
     if (modal && modal.resumePolling) modal.resumePolling()
     this.load(Boolean(this._rawGames))
-    this.peekUaBadge()
+    this.peekGmPendingBadge()
   },
 
-  peekUaBadge() {
+  onHide() {
+    auth.setTabHidden(this, false)
+  },
+
+  peekGmPendingBadge() {
     api
-      .get('/api/ua/overview', { days: 7 }, { timeout: 12000 })
+      .get('/api/manage/gm/claim-codes')
       .then((res) => {
-        if (!res || !res.ok) return
-        const sum = res.summary || {}
-        const camps = Array.isArray(res.campaigns) ? res.campaigns : []
-        let pending = 0
-        let rejected = 0
-        for (let i = 0; i < camps.length; i += 1) {
-          const c = camps[i]
-          if (c && c.status === 'active' && c.remote_delivery) {
-            if (c.remote_delivery.delivery_badge === 'pending') pending += 1
-            if (c.remote_delivery.delivery_badge === 'rejected') rejected += 1
-          }
-        }
-        this.setData({
-          uaSummary: {
-            activeCount: Number(sum.active_campaigns_count) || 0,
-            pendingReviewCount: pending,
-            rejectedReviewCount: rejected,
-            p0Count: Number(sum.p0_alerts_count) || 0,
-          },
-        })
+        const list = (res && res.claim_codes) || []
+        this.setData({ 'gmSummary.pendingCount': list.length })
       })
       .catch(() => {})
   },
@@ -258,10 +243,10 @@ Page({
   },
 
   onPullDownRefresh() {
-    if (this.data.tabMode === 'ua') {
-      const ua = this.getUaCockpit()
-      if (ua && ua.refresh) {
-        ua.refresh(true).finally(() => wx.stopPullDownRefresh())
+    if (this.data.tabMode === 'gm') {
+      const panel = this.getGmPanel()
+      if (panel && panel.load) {
+        panel.load().finally(() => wx.stopPullDownRefresh())
         return
       }
       wx.stopPullDownRefresh()
@@ -270,8 +255,8 @@ Page({
     this.load(true).finally(() => wx.stopPullDownRefresh())
   },
 
-  getUaCockpit() {
-    return this.selectComponent ? this.selectComponent('#uaCockpit') : null
+  getGmPanel() {
+    return this.selectComponent ? this.selectComponent('#gmPanel') : null
   },
 
   onSwitchTabMode(event) {
@@ -282,6 +267,7 @@ Page({
     } catch (e) {
       // ignore
     }
+    auth.setTabHidden(this, false)
     this.setData({ tabMode: next }, () => {
       if (next === 'release' && !this._rawGames) {
         this.load(false)
@@ -289,14 +275,18 @@ Page({
     })
   },
 
-  onUaSummary(event) {
+  onGmSheetToggle(event) {
+    const open = Boolean(event && event.detail && event.detail.open)
+    auth.setTabHidden(this, open)
+  },
+
+  onGmStats(event) {
     const d = (event && event.detail) || {}
     this.setData({
-      uaSummary: {
-        activeCount: Number(d.activeCount) || 0,
-        pendingReviewCount: Number(d.pendingReviewCount) || 0,
-        rejectedReviewCount: Number(d.rejectedReviewCount) || 0,
-        p0Count: Number(d.p0Count) || 0,
+      gmSummary: {
+        pendingCount: Number(d.pendingCount) || 0,
+        gmTotal: Number(d.gmTotal) || 0,
+        testerCount: Number(d.testerCount) || 0,
       },
     })
   },

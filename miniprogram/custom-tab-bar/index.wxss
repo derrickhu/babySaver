@@ -259,3 +259,40 @@
 .dock-item.on .ico-mgr .sl-track {
   opacity: 0.72;
 }
+
+/* Publishing target / signal icon */
+.ico-pub {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ico-pub .pub-ring {
+  position: absolute;
+  border-radius: 50%;
+  border: 3rpx solid currentColor;
+  box-sizing: border-box;
+}
+
+.ico-pub .r1 {
+  width: 30rpx;
+  height: 30rpx;
+  opacity: 0.45;
+}
+
+.ico-pub .r2 {
+  width: 20rpx;
+  height: 20rpx;
+  opacity: 0.85;
+}
+
+.ico-pub .pub-core {
+  width: 8rpx;
+  height: 8rpx;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.dock-item.on .ico-pub .r1 {
+  opacity: 0.85;
+}

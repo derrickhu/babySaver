@@ -720,7 +720,7 @@ Page({
 
   onOpenPublishing() {
     hapticLight()
-    wx.navigateTo({ url: '/pages/publishing/index' })
+    wx.switchTab({ url: '/pages/publishing/index' })
   },
 
   onQuickSubmitAudit(event) {

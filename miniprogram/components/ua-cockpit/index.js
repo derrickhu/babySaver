@@ -148,7 +148,7 @@ Component({
 
     onOpenOrganic() {
       hapticLight()
-      wx.navigateTo({ url: '/pages/publishing/index?tab=all' })
+      wx.switchTab({ url: '/pages/publishing/index' })
     },
   },
 })

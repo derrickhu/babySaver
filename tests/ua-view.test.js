@@ -230,7 +230,30 @@ test('formatAuditAction and formatRemoteDelivery map rejection reasons cleanly',
   assert.ok(rej.rejectedReasonText.includes('素材含夸大表述'))
 })
 
-test('ua-view.js avoids ES6 spread operator for WeChat DevTools Babel enhance safety', () => {
-  const src = fs.readFileSync(path.resolve(__dirname, '../miniprogram/utils/ua-view.js'), 'utf8')
-  assert.equal(/\.\.\.[a-zA-Z_$]/.test(src), false, 'Do not use ES6 spread operator in WeChat miniprogram utils')
+test('ua-view, ua-cockpit, and gm-panel avoid ES6 spread operator and keep balanced WXML tags', () => {
+  const jsFiles = [
+    '../miniprogram/utils/ua-view.js',
+    '../miniprogram/components/ua-cockpit/index.js',
+    '../miniprogram/components/gm-panel/index.js',
+  ]
+  jsFiles.forEach((rel) => {
+    const src = fs.readFileSync(path.resolve(__dirname, rel), 'utf8')
+    assert.equal(/\.\.\.[a-zA-Z_$]/.test(src), false, `${rel} should avoid ES6 spread operator`)
+  })
+
+  const wxmlFiles = [
+    '../miniprogram/pages/publishing/index.wxml',
+    '../miniprogram/pages/releases/index.wxml',
+    '../miniprogram/components/ua-cockpit/index.wxml',
+    '../miniprogram/components/gm-panel/index.wxml',
+  ]
+  wxmlFiles.forEach((rel) => {
+    const wxml = fs.readFileSync(path.resolve(__dirname, rel), 'utf8')
+    const openViews = (wxml.match(/<view\b/g) || []).length
+    const closeViews = (wxml.match(/<\/view>/g) || []).length
+    assert.equal(openViews, closeViews, `${rel} <view> tags must be balanced`)
+    const openBlocks = (wxml.match(/<block\b/g) || []).length
+    const closeBlocks = (wxml.match(/<\/block>/g) || []).length
+    assert.equal(openBlocks, closeBlocks, `${rel} <block> tags must be balanced`)
+  })
 })

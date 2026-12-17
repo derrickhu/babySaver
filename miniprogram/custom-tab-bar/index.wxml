@@ -23,14 +23,12 @@
           <view class="bar b2"></view>
           <view class="bar b3"></view>
         </view>
-        <!-- 版本：三层叠加发版包 -->
-        <view wx:elif="{{item.icon === 'release'}}" class="ico ico-rel">
-          <view class="lay l1"></view>
-          <view class="lay l2"></view>
-          <view class="lay l3"></view>
+        <!-- 发行：同心靶心信号图标 -->
+        <view wx:elif="{{item.icon === 'pub'}}" class="ico ico-pub">
+          <view class="pub-ring r1"></view>
+          <view class="pub-ring r2"></view>
+          <view class="pub-core"></view>
         </view>
-        <text wx:if="{{item.icon === 'release' && releaseReadyCount > 0}}" class="dock-badge green num">{{releaseReadyCount > 9 ? '9+' : releaseReadyCount}}</text>
-        <view wx:elif="{{item.icon === 'release' && releaseAuditCount > 0}}" class="dock-dot amber"></view>
         <!-- 舆情：对话气泡原声 -->
         <view wx:elif="{{item.icon === 'feedback'}}" class="ico ico-fb">
           <view class="fb-bub">
@@ -39,17 +37,14 @@
           </view>
           <view class="fb-tail"></view>
         </view>
-        <!-- 管理：双滑块权限控制 -->
-        <view wx:else class="ico ico-mgr">
-          <view class="sl-row">
-            <view class="sl-track"></view>
-            <view class="sl-knob k1"></view>
-          </view>
-          <view class="sl-row">
-            <view class="sl-track"></view>
-            <view class="sl-knob k2"></view>
-          </view>
+        <!-- 版本：三层叠加发版包（含账号管理） -->
+        <view wx:else class="ico ico-rel">
+          <view class="lay l1"></view>
+          <view class="lay l2"></view>
+          <view class="lay l3"></view>
         </view>
+        <text wx:if="{{item.icon === 'release' && releaseReadyCount > 0}}" class="dock-badge green num">{{releaseReadyCount > 9 ? '9+' : releaseReadyCount}}</text>
+        <view wx:elif="{{item.icon === 'release' && releaseAuditCount > 0}}" class="dock-dot amber"></view>
       </view>
       <text class="dock-txt">{{item.text}}</text>
     </view>

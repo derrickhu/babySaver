@@ -1,4 +1,36 @@
-<view class="page sub pb-page">
+<view class="page pb-page">
+  <!-- Top-Level Publishing Pillar Switch: 广告投放 / 内容曝光与回流 -->
+  <view class="pb-mode-switch">
+    <view
+      class="pb-mode-item {{pubMode === 'ua' ? 'on' : ''}}"
+      hover-class="tap-scale"
+      data-mode="ua"
+      bindtap="onSwitchPubMode"
+    >
+      <text>广告投放</text>
+      <text wx:if="{{uaSummary.p0Count > 0 || uaSummary.rejectedReviewCount > 0}}" class="pb-mode-badge red num">!</text>
+      <text wx:elif="{{uaSummary.pendingReviewCount > 0}}" class="pb-mode-badge amber num">审</text>
+      <text wx:elif="{{uaSummary.activeCount > 0}}" class="pb-mode-badge green num">{{uaSummary.activeCount}}</text>
+    </view>
+    <view
+      class="pb-mode-item {{pubMode === 'organic' ? 'on' : ''}}"
+      hover-class="tap-scale"
+      data-mode="organic"
+      bindtap="onSwitchPubMode"
+    >
+      <text>曝光与回流</text>
+    </view>
+  </view>
+
+  <ua-cockpit
+    wx:if="{{pubMode === 'ua'}}"
+    id="pubUaCockpit"
+    embedded="{{true}}"
+    showOrganicEntry="{{false}}"
+    bind:summary="onUaSummary"
+  ></ua-cockpit>
+
+  <block wx:else>
   <!-- 1. Executive Midnight Publishing & Backflow Hero -->
   <view class="hero-dark pb-hero">
     <view class="pb-hero-orb"></view>
@@ -99,16 +131,6 @@
   </view>
 
   <block wx:else>
-    <!-- ================================================================ -->
-    <!-- BLOCK 0: 实时买量投放专项（复用 ua-cockpit 只读监盘）              -->
-    <!-- ================================================================ -->
-    <ua-cockpit
-      wx:if="{{activeSection === 'ua'}}"
-      id="pubUaCockpit"
-      embedded="{{true}}"
-      showOrganicEntry="{{false}}"
-    ></ua-cockpit>
-
     <!-- ================================================================ -->
     <!-- BLOCK A: 五平台内容曝光实况                                        -->
     <!-- ================================================================ -->
@@ -422,5 +444,6 @@
         </view>
       </view>
     </block>
+  </block>
   </block>
 </view>
