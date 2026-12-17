@@ -1,8 +1,11 @@
 {
-  "navigationBarTitleText": "发行曝光与回流",
+  "navigationBarTitleText": "发行与投放专项",
   "navigationBarBackgroundColor": "#0B1220",
   "navigationBarTextStyle": "white",
   "backgroundColor": "#F1F5FA",
   "enablePullDownRefresh": true,
-  "backgroundTextStyle": "dark"
+  "backgroundTextStyle": "dark",
+  "usingComponents": {
+    "ua-cockpit": "/components/ua-cockpit/index"
+  }
 }

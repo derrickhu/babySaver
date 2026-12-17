@@ -1,4 +1,37 @@
 <view class="page">
+  <!-- Top-Level Mode Switch: 版本发布 / 发行投放 -->
+  <view class="r-mode-switch">
+    <view
+      class="r-mode-item {{tabMode === 'release' ? 'on' : ''}}"
+      hover-class="tap-scale"
+      data-mode="release"
+      bindtap="onSwitchTabMode"
+    >
+      <text>版本发布</text>
+      <text wx:if="{{wechatReadyCount + douyinReadyCount > 0}}" class="r-mode-badge green num">{{wechatReadyCount + douyinReadyCount}}</text>
+    </view>
+    <view
+      class="r-mode-item {{tabMode === 'ua' ? 'on' : ''}}"
+      hover-class="tap-scale"
+      data-mode="ua"
+      bindtap="onSwitchTabMode"
+    >
+      <text>发行投放</text>
+      <text wx:if="{{uaSummary.p0Count > 0 || uaSummary.rejectedReviewCount > 0}}" class="r-mode-badge red num">!</text>
+      <text wx:elif="{{uaSummary.pendingReviewCount > 0}}" class="r-mode-badge amber num">审</text>
+      <text wx:elif="{{uaSummary.activeCount > 0}}" class="r-mode-badge green num">{{uaSummary.activeCount}}</text>
+    </view>
+  </view>
+
+  <ua-cockpit
+    wx:if="{{tabMode === 'ua'}}"
+    id="uaCockpit"
+    embedded="{{true}}"
+    showOrganicEntry="{{true}}"
+    bind:summary="onUaSummary"
+  ></ua-cockpit>
+
+  <block wx:if="{{tabMode === 'release'}}">
   <!-- Clean Release Header -->
   <view class="hero-dark r-hero">
     <view class="r-hero-top">
@@ -360,4 +393,5 @@
     bindbannerchange="onJobBannerChange"
     binddone="onQuickJobDone"
   ></release-job-modal>
+  </block>
 </view>

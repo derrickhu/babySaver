@@ -31,10 +31,11 @@ Page({
       { days: 30, label: '近 30 天' },
     ],
     sectionTabs: [
+      { key: 'ua', label: '投放' },
       { key: 'all', label: '全景' },
-      { key: 'exposure', label: '内容曝光' },
-      { key: 'backflow', label: '游戏回流' },
-      { key: 'sources', label: '渠道/CPS' },
+      { key: 'exposure', label: '曝光' },
+      { key: 'backflow', label: '回流' },
+      { key: 'sources', label: '渠道' },
     ],
     sortOptions: [
       { key: 'returning', label: '回流' },
@@ -53,7 +54,7 @@ Page({
 
   onLoad(options) {
     const initialTab = options && options.tab
-    if (initialTab && ['all', 'exposure', 'backflow', 'sources'].includes(initialTab)) {
+    if (initialTab && ['ua', 'all', 'exposure', 'backflow', 'sources'].includes(initialTab)) {
       this.setData({ activeSection: initialTab })
     }
     this._activeIndex = null
@@ -79,6 +80,13 @@ Page({
   },
 
   onPullDownRefresh() {
+    if (this.data.activeSection === 'ua') {
+      const ua = this.selectComponent ? this.selectComponent('#pubUaCockpit') : null
+      if (ua && ua.refresh) {
+        ua.refresh(true).finally(() => wx.stopPullDownRefresh())
+        return
+      }
+    }
     this.load(true).finally(() => wx.stopPullDownRefresh())
   },
 

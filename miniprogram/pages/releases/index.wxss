@@ -1,3 +1,49 @@
+/* Top-Level Mode Switch: 版本发布 / 发行投放 */
+.r-mode-switch {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8rpx;
+  padding: 8rpx;
+  border-radius: 22rpx;
+  background: #E2E8F0;
+  margin-bottom: 18rpx;
+}
+
+.r-mode-item {
+  height: 68rpx;
+  border-radius: 16rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8rpx;
+  font-size: 27rpx;
+  font-weight: 700;
+  color: #475569;
+}
+
+.r-mode-item.on {
+  background: #0F172A;
+  color: #FFFFFF;
+  box-shadow: 0 6rpx 16rpx rgba(15, 23, 42, 0.18);
+}
+
+.r-mode-badge {
+  min-width: 32rpx;
+  height: 32rpx;
+  padding: 0 8rpx;
+  border-radius: 999rpx;
+  font-size: 19rpx;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #FFFFFF;
+}
+
+.r-mode-badge.green { background: #10B981; }
+.r-mode-badge.amber { background: #F59E0B; }
+.r-mode-badge.red { background: #EF4444; }
+
 .r-hero-top {
   display: flex;
   align-items: flex-start;

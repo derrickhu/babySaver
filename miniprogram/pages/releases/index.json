@@ -1,7 +1,8 @@
 {
-  "navigationBarTitleText": "版本管理",
+  "navigationBarTitleText": "发布与发行",
   "enablePullDownRefresh": true,
   "usingComponents": {
-    "release-job-modal": "/components/release-job-modal/index"
+    "release-job-modal": "/components/release-job-modal/index",
+    "ua-cockpit": "/components/ua-cockpit/index"
   }
 }
