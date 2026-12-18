@@ -56,14 +56,17 @@ const DECISION_META = {
 const AUDIT_ACTION_META = {
   'campaign:create_draft': { label: '新建计划草稿', tone: 'muted' },
   'campaign:push_remote_tencent_adgroup': { label: '推腾讯建组', tone: 'blue' },
+  'campaign:push_remote_ocean_promotion': { label: '推巨量建单', tone: 'blue' },
   'campaign:approve_launch': { label: '批复启动', tone: 'green' },
   'campaign:scale_budget': { label: '调整预算', tone: 'amber' },
+  'campaign:update_bid': { label: '调整出价', tone: 'blue' },
   'campaign:pause': { label: '暂停计划', tone: 'amber' },
   'campaign:kill': { label: '止损关停', tone: 'red' },
   'campaign:approve_launch_remote_failed': { label: '启动远端失败', tone: 'red' },
   'campaign:pause_remote_failed': { label: '暂停远端失败', tone: 'red' },
   'campaign:kill_remote_failed': { label: '关停远端失败', tone: 'red' },
   'campaign:scale_budget_remote_failed': { label: '调预算失败', tone: 'red' },
+  'campaign:update_bid_remote_failed': { label: '调出价失败', tone: 'red' },
   'decision:approve': { label: '批准决策', tone: 'green' },
   'decision:reject': { label: '驳回建议', tone: 'muted' },
   'decision:auto_emergency_pause_executed': { label: '自动熔断止血', tone: 'red' },
@@ -91,6 +94,13 @@ function fmtMoney(v) {
   const n = Number(v)
   if (Math.abs(n) >= 10000) return '¥' + (n / 10000).toFixed(2) + 'w'
   return '¥' + n.toFixed(2)
+}
+
+function fmtCpi(v) {
+  if (v === null || v === undefined || !Number.isFinite(Number(v))) return '—'
+  const n = Number(v)
+  if (n > 0 && n < 0.05) return '¥' + n.toFixed(3)
+  return fmtMoney(n)
 }
 
 function fmtInt(v) {
@@ -226,6 +236,41 @@ function buildUaCockpitViewModel(raw, opts) {
   const rawOps = Array.isArray(data.operator_sessions) ? data.operator_sessions : []
   const rawSeries = Array.isArray(data.daily_series) ? data.daily_series : []
   const pb = data.postback_health || {}
+  const lp = data.live_pulse && typeof data.live_pulse === 'object' ? data.live_pulse : null
+
+  // Index real-time today 4-layer game funnels by game_key:host_platform
+  const funnelByKey = {}
+  const rawFunnels = lp && Array.isArray(lp.game_funnels) ? lp.game_funnels : []
+  for (let i = 0; i < rawFunnels.length; i += 1) {
+    const f = rawFunnels[i] || {}
+    const fk = String(f.game_key || '') + ':' + String(f.platform || 'wechat')
+    const bootU = num(f.boot_users)
+    const fsU = num(f.first_screen_users)
+    const btU = num(f.battle_enter_users)
+    const ftU = num(f.first_touch_users)
+    const l1U = num(f.level1_clear_users)
+    const adShows = num(f.rewarded_ad_shows)
+    const adUsers = num(f.rewarded_ad_users)
+    const estRev = num(f.estimated_d0_ad_rev_cny)
+    const adExp = f.ad_exposure_rate !== null && f.ad_exposure_rate !== undefined ? Number(f.ad_exposure_rate) : null
+    funnelByKey[fk] = {
+      hasData: bootU > 0 || fsU > 0 || adShows > 0,
+      bootUsers: bootU,
+      bootUsersText: fmtInt(bootU),
+      firstScreenUsersText: fmtInt(fsU),
+      firstScreenRateText: fmtPct(f.first_screen_rate, 0),
+      battleEnterUsersText: fmtInt(btU),
+      firstTouchUsersText: fmtInt(ftU),
+      firstTouchRateText: fmtPct(f.first_touch_rate, 0),
+      level1ClearUsersText: fmtInt(l1U),
+      level1ClearRateText: fmtPct(f.level1_clear_rate, 1),
+      rewardedUsersText: fmtInt(adUsers),
+      rewardedShowsText: fmtInt(adShows) + '次',
+      estRevText: fmtMoney(estRev),
+      adExposureRateText: adExp !== null ? fmtPct(adExp, 0) : '',
+      adExposureWarn: adExp !== null && adExp < 0.75,
+    }
+  }
 
   function resolveGameName(gameKey) {
     if (findGame) {
@@ -296,6 +341,8 @@ function buildUaCockpitViewModel(raw, opts) {
       : c.funding_source === 'mixed'
         ? '混合资金'
         : '现金'
+    const hostPlat = c.platform === 'ocean_engine' ? 'douyin' : 'wechat'
+    const liveFunnel = funnelByKey[String(c.game_key || '') + ':' + hostPlat] || null
 
     campaigns.push({
       id: c.id,
@@ -304,6 +351,7 @@ function buildUaCockpitViewModel(raw, opts) {
       gameName: gName,
       icon: resolveIcon(c.game_key),
       mark: String(gName || '?').slice(0, 1),
+      platform: c.platform || 'tencent_ads',
       platformLabel: pm.shortLabel,
       platformTone: pm.tone,
       poolLabel: c.pool_type === 'scale_pool' ? '放量池' : '测款池',
@@ -313,19 +361,23 @@ function buildUaCockpitViewModel(raw, opts) {
       statusTone: sm.tone,
       healthLabel: hm.label,
       healthTone: hm.tone,
+      dailyBudgetNum: num(c.daily_budget_cny),
       dailyBudgetText: '¥' + num(c.daily_budget_cny).toFixed(0) + '/天',
       targetCpiText: 'CPI ≤ ¥' + num(c.target_cpi_cny).toFixed(2),
       targetD1Text: 'D1 ≥ ' + Math.round(num(c.target_d1_roas) * 100) + '%',
       remoteId: String(c.remote_campaign_id || ''),
       remoteDelivery: rd,
+      liveFunnel: liveFunnel,
       hasSpend: num(m.spend_cny) > 0 || num(m.impressions) > 0,
+      spendNum: num(m.spend_cny),
       spendText: fmtMoney(num(m.spend_cny)),
       cashSpendText: fmtMoney(num(m.cash_spend_cny)),
       impressionsText: fmtInt(m.impressions),
       clicksText: fmtInt(m.clicks),
       ctrText: fmtPct(m.ctr, 2),
+      newUsersNum: num(m.attributed_new_users),
       newUsersText: fmtInt(m.attributed_new_users),
-      cpiText: m.cpi_cny !== null && m.cpi_cny !== undefined ? fmtMoney(m.cpi_cny) : '—',
+      cpiText: m.cpi_cny !== null && m.cpi_cny !== undefined ? fmtCpi(m.cpi_cny) : '—',
       d1RetText: fmtPct(m.d1_retention_rate, 1),
       d1RoasText: fmtPct(m.naked_d1_roas, 1),
       d7RoasText: fmtPct(m.naked_d7_roas, 1),
@@ -375,7 +427,7 @@ function buildUaCockpitViewModel(raw, opts) {
       ctrText: fmtPct(r.ctr, 2),
       spendText: fmtMoney(num(r.spend_cny)),
       conversionsText: fmtInt(r.conversions),
-      cpaText: r.cpa_cny !== null && r.cpa_cny !== undefined ? fmtMoney(r.cpa_cny) : '—',
+      cpaText: r.cpa_cny !== null && r.cpa_cny !== undefined ? fmtCpi(r.cpa_cny) : '—',
       revText: fmtMoney(num(r.revenue_cny)),
       roasText: fmtPct(r.roas, 1),
       verdictLabel: vm.label,
@@ -493,6 +545,118 @@ function buildUaCockpitViewModel(raw, opts) {
     liveBadgeTone = 'green'
   }
 
+  // Build real-time today live pulse (hourly bars + budget burn + today D0 recovery)
+  const rawHourly = lp && Array.isArray(lp.hourly_series) ? lp.hourly_series : []
+  const currentHour = lp ? num(lp.current_hour_cst, rawHourly.length ? rawHourly[rawHourly.length - 1].hour : 0) : 0
+  let maxHrImp = 0
+  let maxHrSpend = 0
+  for (let i = 0; i < rawHourly.length; i += 1) {
+    const h = rawHourly[i] || {}
+    if (num(h.impressions) > maxHrImp) maxHrImp = num(h.impressions)
+    if (num(h.spend_cny) > maxHrSpend) maxHrSpend = num(h.spend_cny)
+  }
+  const hourlyBars = []
+  let defaultHourIdx = -1
+  for (let i = 0; i < rawHourly.length; i += 1) {
+    const h = rawHourly[i] || {}
+    const hImp = num(h.impressions)
+    const hClk = num(h.clicks)
+    const hSpend = num(h.spend_cny)
+    const hConv = num(h.conversions)
+    const hasData = hImp > 0 || hSpend > 0 || hConv > 0
+    if (hasData) defaultHourIdx = i
+    let barPct = 4
+    if (hasData) {
+      const ratio = maxHrImp > 0 ? (hImp / maxHrImp) : (maxHrSpend > 0 ? (hSpend / maxHrSpend) : 0)
+      barPct = Math.max(14, Math.min(100, Math.round(ratio * 100)))
+    }
+    const hourNum = num(h.hour, i)
+    hourlyBars.push({
+      idx: i,
+      hour: hourNum,
+      label: String(h.label || pad2(hourNum) + '时'),
+      shortLabel: pad2(hourNum),
+      spendText: fmtMoney(hSpend),
+      impressionsText: fmtInt(hImp),
+      clicksText: fmtInt(hClk),
+      ctrText: fmtPct(h.ctr, 1),
+      convText: fmtInt(hConv),
+      hasData: hasData,
+      isRecent: hourNum >= Math.max(0, currentHour - 2),
+      barPct: barPct,
+    })
+  }
+  if (defaultHourIdx < 0 && hourlyBars.length > 0) defaultHourIdx = hourlyBars.length - 1
+
+  const todaySpend = lp ? num(lp.today_spend_cny) : num(sum.total_spend_cny)
+  const todayBudget = lp ? num(lp.today_daily_budget_cny) : 0
+  const burnRatio = lp && lp.today_budget_burn_pct !== null && lp.today_budget_burn_pct !== undefined
+    ? Number(lp.today_budget_burn_pct)
+    : (todayBudget > 0 ? todaySpend / todayBudget : null)
+  const burnPctNum = burnRatio !== null ? Math.max(todaySpend > 0 ? 3 : 0, Math.min(100, Math.round(burnRatio * 100))) : 0
+  const burnTone = burnRatio !== null && burnRatio >= 0.85 ? 'red' : (burnRatio !== null && burnRatio >= 0.5 ? 'amber' : 'green')
+
+  const livePulse = {
+    hasLive: Boolean(lp && lp.date_key),
+    dateLabel: lp && lp.date_key ? String(lp.date_key).slice(5) : '',
+    fetchedAtText: fmtClock((lp && lp.fetched_at) || data.generated_at || Date.now()),
+    todaySpendText: fmtMoney(todaySpend),
+    todayBudgetText: todayBudget > 0 ? '¥' + todayBudget.toFixed(0) + '/天' : '未设日顶',
+    burnPctNum: burnPctNum,
+    burnPctText: burnRatio !== null ? (burnRatio * 100).toFixed(1) + '%' : '—',
+    burnTone: burnTone,
+    todayImpressionsText: fmtInt(lp ? lp.today_impressions : sum.total_impressions),
+    todayClicksText: fmtInt(lp ? lp.today_clicks : sum.total_clicks),
+    todayCtrText: fmtPct(lp ? lp.today_ctr : sum.avg_ctr, 2),
+    todayConvText: fmtInt(lp ? lp.today_platform_conversions : 0),
+    todayNewUsersText: fmtInt(lp ? lp.today_attributed_new_users : sum.attributed_new_users),
+    todayCpiText: fmtCpi(lp ? lp.today_cpi_cny : sum.avg_cpi_cny),
+    todayEstAdRevText: fmtMoney(lp ? num(lp.today_est_d0_ad_rev_cny) : 0),
+    todayRewardedShowsText: fmtInt(lp ? lp.today_rewarded_ad_shows : 0) + '次',
+    todayEstRoasText: lp && lp.today_est_d0_roas !== null && lp.today_est_d0_roas !== undefined
+      ? fmtPct(lp.today_est_d0_roas, 1)
+      : '—',
+    hourlyBars: hourlyBars,
+    defaultHourIdx: defaultHourIdx,
+  }
+
+  // Cross-platform WeChat vs Douyin side-by-side comparison strip (activates when >=2 platforms exist)
+  const txCamps = campaigns.filter(function (c) { return c.platform === 'tencent_ads' && c.status !== 'killed' })
+  const oeCamps = campaigns.filter(function (c) { return c.platform === 'ocean_engine' && c.status !== 'killed' })
+  const platformCompare = []
+  if (txCamps.length > 0 && oeCamps.length > 0) {
+    function buildPlatCard(key, title, tone, list, hostPlat) {
+      let spendSum = 0
+      let newSum = 0
+      let budgetSum = 0
+      let activeCnt = 0
+      let sampleGameKey = list[0] ? list[0].gameKey : ''
+      for (let i = 0; i < list.length; i += 1) {
+        spendSum += num(list[i].spendNum)
+        newSum += num(list[i].newUsersNum)
+        budgetSum += num(list[i].dailyBudgetNum)
+        if (list[i].status === 'active') activeCnt += 1
+      }
+      const f = funnelByKey[sampleGameKey + ':' + hostPlat] || null
+      return {
+        key: key,
+        title: title,
+        tone: tone,
+        statusLabel: activeCnt > 0 ? '在投 ' + activeCnt + ' 组' : '待启动 (' + list.length + '草稿)',
+        statusTone: activeCnt > 0 ? 'green' : 'amber',
+        budgetText: '¥' + budgetSum.toFixed(0) + '/天',
+        spendText: fmtMoney(spendSum),
+        newUsersText: fmtInt(newSum) + '人',
+        cpiText: newSum > 0 && spendSum > 0 ? fmtCpi(spendSum / newSum) : '—',
+        adShowsText: f ? f.rewardedShowsText : '0次',
+        estRevText: f ? f.estRevText : '¥0.00',
+        level1Text: f && f.hasData ? f.level1ClearUsersText + '人 (' + f.level1ClearRateText + ')' : '待开测',
+      }
+    }
+    platformCompare.push(buildPlatCard('wechat', '微信 · 腾讯广告', 'blue', txCamps, 'wechat'))
+    platformCompare.push(buildPlatCard('douyin', '抖音 · 巨量引擎', 'orange', oeCamps, 'douyin'))
+  }
+
   const hero = {
     windowDays: num(data.window_days, 14),
     activeCount: activeCount,
@@ -512,7 +676,7 @@ function buildUaCockpitViewModel(raw, opts) {
     clicksText: fmtInt(sum.total_clicks),
     ctrText: fmtPct(sum.avg_ctr, 2),
     newUsersText: fmtInt(sum.attributed_new_users),
-    cpiText: sum.avg_cpi_cny !== null && sum.avg_cpi_cny !== undefined ? fmtMoney(sum.avg_cpi_cny) : '—',
+    cpiText: sum.avg_cpi_cny !== null && sum.avg_cpi_cny !== undefined ? fmtCpi(sum.avg_cpi_cny) : '—',
     d1RoasText: fmtPct(sum.naked_cash_d1_roas, 1),
     d7RoasText: fmtPct(sum.naked_cash_d7_roas, 1),
     blendedD7RoasText: fmtPct(sum.blended_d7_roas_with_incentive, 1),
@@ -526,6 +690,8 @@ function buildUaCockpitViewModel(raw, opts) {
 
   return {
     hero: hero,
+    livePulse: livePulse,
+    platformCompare: platformCompare,
     auditAlerts: auditAlerts,
     pendingDecisions: pendingDecisions,
     campaigns: campaigns,

@@ -230,6 +230,86 @@ test('formatAuditAction and formatRemoteDelivery map rejection reasons cleanly',
   assert.ok(rej.rejectedReasonText.includes('素材含夸大表述'))
 })
 
+test('buildUaCockpitViewModel maps live_pulse hourly bars, sub-cent CPI precision, 4-layer funnel, and WeChat vs Douyin compare', () => {
+  const withPulse = Object.assign({}, SAMPLE_UA_OVERVIEW, {
+    summary: Object.assign({}, SAMPLE_UA_OVERVIEW.summary, { avg_cpi_cny: 0.0037 }),
+    campaigns: SAMPLE_UA_OVERVIEW.campaigns.concat([
+      {
+        id: 2,
+        account_id: 5,
+        platform: 'ocean_engine',
+        game_key: 'petTower',
+        campaign_name: '灵宠消消塔_巨量抖音横向对比',
+        remote_campaign_id: '',
+        pool_type: 'test_pool',
+        funding_source: 'cash',
+        daily_budget_cny: 50,
+        target_cpi_cny: 1.5,
+        target_d1_roas: 0.35,
+        status: 'draft',
+        metrics: { spend_cny: 0, cash_spend_cny: 0, impressions: 0, clicks: 0, attributed_new_users: 0 },
+      },
+    ]),
+    live_pulse: {
+      date_key: '2026-12-18',
+      current_hour_cst: 12,
+      fetched_at: 1797568000000,
+      today_spend_cny: 0.56,
+      today_daily_budget_cny: 50,
+      today_budget_burn_pct: 0.0112,
+      today_impressions: 569,
+      today_clicks: 245,
+      today_ctr: 0.4306,
+      today_platform_conversions: 192,
+      today_attributed_new_users: 152,
+      today_cpi_cny: 0.0037,
+      today_est_d0_ad_rev_cny: 0.36,
+      today_rewarded_ad_shows: 24,
+      today_est_d0_roas: 0.6429,
+      hourly_series: [
+        { hour: 3, label: '03时', spend_cny: 0.07, impressions: 125, clicks: 57, ctr: 0.456, conversions: 31 },
+        { hour: 4, label: '04时', spend_cny: 0.42, impressions: 393, clicks: 173, ctr: 0.4402, conversions: 140 },
+        { hour: 12, label: '12时', spend_cny: 0.06, impressions: 32, clicks: 2, ctr: 0.0625, conversions: 1 },
+      ],
+      game_funnels: [
+        {
+          game_key: 'petTower',
+          platform: 'wechat',
+          date_key: '2026-12-18',
+          boot_users: 176,
+          first_screen_users: 157,
+          first_screen_rate: 0.892,
+          battle_enter_users: 155,
+          first_touch_users: 20,
+          first_touch_rate: 0.129,
+          level1_clear_users: 5,
+          level1_clear_rate: 0.0323,
+          rewarded_ad_users: 2,
+          rewarded_ad_shows: 24,
+          estimated_d0_ad_rev_cny: 0.36,
+          ad_exposure_rate: 0.4731,
+        },
+      ],
+    },
+  })
+  const vm = buildUaCockpitViewModel(withPulse, {
+    findGame: (k) => (k === 'petTower' ? { displayName: '灵宠消消塔' } : null),
+  })
+  assert.equal(vm.hero.cpiText, '¥0.004')
+  assert.equal(vm.livePulse.hasLive, true)
+  assert.equal(vm.livePulse.todaySpendText, '¥0.56')
+  assert.equal(vm.livePulse.todayCpiText, '¥0.004')
+  assert.equal(vm.livePulse.todayEstAdRevText, '¥0.36')
+  assert.equal(vm.livePulse.todayEstRoasText, '64.3%')
+  assert.equal(vm.livePulse.hourlyBars.length, 3)
+  assert.equal(vm.livePulse.defaultHourIdx, 2)
+  assert.equal(vm.campaigns[0].liveFunnel.firstScreenRateText, '89%')
+  assert.equal(vm.campaigns[0].liveFunnel.adExposureWarn, true)
+  assert.equal(vm.platformCompare.length, 2)
+  assert.equal(vm.platformCompare[0].key, 'wechat')
+  assert.equal(vm.platformCompare[1].key, 'douyin')
+})
+
 test('ua-view, ua-cockpit, and gm-panel avoid ES6 spread operator and keep balanced WXML tags', () => {
   const jsFiles = [
     '../miniprogram/utils/ua-view.js',

@@ -3,6 +3,8 @@ const icons = require('../../utils/game-icon')
 const { findGame } = require('../../utils/games')
 const { buildUaCockpitViewModel } = require('../../utils/ua-view')
 
+const AUTO_SYNC_INTERVAL_MS = 60 * 1000
+
 function hapticLight() {
   try {
     if (wx.vibrateShort) wx.vibrateShort({ type: 'light' })
@@ -37,11 +39,15 @@ Component({
     ],
     focusTabs: [
       { key: 'all', label: '全部明细' },
-      { key: 'campaigns', label: '计划与审核' },
+      { key: 'campaigns', label: '计划与漏斗' },
       { key: 'race', label: '素材赛马' },
       { key: 'accounts', label: '账户与风控' },
     ],
     hero: {},
+    livePulse: { hourlyBars: [], defaultHourIdx: -1 },
+    selectedHourIdx: -1,
+    selectedHour: null,
+    platformCompare: [],
     auditAlerts: [],
     pendingDecisions: [],
     campaigns: [],
@@ -55,15 +61,23 @@ Component({
 
   lifetimes: {
     attached() {
-      this.refresh(false)
+      this._lastLiveSyncAt = 0
+      this.refreshIfStale()
     },
   },
 
   methods: {
-    refresh(syncLive) {
+    refreshIfStale() {
+      const now = Date.now()
+      const stale = !this._lastLiveSyncAt || now - this._lastLiveSyncAt > AUTO_SYNC_INTERVAL_MS
+      return this.refresh(stale, true)
+    },
+
+    refresh(syncLive, silent) {
       const seq = (this._seq || 0) + 1
       this._seq = seq
       const doSync = Boolean(syncLive)
+      const isSilent = Boolean(silent)
       this.setData({
         loading: !this.data.loaded,
         refreshing: doSync || this.data.loaded,
@@ -89,13 +103,25 @@ Component({
           if (!res || res.ok === false) {
             throw new Error((res && res.error) || '加载实时投放数据失败')
           }
+          if (doSync) this._lastLiveSyncAt = Date.now()
           const vm = buildUaCockpitViewModel(res, { icons: icons, findGame: findGame })
+          const bars = (vm.livePulse && vm.livePulse.hourlyBars) || []
+          const pickIdx =
+            this.data.selectedHourIdx >= 0 && this.data.selectedHourIdx < bars.length
+              ? this.data.selectedHourIdx
+              : (vm.livePulse ? vm.livePulse.defaultHourIdx : -1)
+          const selectedHour = pickIdx >= 0 && bars[pickIdx] ? bars[pickIdx] : null
+
           this.setData({
             loading: false,
             refreshing: false,
             loaded: true,
             error: '',
             hero: vm.hero,
+            livePulse: vm.livePulse,
+            selectedHourIdx: pickIdx,
+            selectedHour: selectedHour,
+            platformCompare: vm.platformCompare,
             auditAlerts: vm.auditAlerts,
             pendingDecisions: vm.pendingDecisions,
             campaigns: vm.campaigns,
@@ -112,8 +138,8 @@ Component({
             rejectedReviewCount: vm.hero.rejectedReviewCount,
             p0Count: vm.hero.p0Count,
           })
-          if (doSync) {
-            wx.showToast({ title: '已拉取最新投放实况', icon: 'none', duration: 1400 })
+          if (doSync && !isSilent) {
+            wx.showToast({ title: '已同步最新实时投放实况', icon: 'none', duration: 1400 })
           }
         })
         .catch((err) => {
@@ -128,7 +154,7 @@ Component({
 
     onTapRefresh() {
       hapticLight()
-      this.refresh(true)
+      this.refresh(true, false)
     },
 
     onSelectWindow(event) {
@@ -136,7 +162,7 @@ Component({
       if (!days || days === this.data.windowDays) return
       hapticLight()
       this.setData({ windowDays: days })
-      this.refresh(false)
+      this.refresh(false, true)
     },
 
     onSelectFocus(event) {
@@ -144,6 +170,17 @@ Component({
       if (!key || key === this.data.activeFocus) return
       hapticLight()
       this.setData({ activeFocus: key })
+    },
+
+    onSelectHour(event) {
+      const idx = Number(event.currentTarget.dataset.idx)
+      const bars = (this.data.livePulse && this.data.livePulse.hourlyBars) || []
+      if (Number.isNaN(idx) || idx < 0 || idx >= bars.length) return
+      hapticLight()
+      this.setData({
+        selectedHourIdx: idx,
+        selectedHour: bars[idx],
+      })
     },
 
     onOpenOrganic() {

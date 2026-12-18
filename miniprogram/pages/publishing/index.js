@@ -92,7 +92,8 @@ Page({
     auth.selectTab(this, 2)
     if (this.data.pubMode === 'ua') {
       const ua = this.selectComponent ? this.selectComponent('#pubUaCockpit') : null
-      if (ua && ua.refresh) ua.refresh(false)
+      if (ua && ua.refreshIfStale) ua.refreshIfStale()
+      else if (ua && ua.refresh) ua.refresh(false)
     } else if (!this.data.loaded) {
       this.load()
     }

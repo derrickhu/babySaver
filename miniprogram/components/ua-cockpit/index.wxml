@@ -5,18 +5,36 @@
     <view class="ua-hero-top">
       <view class="ua-hero-head">
         <view class="ua-hero-title-row">
-          <text class="ua-hero-title">发行投放专项</text>
+          <text class="ua-hero-title">发行实时监盘</text>
           <view class="ua-live-pill tone-{{hero.liveBadgeTone || 'muted'}}">
             <view class="ua-live-dot"></view>
             <text class="num">{{hero.liveBadgeText || '实时同步中'}}</text>
           </view>
         </view>
         <view class="ua-hero-sub num">
-          {{hero.syncedAtText ? hero.syncedAtText + ' 实测' : '下拉可直连腾讯/巨量拉最新消耗'}} · 只读监盘
+          {{livePulse.dateLabel ? '今日 ' + livePulse.dateLabel + ' · ' : ''}}{{livePulse.fetchedAtText || hero.syncedAtText ? (livePulse.fetchedAtText || hero.syncedAtText) + ' 自动实测' : '打开即自动直连腾讯/巨量拉取实时消耗'}} · 只读护航
         </view>
       </view>
       <view class="ua-ref-btn" hover-class="tap-scale" bindtap="onTapRefresh">
         {{refreshing ? '同步中' : '实时刷新'}}
+      </view>
+    </view>
+
+    <!-- Today Live Spend & Daily Hard-Cap Progress Bar -->
+    <view class="ua-burn-box">
+      <view class="ua-burn-top">
+        <view class="ua-burn-l">
+          <text class="ua-burn-k">今日实耗</text>
+          <text class="ua-burn-val num">{{livePulse.todaySpendText || hero.totalSpendText || '¥0.00'}}</text>
+          <text class="ua-burn-cap num">/ {{livePulse.todayBudgetText || '¥50/天'}} ({{livePulse.burnPctText || '0%'}})</text>
+        </view>
+        <view class="ua-burn-r">
+          <text class="ua-burn-cash-k">账户可用现金</text>
+          <text class="ua-burn-cash-v num">{{hero.cashBalanceText || '¥0.00'}}</text>
+        </view>
+      </view>
+      <view class="ua-burn-track">
+        <view class="ua-burn-fill tone-{{livePulse.burnTone || 'green'}}" style="width:{{livePulse.burnPctNum || 0}}%;"></view>
       </view>
     </view>
 
@@ -32,42 +50,42 @@
       >{{item.label}}</view>
     </view>
 
-    <!-- 2x2 Frosted North-Star Paid UA KPI Grid -->
+    <!-- 2x2 Frosted Real-Time & Window KPI Grid -->
     <view class="ua-hero-grid">
       <view class="ua-hcell">
         <view class="ua-hcell-top">
-          <text class="ua-hcell-k">窗口总消耗</text>
-          <text class="ua-hcell-tag cyan num">现金 {{hero.cashSpendText || '¥0.00'}}</text>
+          <text class="ua-hcell-k">今日曝光</text>
+          <text class="ua-hcell-tag cyan num">CTR {{livePulse.todayCtrText || hero.ctrText || '—'}}</text>
         </view>
-        <view class="ua-hcell-v num">{{hero.totalSpendText || '¥0.00'}}</view>
-        <view class="ua-hcell-sub num">{{hero.impressionsText || '0'}}曝 · {{hero.clicksText || '0'}}点 · CTR {{hero.ctrText || '—'}}</view>
+        <view class="ua-hcell-v num">{{livePulse.todayImpressionsText || hero.impressionsText || '0'}}</view>
+        <view class="ua-hcell-sub num">点击 {{livePulse.todayClicksText || hero.clicksText || '0'}} · 平台转化 {{livePulse.todayConvText || '0'}}</view>
       </view>
 
       <view class="ua-hcell">
         <view class="ua-hcell-top">
-          <text class="ua-hcell-k">归因新增</text>
-          <text class="ua-hcell-tag blue num">CPI {{hero.cpiText || '—'}}</text>
+          <text class="ua-hcell-k">今日归因新客</text>
+          <text class="ua-hcell-tag blue num">CPI {{livePulse.todayCpiText || hero.cpiText || '—'}}</text>
         </view>
-        <view class="ua-hcell-v num">{{hero.newUsersText || '0'}}<text class="ua-hcell-unit">人</text></view>
+        <view class="ua-hcell-v num">{{livePulse.todayNewUsersText || hero.newUsersText || '0'}}<text class="ua-hcell-unit">人</text></view>
         <view class="ua-hcell-sub num">在投 {{hero.activeCount || 0}} 组 · 草稿 {{hero.draftCount || 0}} 组</view>
       </view>
 
       <view class="ua-hcell">
         <view class="ua-hcell-top">
-          <text class="ua-hcell-k">裸现金 ROAS</text>
-          <text class="ua-hcell-tag emerald num">D7 {{hero.d7RoasText || '—'}}</text>
+          <text class="ua-hcell-k">今日游戏回血</text>
+          <text class="ua-hcell-tag emerald num">D0估 {{livePulse.todayEstRoasText || '—'}}</text>
         </view>
-        <view class="ua-hcell-v emerald num">{{hero.d1RoasText || '—'}}<text class="ua-hcell-unit">D1</text></view>
-        <view class="ua-hcell-sub num">实回 D1 {{hero.d1RevText || '¥0.00'}} · D7 {{hero.d7RevText || '¥0.00'}}</view>
+        <view class="ua-hcell-v emerald num">{{livePulse.todayEstAdRevText || '¥0.00'}}</view>
+        <view class="ua-hcell-sub num">实测激励 {{livePulse.todayRewardedShowsText || '0次'}} · D1 {{hero.d1RoasText || '—'}}</view>
       </view>
 
       <view class="ua-hcell">
         <view class="ua-hcell-top">
-          <text class="ua-hcell-k">可用现金余额</text>
+          <text class="ua-hcell-k">近{{hero.windowDays || 14}}天累计</text>
           <text class="ua-hcell-tag amber num">{{hero.connectedAccountsCount || 0}} 户连通</text>
         </view>
-        <view class="ua-hcell-v num">{{hero.cashBalanceText || '¥0.00'}}</view>
-        <view class="ua-hcell-sub num">广告金 {{hero.incentiveBalanceText || '¥0.00'}} · {{hero.pinProtected ? 'PIN锁已开' : '风控护航'}}</view>
+        <view class="ua-hcell-v num">{{hero.totalSpendText || '¥0.00'}}</view>
+        <view class="ua-hcell-sub num">现金 {{hero.cashSpendText || '¥0.00'}} · {{hero.pinProtected ? 'PIN锁护航' : '只读监盘'}}</view>
       </view>
     </view>
 
@@ -126,6 +144,71 @@
         </view>
       </view>
     </block>
+
+    <!-- ================================================================ -->
+    <!-- BLOCK 1B: 今日分时实时脉搏（00h~当前时，一眼看清起量/调价流速）        -->
+    <!-- ================================================================ -->
+    <view wx:if="{{(activeFocus === 'all' || activeFocus === 'campaigns') && livePulse.hourlyBars && livePulse.hourlyBars.length}}" class="card ua-card">
+      <view class="sec-head">
+        <view>
+          <view class="sec-title">今日分时实时脉搏</view>
+          <view class="sec-sub">轻点任意时段柱体，核查每小时曝光、CTR 与消耗流速</view>
+        </view>
+        <text class="sec-badge num">{{livePulse.dateLabel || '今日'}} 00–{{livePulse.hourlyBars[livePulse.hourlyBars.length - 1].shortLabel}}时</text>
+      </view>
+
+      <view wx:if="{{selectedHour}}" class="ua-hr-inspect num">
+        <text class="ua-hr-it">{{selectedHour.label}}</text>
+        <text class="ua-hr-iv">耗 {{selectedHour.spendText}} · {{selectedHour.impressionsText}}曝 · {{selectedHour.clicksText}}点 · CTR {{selectedHour.ctrText}} · {{selectedHour.convText}}转</text>
+      </view>
+
+      <scroll-view scroll-x="{{true}}" class="ua-hr-scroll">
+        <view class="ua-hr-bars">
+          <view
+            wx:for="{{livePulse.hourlyBars}}"
+            wx:key="hour"
+            class="ua-hr-col {{selectedHourIdx === item.idx ? 'on' : ''}}"
+            data-idx="{{item.idx}}"
+            bindtap="onSelectHour"
+          >
+            <view class="ua-hr-track">
+              <view
+                class="ua-hr-bar {{item.hasData ? (item.isRecent ? 'recent' : 'active') : 'zero'}} {{selectedHourIdx === item.idx ? 'sel' : ''}}"
+                style="height:{{item.barPct}}%;"
+              ></view>
+            </view>
+            <text class="ua-hr-lbl num">{{item.shortLabel}}</text>
+          </view>
+        </view>
+      </scroll-view>
+    </view>
+
+    <!-- ================================================================ -->
+    <!-- BLOCK 1C: 微信 vs 抖音 横向实时对比卡（双平台齐备自动亮起）             -->
+    <!-- ================================================================ -->
+    <view wx:if="{{(activeFocus === 'all' || activeFocus === 'campaigns') && platformCompare.length === 2}}" class="card ua-card">
+      <view class="sec-head">
+        <view>
+          <view class="sec-title">微信 vs 抖音 · 横向对比</view>
+          <view class="sec-sub">同游戏双平台实时消耗、CPI、首关承接与激励变现</view>
+        </view>
+        <text class="pill pill-blue">双端对照</text>
+      </view>
+      <view class="ua-cmp-grid">
+        <view wx:for="{{platformCompare}}" wx:key="key" class="ua-cmp-col tone-{{item.tone}}">
+          <view class="ua-cmp-top">
+            <text class="ua-cmp-title">{{item.title}}</text>
+            <text class="ua-tag tone-{{item.statusTone}}">{{item.statusLabel}}</text>
+          </view>
+          <view class="ua-cmp-rows num">
+            <view class="ua-cmp-r"><text class="ua-cmp-k">消耗 / 日顶</text><text class="ua-cmp-v">{{item.spendText}} / {{item.budgetText}}</text></view>
+            <view class="ua-cmp-r"><text class="ua-cmp-k">新客 / CPI</text><text class="ua-cmp-v">{{item.newUsersText}} · {{item.cpiText}}</text></view>
+            <view class="ua-cmp-r"><text class="ua-cmp-k">今日 1-1 通关</text><text class="ua-cmp-v">{{item.level1Text}}</text></view>
+            <view class="ua-cmp-r"><text class="ua-cmp-k">今日激励回血</text><text class="ua-cmp-v emerald">{{item.adShowsText}} · 估{{item.estRevText}}</text></view>
+          </view>
+        </view>
+      </view>
+    </view>
 
     <!-- Pending AI Alerts (Read-Only Notice) -->
     <view wx:if="{{(activeFocus === 'all' || activeFocus === 'campaigns') && pendingDecisions.length}}" class="card ua-card">
@@ -221,6 +304,39 @@
               <view class="ua-kpi">
                 <text class="ua-kpi-k">D7 综合ROAS</text>
                 <text class="ua-kpi-v emerald num">{{item.blendedD7RoasText}}</text>
+              </view>
+            </view>
+
+            <!-- Today Live 4-Layer Game Reception & IAA Funnel Strip -->
+            <view wx:if="{{item.liveFunnel && item.liveFunnel.hasData}}" class="ua-funnel-wrap">
+              <view class="ua-funnel-head">
+                <text class="ua-funnel-title">今日 4 层实时承接漏斗（游戏实测）</text>
+                <text wx:if="{{item.liveFunnel.adExposureRateText}}" class="ua-tag tone-{{item.liveFunnel.adExposureWarn ? 'amber' : 'green'}} num">广告曝光率 {{item.liveFunnel.adExposureRateText}}</text>
+              </view>
+              <view class="ua-funnel-steps num">
+                <view class="ua-fs-node">
+                  <text class="ua-fs-k">进游首屏</text>
+                  <text class="ua-fs-v">{{item.liveFunnel.firstScreenUsersText}}</text>
+                  <text class="ua-fs-s">{{item.liveFunnel.firstScreenRateText}}</text>
+                </view>
+                <text class="ua-fs-arr">›</text>
+                <view class="ua-fs-node">
+                  <text class="ua-fs-k">有效触屏</text>
+                  <text class="ua-fs-v">{{item.liveFunnel.firstTouchUsersText}}</text>
+                  <text class="ua-fs-s">{{item.liveFunnel.firstTouchRateText}}</text>
+                </view>
+                <text class="ua-fs-arr">›</text>
+                <view class="ua-fs-node">
+                  <text class="ua-fs-k">1-1通关</text>
+                  <text class="ua-fs-v">{{item.liveFunnel.level1ClearUsersText}}</text>
+                  <text class="ua-fs-s">{{item.liveFunnel.level1ClearRateText}}</text>
+                </view>
+                <text class="ua-fs-arr">›</text>
+                <view class="ua-fs-node">
+                  <text class="ua-fs-k">激励回血</text>
+                  <text class="ua-fs-v emerald">{{item.liveFunnel.rewardedShowsText}}</text>
+                  <text class="ua-fs-s">估{{item.liveFunnel.estRevText}}</text>
+                </view>
               </view>
             </view>
 
