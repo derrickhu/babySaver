@@ -308,6 +308,111 @@ test('buildUaCockpitViewModel maps live_pulse hourly bars, sub-cent CPI precisio
   assert.equal(vm.platformCompare.length, 2)
   assert.equal(vm.platformCompare[0].key, 'wechat')
   assert.equal(vm.platformCompare[1].key, 'douyin')
+  assert.equal(vm.gameMatrix.length, 1)
+  assert.equal(vm.gameMatrix[0].wechat.hasCampaigns, true)
+  assert.equal(vm.gameMatrix[0].douyin.hasCampaigns, true)
+})
+
+test('buildUaCockpitViewModel supports multi-game parallel matrix, platform/game filters, and accordion expansion without cross-game leakage', () => {
+  const multiGamePayload = Object.assign({}, SAMPLE_UA_OVERVIEW, {
+    accounts: [
+      { id: 1, platform: 'tencent_ads', account_name: '腾讯·花花妙屋', advertiser_id: '82178237', status: 'connected', cash_balance_cny: 1000, incentive_credit_cny: 12, daily_budget_cap_cny: 300, auto_emergency_pause: true },
+      { id: 3, platform: 'tencent_ads', account_name: '腾讯·灵宠消消塔', advertiser_id: '80675251', status: 'connected', cash_balance_cny: 830, incentive_credit_cny: 0, daily_budget_cap_cny: 100, auto_emergency_pause: true },
+      { id: 5, platform: 'ocean_engine', account_name: '巨量·深圳幸运呱', advertiser_id: '1875957370022019', status: 'connected', cash_balance_cny: 984.31, incentive_credit_cny: 0, daily_budget_cap_cny: 100, auto_emergency_pause: true },
+    ],
+    campaigns: [
+      { id: 1, account_id: 3, platform: 'tencent_ads', game_key: 'petTower', campaign_name: '灵宠_微信测款', status: 'active', daily_budget_cny: 50, target_cpi_cny: 1.2, target_d1_roas: 0.35, metrics: { spend_cny: 12, cash_spend_cny: 12, impressions: 1000, clicks: 80, attributed_new_users: 30, d1_revenue_cny: 4 } },
+      { id: 2, account_id: 5, platform: 'ocean_engine', game_key: 'petTower', campaign_name: '灵宠_抖音测款', status: 'active', daily_budget_cny: 80, target_cpi_cny: 1.2, target_d1_roas: 0.35, metrics: { spend_cny: 25, cash_spend_cny: 25, impressions: 2200, clicks: 110, attributed_new_users: 50, d1_revenue_cny: 10 } },
+      { id: 3, account_id: 1, platform: 'tencent_ads', game_key: 'huahua', campaign_name: '花花_微信放量', status: 'active', daily_budget_cny: 100, target_cpi_cny: 1.5, target_d1_roas: 0.35, metrics: { spend_cny: 30, cash_spend_cny: 30, impressions: 1500, clicks: 60, attributed_new_users: 20, d1_revenue_cny: 9 } },
+      { id: 4, account_id: 5, platform: 'ocean_engine', game_key: 'huahua', campaign_name: '花花_抖音草稿', status: 'draft', daily_budget_cny: 60, target_cpi_cny: 1.5, target_d1_roas: 0.35, metrics: { spend_cny: 0, cash_spend_cny: 0, impressions: 0, clicks: 0, attributed_new_users: 0, d1_revenue_cny: 0 } },
+    ],
+    live_pulse: {
+      date_key: '2026-12-18',
+      current_hour_cst: 14,
+      fetched_at: 1797600000000,
+      today_spend_cny: 67,
+      today_daily_budget_cny: 230,
+      today_budget_burn_pct: 0.2913,
+      today_impressions: 4700,
+      today_clicks: 250,
+      today_ctr: 0.0532,
+      today_platform_conversions: 120,
+      today_attributed_new_users: 100,
+      today_cpi_cny: 0.67,
+      today_est_d0_ad_rev_cny: 22.5,
+      today_rewarded_ad_shows: 118,
+      today_est_d0_roas: 0.3358,
+      hourly_series: [{ hour: 10, label: '10时', spend_cny: 12, impressions: 1000, clicks: 80, ctr: 0.08, conversions: 40 }],
+      game_funnels: [],
+      by_platform: {
+        wechat: {
+          today_spend_cny: 42, today_daily_budget_cny: 150, today_budget_burn_pct: 0.28, today_impressions: 2500, today_clicks: 140,
+          today_ctr: 0.056, today_platform_conversions: 65, today_attributed_new_users: 50, today_cpi_cny: 0.84,
+          today_est_d0_ad_rev_cny: 12.7, today_rewarded_ad_shows: 70, today_est_d0_roas: 0.3024, active_campaigns_count: 2, draft_campaigns_count: 0,
+          hourly_series: [{ hour: 10, label: '10时', spend_cny: 12, impressions: 1000, clicks: 80, ctr: 0.08, conversions: 40 }],
+        },
+        douyin: {
+          today_spend_cny: 25, today_daily_budget_cny: 80, today_budget_burn_pct: 0.3125, today_impressions: 2200, today_clicks: 110,
+          today_ctr: 0.05, today_platform_conversions: 55, today_attributed_new_users: 50, today_cpi_cny: 0.5,
+          today_est_d0_ad_rev_cny: 9.8, today_rewarded_ad_shows: 48, today_est_d0_roas: 0.392, active_campaigns_count: 1, draft_campaigns_count: 1,
+          hourly_series: [{ hour: 11, label: '11时', spend_cny: 25, impressions: 2200, clicks: 110, ctr: 0.05, conversions: 55 }],
+        },
+      },
+      by_game: [
+        {
+          game_key: 'petTower', display_name: '灵宠消消塔', active_count: 2, draft_count: 0, today_spend_cny: 37, window_spend_cny: 37, today_daily_budget_cny: 130,
+          today_impressions: 3200, today_clicks: 190, today_new_users: 80, window_new_users: 80, today_est_d0_ad_rev_cny: 14.3,
+          has_alert: false, alert_tone: 'green', alert_text: '双端在投',
+          wechat: { platform: 'wechat', has_campaigns: true, active_count: 1, draft_count: 0, daily_budget_cny: 50, today_spend_cny: 12, window_spend_cny: 12, window_new_users: 30, cpi_cny: 0.4, est_d0_ad_rev_cny: 4.5, rewarded_ad_shows: 30, level1_clear_users: 12, level1_clear_rate: 0.3, est_d0_roas: 0.375, alert_badge: 'approved', alert_label: '在投 1组', hourly_series: [{ hour: 10, label: '10时', spend_cny: 12, impressions: 1000, clicks: 80, ctr: 0.08, conversions: 40 }] },
+          douyin: { platform: 'douyin', has_campaigns: true, active_count: 1, draft_count: 0, daily_budget_cny: 80, today_spend_cny: 25, window_spend_cny: 25, window_new_users: 50, cpi_cny: 0.5, est_d0_ad_rev_cny: 9.8, rewarded_ad_shows: 48, level1_clear_users: 20, level1_clear_rate: 0.4, est_d0_roas: 0.392, alert_badge: 'approved', alert_label: '在投 1组', hourly_series: [{ hour: 11, label: '11时', spend_cny: 25, impressions: 2200, clicks: 110, ctr: 0.05, conversions: 55 }] },
+          hourly_series: [{ hour: 10, label: '10时', spend_cny: 12, impressions: 1000, clicks: 80, ctr: 0.08, conversions: 40 }],
+        },
+        {
+          game_key: 'huahua', display_name: '花花妙屋', active_count: 1, draft_count: 1, today_spend_cny: 30, window_spend_cny: 30, today_daily_budget_cny: 100,
+          today_impressions: 1500, today_clicks: 60, today_new_users: 20, window_new_users: 20, today_est_d0_ad_rev_cny: 8.2,
+          has_alert: false, alert_tone: 'green', alert_text: '微信在投',
+          wechat: { platform: 'wechat', has_campaigns: true, active_count: 1, draft_count: 0, daily_budget_cny: 100, today_spend_cny: 30, window_spend_cny: 30, window_new_users: 20, cpi_cny: 1.5, est_d0_ad_rev_cny: 8.2, rewarded_ad_shows: 40, level1_clear_users: 18, level1_clear_rate: 0.51, est_d0_roas: 0.273, alert_badge: 'approved', alert_label: '在投 1组', hourly_series: [{ hour: 12, label: '12时', spend_cny: 30, impressions: 1500, clicks: 60, ctr: 0.04, conversions: 25 }] },
+          douyin: { platform: 'douyin', has_campaigns: true, active_count: 0, draft_count: 1, daily_budget_cny: 60, today_spend_cny: 0, window_spend_cny: 0, window_new_users: 0, cpi_cny: null, est_d0_ad_rev_cny: 0, rewarded_ad_shows: 0, level1_clear_users: 0, level1_clear_rate: null, est_d0_roas: null, alert_badge: 'paused', alert_label: '草稿 1组', hourly_series: [] },
+          hourly_series: [{ hour: 12, label: '12时', spend_cny: 30, impressions: 1500, clicks: 60, ctr: 0.04, conversions: 25 }],
+        },
+      ],
+    },
+  })
+
+  const finder = (k) => (k === 'petTower' ? { displayName: '灵宠消消塔' } : k === 'huahua' ? { displayName: '花花妙屋' } : null)
+
+  // 1. All-games overview matrix
+  const allVm = buildUaCockpitViewModel(multiGamePayload, { findGame: finder })
+  assert.equal(allVm.gameMatrix.length, 2)
+  assert.equal(allVm.gameChips.length, 3)
+  assert.equal(allVm.accountGroups.length, 2)
+  assert.equal(allVm.accountGroups[0].key, 'wechat')
+  assert.equal(allVm.accountGroups[1].key, 'douyin')
+  assert.ok(allVm.hero.wxSplitText.includes('¥42.00'))
+  assert.ok(allVm.hero.dySplitText.includes('¥25.00'))
+
+  // 2. Douyin-only filter
+  const dyVm = buildUaCockpitViewModel(multiGamePayload, { findGame: finder, platformFilter: 'douyin' })
+  assert.equal(dyVm.campaigns.length, 2)
+  assert.equal(dyVm.livePulse.todaySpendText, '¥25.00')
+  assert.equal(dyVm.livePulse.hourlyBars[0].hour, 11)
+  assert.equal(dyVm.accountGroups.length, 1)
+  assert.equal(dyVm.accountGroups[0].key, 'douyin')
+
+  // 3. Single-game drill-down (花花妙屋) with accordion expand on campaign #3
+  const huaVm = buildUaCockpitViewModel(multiGamePayload, {
+    findGame: finder,
+    gameFilter: 'huahua',
+    expandedCampaignIds: { 3: true },
+  })
+  assert.equal(huaVm.focusedGame.gameKey, 'huahua')
+  assert.equal(huaVm.campaigns.length, 2)
+  assert.equal(huaVm.campaigns[0].expanded, true)
+  assert.equal(huaVm.campaigns[1].expanded, false)
+  assert.equal(huaVm.platformCompare.length, 2)
+  assert.equal(huaVm.platformCompare[0].spendText, '¥30.00')
+  assert.equal(huaVm.platformCompare[1].spendText, '¥0.00')
+  assert.equal(huaVm.livePulse.todaySpendText, '¥30.00')
 })
 
 test('ua-view, ua-cockpit, and gm-panel avoid ES6 spread operator and keep balanced WXML tags', () => {
