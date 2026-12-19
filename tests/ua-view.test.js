@@ -440,5 +440,137 @@ test('ua-view, ua-cockpit, and gm-panel avoid ES6 spread operator and keep balan
     const openBlocks = (wxml.match(/<block\b/g) || []).length
     const closeBlocks = (wxml.match(/<\/block>/g) || []).length
     assert.equal(openBlocks, closeBlocks, `${rel} <block> tags must be balanced`)
+    const openTexts = (wxml.match(/<text\b/g) || []).length
+    const closeTexts = (wxml.match(/<\/text>/g) || []).length
+    assert.equal(openTexts, closeTexts, `${rel} <text> tags must be balanced`)
   })
+})
+
+test('buildUaCockpitViewModel computes plan control flags, CPM/CTR anomaly alerts, account cash, status filters & global emergency stop list', () => {
+  const payload = Object.assign({}, SAMPLE_UA_OVERVIEW, {
+    accounts: [
+      { id: 3, platform: 'tencent_ads', account_name: '腾讯广告 · 灵宠消消塔', advertiser_id: '80675251', status: 'connected', cash_balance_cny: 766.27, daily_budget_cap_cny: 100, auto_emergency_pause: true },
+      { id: 5, platform: 'ocean_engine', account_name: '巨量引擎 · 深圳幸运呱', advertiser_id: '1875957370022019', status: 'connected', cash_balance_cny: 805.03, daily_budget_cap_cny: 100, auto_emergency_pause: true },
+    ],
+    campaigns: [
+      {
+        id: 10,
+        account_id: 5,
+        platform: 'ocean_engine',
+        game_key: 'petTower',
+        campaign_name: '灵宠消消塔_巨量实盘测试',
+        remote_campaign_id: '7720880767912296484',
+        pool_type: 'test_pool',
+        funding_source: 'cash',
+        daily_budget_cny: 50,
+        target_cpi_cny: 0.3,
+        target_d1_roas: 0.35,
+        status: 'active',
+        metrics: {
+          spend_cny: 179.28,
+          cash_spend_cny: 179.28,
+          impressions: 402,
+          clicks: 272,
+          ctr: 0.6766,
+          platform_conversions: 140,
+          attributed_new_users: 105,
+          cpi_cny: 1.71,
+          d1_revenue_cny: 6.2,
+          naked_d1_roas: 0.035,
+        },
+        remote_delivery: {
+          platform: 'ocean_engine',
+          remote_campaign_id: '7720880767912296484',
+          delivery_badge: 'approved',
+          delivery_label: '投放中',
+          bid_summary: '首日ROI 0.35 · 目标价 ¥0.30',
+        },
+      },
+      {
+        id: 11,
+        account_id: 3,
+        platform: 'tencent_ads',
+        game_key: 'petTower',
+        campaign_name: '灵宠消消塔_腾讯已暂停组',
+        remote_campaign_id: '179618918922',
+        pool_type: 'test_pool',
+        funding_source: 'cash',
+        daily_budget_cny: 50,
+        target_cpi_cny: 0.3,
+        target_d1_roas: 0.35,
+        status: 'paused',
+        metrics: { spend_cny: 65.5, cash_spend_cny: 65.5, impressions: 528, clicks: 40, ctr: 0.0758, platform_conversions: 22, attributed_new_users: 19, cpi_cny: 3.45, d1_revenue_cny: 2.1 },
+        remote_delivery: { platform: 'tencent_ads', remote_campaign_id: '179618918922', delivery_badge: 'paused', delivery_label: '远端已暂停', bid_amount_fen: 20 },
+      },
+      {
+        id: 12,
+        account_id: 3,
+        platform: 'tencent_ads',
+        game_key: 'petTower',
+        campaign_name: '灵宠消消塔_仅本地草稿',
+        remote_campaign_id: '',
+        pool_type: 'test_pool',
+        funding_source: 'cash',
+        daily_budget_cny: 50,
+        target_cpi_cny: 0.3,
+        target_d1_roas: 0.35,
+        status: 'draft',
+        metrics: { spend_cny: 0, cash_spend_cny: 0, impressions: 0, clicks: 0, attributed_new_users: 0 },
+      },
+    ],
+  })
+
+  const finder = (k) => (k === 'petTower' ? { displayName: '灵宠消消塔' } : null)
+  const vmAll = buildUaCockpitViewModel(payload, { findGame: finder })
+
+  // Global emergency stop list + status pill counts
+  assert.equal(vmAll.activeCampaignsGlobal.length, 1)
+  assert.equal(vmAll.activeCampaignsGlobal[0].id, 10)
+  assert.deepEqual(
+    vmAll.statusTabs.map((t) => [t.key, t.count]),
+    [['all', 3], ['active', 1], ['paused', 1], ['draft', 1]],
+  )
+
+  // Card #10: Active OceanEngine with CPM > ¥100 & CTR > 25% danger alerts + pause control
+  const c10 = vmAll.campaigns[0]
+  assert.equal(c10.canPause, true)
+  assert.equal(c10.canLaunch, false)
+  assert.equal(c10.isLocalDraftOnly, false)
+  assert.equal(c10.cpmWarn, true)
+  assert.equal(c10.ctrWarn, true)
+  assert.ok(c10.cpmText.startsWith('¥44'))
+  assert.ok(c10.riskAlertText.includes('CPM') && c10.riskAlertText.includes('CTR'))
+  assert.equal(c10.bidDisplayText, '首日ROI 0.35 · 目标价 ¥0.30')
+  assert.equal(c10.accountCashText, '¥805.03')
+  assert.equal(c10.accountCapText, '¥100/天')
+  assert.equal(c10.platformConvText, '140人')
+  assert.equal(c10.d1RevText, '¥6.20')
+
+  // Card #11: Paused Tencent with remoteId -> canLaunch true, canPause false
+  const c11 = vmAll.campaigns[1]
+  assert.equal(c11.canPause, false)
+  assert.equal(c11.canLaunch, true)
+  assert.equal(c11.isLocalDraftOnly, false)
+  assert.equal(c11.bidDisplayText, '出价 ¥0.20/次')
+  assert.equal(c11.accountCashText, '¥766.27')
+
+  // Card #12: Local draft without remoteId -> isLocalDraftOnly true, canLaunch false
+  const c12 = vmAll.campaigns[2]
+  assert.equal(c12.canPause, false)
+  assert.equal(c12.canLaunch, false)
+  assert.equal(c12.isLocalDraftOnly, true)
+  assert.equal(c12.remoteIdShort, '未推远端')
+
+  // Status filter 'paused' only filters campaigns list, keeping Hero scoped totals & global kill list intact
+  const vmPaused = buildUaCockpitViewModel(payload, { findGame: finder, platformFilter: 'wechat', statusFilter: 'paused' })
+  assert.equal(vmPaused.campaigns.length, 1)
+  assert.equal(vmPaused.campaigns[0].id, 11)
+  assert.equal(vmPaused.activeCampaignsGlobal.length, 1)
+  assert.equal(vmPaused.hero.totalSpendText, '¥65.50')
+
+  // Verify ua-cockpit defaults to campaigns tab and exposes pause/launch/emergency-stop controls
+  const cockpitJs = fs.readFileSync(path.resolve(__dirname, '../miniprogram/components/ua-cockpit/index.js'), 'utf8')
+  assert.ok(cockpitJs.includes("activeFocus: 'campaigns'"))
+  assert.ok(cockpitJs.includes("action: 'pause'"))
+  assert.ok(cockpitJs.includes("action: 'approve_launch'"))
 })

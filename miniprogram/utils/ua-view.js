@@ -1,5 +1,5 @@
 /**
- * GameOS 移动管理端（幸运呱管理小程序）— 多游戏 × 双平台（微信/抖音）买量实时监盘视图模型（纯只读、零资金写操作）。
+ * GameOS 移动管理端（幸运呱管理小程序）— 多游戏 × 双平台（微信/抖音）买量实时监盘与安全启停控制视图模型。
  * 严禁使用 ES6 对象/数组展开运算符（...），确保微信开发者工具 enhance/Babel 编译 100% 安全。
  */
 
@@ -216,6 +216,7 @@ function formatRemoteDelivery(rd) {
   const begin = String(rd.begin_date || '')
   const end = String(rd.end_date || '')
   const scheduleText = begin && end ? begin.slice(5) + ' ~ ' + end.slice(5) : ''
+  const bidSummary = String(rd.bid_summary || '').trim()
   const bidText = rd.bid_amount_fen !== null && rd.bid_amount_fen !== undefined
     ? '¥' + (Number(rd.bid_amount_fen) / 100).toFixed(2) + '/次'
     : ''
@@ -229,6 +230,7 @@ function formatRemoteDelivery(rd) {
     dailyBudgetText: rd.daily_budget_cny ? '¥' + Number(rd.daily_budget_cny).toFixed(0) + '/天' : '',
     scheduleText: scheduleText,
     bidText: bidText,
+    bidSummary: bidSummary,
     creativesTotal: num(rd.creatives_total, creatives.length),
     creativesApproved: num(rd.creatives_approved, 0),
     creativesPending: num(rd.creatives_pending, 0),
@@ -364,6 +366,7 @@ function buildUaCockpitViewModel(raw, opts) {
   const findGame = options.findGame
   const platformFilter = options.platformFilter || 'all'
   const gameFilter = options.gameFilter || 'all'
+  const statusFilter = options.statusFilter || 'all'
   const expandedMap = options.expandedCampaignIds || {}
 
   const data = raw || {}
@@ -429,9 +432,19 @@ function buildUaCockpitViewModel(raw, opts) {
     }
   }
 
+  // Index accounts by id so every campaign card and launch modal shows real account cash & cap
+  const accountById = {}
+  for (let i = 0; i < rawAccounts.length; i += 1) {
+    const a = rawAccounts[i] || {}
+    if (a.id !== undefined && a.id !== null) {
+      accountById[a.id] = a
+    }
+  }
+
   // Build full campaign models first (so global counts, matrix fallback, and filtered slices stay 100% consistent)
   const allCampaigns = []
   const allAuditAlerts = []
+  const activeCampaignsGlobal = []
   let globalPendingReview = 0
   let globalRejectedReview = 0
 
@@ -461,7 +474,7 @@ function buildUaCockpitViewModel(raw, opts) {
             ? '文案/封面/组件已过审，当前仅「' + rd.pendingElementsText + '」待审'
             : '广告组已开启，等待创意审核通过后自动起投') + '（期间 ¥0 消耗）'
         } else {
-          hintText = '创意已过审并进入实时投放，GameOS 每小时自动巡检消耗与止损红线'
+          hintText = '创意已过审并进入实时投放，GameOS 每 3 分钟自动巡检消耗与 6 道硬止损红线'
         }
         allAuditAlerts.push({
           campaignId: c.id,
@@ -503,6 +516,38 @@ function buildUaCockpitViewModel(raw, opts) {
       summaryFootParts.push('未推送远端 · ¥0消耗')
     }
 
+    const spendNum = num(m.spend_cny)
+    const impNum = num(m.impressions)
+    const clkNum = num(m.clicks)
+    const ctrNum = m.ctr !== null && m.ctr !== undefined ? Number(m.ctr) : (impNum > 0 ? clkNum / impNum : null)
+    const platConvNum = num(m.platform_conversions)
+    const cpmNum = impNum > 0 && spendNum > 0 ? (spendNum / impNum) * 1000 : null
+    const cpmWarn = spendNum >= 15 && impNum >= 30 && cpmNum !== null && cpmNum > 100
+    const ctrWarn = spendNum >= 10 && impNum >= 50 && ctrNum !== null && ctrNum > 0.25
+    const platCpaNum = platConvNum > 0 && spendNum > 0 ? (spendNum / platConvNum) : null
+    const riskParts = []
+    if (cpmWarn) riskParts.push('CPM ¥' + cpmNum.toFixed(0) + ' 偏贵(>¥100)')
+    if (ctrWarn) riskParts.push('CTR ' + (ctrNum * 100).toFixed(1) + '% 疑似联盟误触')
+    const remoteIdStr = String(c.remote_campaign_id || '').trim()
+    const accObj = c.account_id ? accountById[c.account_id] : null
+    const statusStr = c.status || 'draft'
+    const canPause = statusStr === 'active'
+    const canLaunch = (statusStr === 'paused' || statusStr === 'approved_paused' || statusStr === 'draft') && Boolean(remoteIdStr)
+    const isLocalDraftOnly = statusStr === 'draft' && !remoteIdStr
+    const bidDisplayText = (rd && (rd.bidSummary || rd.bidText))
+      ? (rd.bidSummary || ('出价 ' + rd.bidText))
+      : ('目标 CPI ≤ ¥' + num(c.target_cpi_cny).toFixed(2))
+
+    if (canPause) {
+      activeCampaignsGlobal.push({
+        id: c.id,
+        gameName: gName,
+        platformLabel: hostPlat === 'douyin' ? '巨量·抖音' : '腾讯·微信',
+        campaignName: c.campaign_name || '未命名计划',
+        spendText: fmtMoney(spendNum),
+      })
+    }
+
     allCampaigns.push({
       id: c.id,
       campaignName: c.campaign_name || '未命名计划',
@@ -514,10 +559,11 @@ function buildUaCockpitViewModel(raw, opts) {
       hostPlatform: hostPlat,
       platformBadge: pm.badge,
       platformLabel: pm.shortLabel,
+      platformFullLabel: hostPlat === 'douyin' ? '巨量 · 抖音' : '腾讯 · 微信',
       platformTone: pm.tone,
       poolLabel: c.pool_type === 'scale_pool' ? '放量池' : '测款池',
       fundingLabel: fundingLabel,
-      status: c.status || 'draft',
+      status: statusStr,
       statusLabel: sm.label,
       statusTone: sm.tone,
       healthLabel: hm.label,
@@ -526,25 +572,42 @@ function buildUaCockpitViewModel(raw, opts) {
       dailyBudgetText: '¥' + num(c.daily_budget_cny).toFixed(0) + '/天',
       targetCpiText: 'CPI ≤ ¥' + num(c.target_cpi_cny).toFixed(2),
       targetD1Text: 'D1 ≥ ' + Math.round(num(c.target_d1_roas) * 100) + '%',
-      remoteId: String(c.remote_campaign_id || ''),
+      bidDisplayText: bidDisplayText,
+      accountName: accObj ? String(accObj.account_name || '') : '',
+      accountCashText: accObj ? fmtMoney(accObj.cash_balance_cny) : '—',
+      accountCapText: accObj && num(accObj.daily_budget_cap_cny) > 0 ? ('¥' + num(accObj.daily_budget_cap_cny).toFixed(0) + '/天') : '—',
+      remoteId: remoteIdStr,
+      remoteIdShort: remoteIdStr ? ('#' + remoteIdStr) : '未推远端',
       remoteDelivery: rd,
       liveFunnel: liveFunnel,
-      hasSpend: num(m.spend_cny) > 0 || num(m.impressions) > 0,
-      spendNum: num(m.spend_cny),
+      canPause: canPause,
+      canLaunch: canLaunch,
+      isLocalDraftOnly: isLocalDraftOnly,
+      hasSpend: spendNum > 0 || impNum > 0,
+      spendNum: spendNum,
       cashSpendNum: num(m.cash_spend_cny),
       incentiveSpendNum: num(m.incentive_spend_cny),
-      impressionsNum: num(m.impressions),
-      clicksNum: num(m.clicks),
+      impressionsNum: impNum,
+      clicksNum: clkNum,
+      platformConvNum: platConvNum,
+      cpmNum: cpmNum,
+      cpmText: cpmNum !== null ? ('¥' + (cpmNum >= 100 ? cpmNum.toFixed(0) : cpmNum.toFixed(1))) : '—',
+      cpmWarn: cpmWarn,
+      ctrWarn: ctrWarn,
+      riskAlertText: riskParts.join(' · '),
       d1RevNum: num(m.d1_revenue_cny),
       d7RevNum: num(m.d7_revenue_cny),
-      spendText: fmtMoney(num(m.spend_cny)),
+      spendText: fmtMoney(spendNum),
       cashSpendText: fmtMoney(num(m.cash_spend_cny)),
-      impressionsText: fmtInt(m.impressions),
-      clicksText: fmtInt(m.clicks),
-      ctrText: fmtPct(m.ctr, 2),
+      impressionsText: fmtInt(impNum),
+      clicksText: fmtInt(clkNum),
+      ctrText: fmtPct(ctrNum, 1),
+      platformConvText: fmtInt(platConvNum) + '人',
+      platformCpaText: platCpaNum !== null ? fmtCpi(platCpaNum) : '—',
       newUsersNum: num(m.attributed_new_users),
       newUsersText: fmtInt(m.attributed_new_users),
       cpiText: m.cpi_cny !== null && m.cpi_cny !== undefined ? fmtCpi(m.cpi_cny) : '—',
+      d1RevText: fmtMoney(num(m.d1_revenue_cny)),
       d1RetText: fmtPct(m.d1_retention_rate, 1),
       d1RoasText: fmtPct(m.naked_d1_roas, 1),
       d7RoasText: fmtPct(m.naked_d7_roas, 1),
@@ -554,6 +617,15 @@ function buildUaCockpitViewModel(raw, opts) {
       expanded: Boolean(expandedMap[c.id]),
     })
   }
+
+  // Sort campaigns for executive clarity: Active burning plans FIRST -> Pushed remote plans by spend DESC -> Local drafts last
+  allCampaigns.sort(function (a, b) {
+    const rankA = a.status === 'active' ? 0 : (a.remoteId ? 1 : 2)
+    const rankB = b.status === 'active' ? 0 : (b.remoteId ? 1 : 2)
+    if (rankA !== rankB) return rankA - rankB
+    if (b.spendNum !== a.spendNum) return b.spendNum - a.spendNum
+    return num(b.id) - num(a.id)
+  })
 
   // Build Multi-Game × Dual-Platform Matrix (prefer backend live_pulse.by_game; fallback synthesize from campaigns)
   const rawByGame = lp && Array.isArray(lp.by_game) && lp.by_game.length ? lp.by_game : null
@@ -755,10 +827,33 @@ function buildUaCockpitViewModel(raw, opts) {
     }
   }
 
-  // Apply (platformFilter, gameFilter) to campaigns, audit alerts, decisions, creative race, accounts
-  const campaigns = allCampaigns.filter(function (c) {
+  // Apply (platformFilter, gameFilter) first, compute statusTabs counts, then apply statusFilter
+  const scopedCampaigns = allCampaigns.filter(function (c) {
     if (!matchesPlatform(c.platform, platformFilter)) return false
     if (gameFilter !== 'all' && c.gameKey !== gameFilter) return false
+    return true
+  })
+
+  let stActive = 0
+  let stPaused = 0
+  let stDraft = 0
+  for (let i = 0; i < scopedCampaigns.length; i += 1) {
+    const st = scopedCampaigns[i].status
+    if (st === 'active') stActive += 1
+    else if (st === 'paused' || st === 'killed') stPaused += 1
+    else stDraft += 1
+  }
+  const statusTabs = [
+    { key: 'all', label: '全部', count: scopedCampaigns.length },
+    { key: 'active', label: '在投中', count: stActive },
+    { key: 'paused', label: '已暂停', count: stPaused },
+    { key: 'draft', label: '草稿', count: stDraft },
+  ]
+
+  const campaigns = scopedCampaigns.filter(function (c) {
+    if (statusFilter === 'active') return c.status === 'active'
+    if (statusFilter === 'paused') return c.status === 'paused' || c.status === 'killed'
+    if (statusFilter === 'draft') return c.status === 'draft' || c.status === 'approved_paused'
     return true
   })
 
@@ -1019,9 +1114,9 @@ function buildUaCockpitViewModel(raw, opts) {
       todayConv += num(scopedHourlyRaw[i].conversions)
     }
     if (todayImp === 0) {
-      for (let i = 0; i < campaigns.length; i += 1) {
-        todayImp += campaigns[i].impressionsNum
-        todayClk += campaigns[i].clicksNum
+      for (let i = 0; i < scopedCampaigns.length; i += 1) {
+        todayImp += scopedCampaigns[i].impressionsNum
+        todayClk += scopedCampaigns[i].clicksNum
       }
     }
   } else if (platformFilter !== 'all' && lp && lp.by_platform && lp.by_platform[platformFilter]) {
@@ -1043,12 +1138,12 @@ function buildUaCockpitViewModel(raw, opts) {
     todayNewUsers = 0
     todayEstAdRev = 0
     todayRewardedShows = 0
-    for (let i = 0; i < campaigns.length; i += 1) {
-      todaySpend += campaigns[i].spendNum
-      if (campaigns[i].status === 'active') todayBudget += campaigns[i].dailyBudgetNum
-      todayImp += campaigns[i].impressionsNum
-      todayClk += campaigns[i].clicksNum
-      todayNewUsers += campaigns[i].newUsersNum
+    for (let i = 0; i < scopedCampaigns.length; i += 1) {
+      todaySpend += scopedCampaigns[i].spendNum
+      if (scopedCampaigns[i].status === 'active') todayBudget += scopedCampaigns[i].dailyBudgetNum
+      todayImp += scopedCampaigns[i].impressionsNum
+      todayClk += scopedCampaigns[i].clicksNum
+      todayNewUsers += scopedCampaigns[i].newUsersNum
     }
     scopedHourlyRaw = []
   }
@@ -1095,11 +1190,11 @@ function buildUaCockpitViewModel(raw, opts) {
     winCashSpend = 0
     winNewUsers = 0
     winD1Rev = 0
-    for (let i = 0; i < campaigns.length; i += 1) {
-      winSpend += campaigns[i].spendNum
-      winCashSpend += campaigns[i].cashSpendNum
-      winNewUsers += campaigns[i].newUsersNum
-      winD1Rev += campaigns[i].d1RevNum
+    for (let i = 0; i < scopedCampaigns.length; i += 1) {
+      winSpend += scopedCampaigns[i].spendNum
+      winCashSpend += scopedCampaigns[i].cashSpendNum
+      winNewUsers += scopedCampaigns[i].newUsersNum
+      winD1Rev += scopedCampaigns[i].d1RevNum
     }
     winCashBalance = 0
     for (let i = 0; i < accounts.length; i += 1) {
@@ -1228,8 +1323,8 @@ function buildUaCockpitViewModel(raw, opts) {
   const scopeGameLabel = focusedGame ? focusedGame.displayName : ('全部 ' + fullGameMatrix.length + ' 款游戏')
 
   // Live Hero badge
-  const activeCount = campaigns.filter(function (c) { return c.status === 'active' }).length
-  const draftCount = campaigns.filter(function (c) { return c.status === 'draft' || c.status === 'approved_paused' }).length
+  const activeCount = scopedCampaigns.filter(function (c) { return c.status === 'active' }).length
+  const draftCount = scopedCampaigns.filter(function (c) { return c.status === 'draft' || c.status === 'approved_paused' }).length
   const p0Count = num(sum.p0_alerts_count)
   let liveBadgeText = '0 在投 · 待启动'
   let liveBadgeTone = 'muted'
@@ -1294,6 +1389,8 @@ function buildUaCockpitViewModel(raw, opts) {
     auditAlerts: auditAlerts,
     pendingDecisions: pendingDecisions,
     campaigns: campaigns,
+    statusTabs: statusTabs,
+    activeCampaignsGlobal: activeCampaignsGlobal,
     dailyTrend: dailyTrend,
     creativeRace: creativeRace,
     postback: postback,

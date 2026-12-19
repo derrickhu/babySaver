@@ -1,11 +1,11 @@
 <view class="ua-root {{embedded ? 'embedded' : ''}}">
-  <!-- 1. Compact Executive Paid UA Hero (Dynamically Scoped by Platform & Game) -->
+  <!-- 1. Compact Executive Paid UA Hero -->
   <view class="hero-dark ua-hero">
     <view class="ua-hero-orb"></view>
     <view class="ua-hero-top">
       <view class="ua-hero-head">
         <view class="ua-hero-title-row">
-          <text class="ua-hero-title">双端买量总盘</text>
+          <text class="ua-hero-title">双端买量总控</text>
           <view class="ua-live-pill tone-{{hero.liveBadgeTone || 'muted'}}">
             <view class="ua-live-dot"></view>
             <text class="num">{{hero.liveBadgeText || '实时同步中'}}</text>
@@ -20,16 +20,16 @@
       </view>
     </view>
 
-    <!-- Today Spend + Dual-Platform Split Bar -->
+    <!-- Today Spend + Cash Balance -->
     <view class="ua-burn-box">
       <view class="ua-burn-top">
         <view class="ua-burn-l">
           <text class="ua-burn-k">今日实耗</text>
           <text class="ua-burn-val num">{{livePulse.todaySpendText || '¥0.00'}}</text>
-          <text class="ua-burn-cap num">/ {{livePulse.todayBudgetText || '未设日顶'}} ({{livePulse.burnPctText || '—'}})</text>
+          <text class="ua-burn-cap num">/ {{livePulse.todayBudgetText || '0在投'}}</text>
         </view>
         <view class="ua-burn-r">
-          <text class="ua-burn-cash-k">可用现金</text>
+          <text class="ua-burn-cash-k">账户总现金</text>
           <text class="ua-burn-cash-v num">{{hero.cashBalanceText || '¥0.00'}}</text>
         </view>
       </view>
@@ -81,7 +81,7 @@
       </view>
     </view>
 
-    <!-- Compact Time Window Bar -->
+    <!-- Time Window Bar -->
     <view class="ua-win-bar">
       <view
         wx:for="{{windowOptions}}"
@@ -99,9 +99,25 @@
     </view>
   </view>
 
+  <!-- 1.5 Global Safety Control Bar (Emergency Stop ALL when active, Reassurance when 0 active) -->
+  <view wx:if="{{loaded && activeCampaignsGlobal.length > 0}}" class="ua-kill-bar">
+    <view class="ua-kill-l">
+      <view class="ua-kill-title">🚨 当前 {{activeCampaignsGlobal.length}} 条计划在投中</view>
+      <view class="ua-kill-sub">3 分钟 6 道硬熔断守护中 · 随时可一键双锁止血</view>
+    </view>
+    <view
+      class="ua-kill-btn {{emergencyStopping ? 'is-busy' : ''}}"
+      hover-class="tap-scale"
+      bindtap="onTapEmergencyPauseAll"
+    >{{emergencyStopping ? '关停中...' : '全部关停'}}</view>
+  </view>
+  <view wx:elif="{{loaded}}" class="ua-safe-bar">
+    <view class="ua-safe-dot"></view>
+    <text class="ua-safe-txt">当前 0 条计划在投 · 全线暂停零扣费（3 分钟熔断已就绪）</text>
+  </view>
+
   <!-- 2. Global Dual-Platform & Multi-Game Context Filter Strip -->
   <view class="ua-filter-card">
-    <!-- Platform Segmented Bar (All / WeChat / Douyin) -->
     <view class="ua-plat-seg">
       <view
         wx:for="{{platformTabs}}"
@@ -118,7 +134,6 @@
       </view>
     </view>
 
-    <!-- Horizontal Multi-Game Selector Chips -->
     <scroll-view wx:if="{{gameChips.length > 1}}" scroll-x="{{true}}" class="ua-gchip-scroll">
       <view class="ua-gchip-row">
         <view
@@ -138,7 +153,7 @@
     </scroll-view>
   </view>
 
-  <!-- 3. Clean 4-Tab Focus Switcher (Default: 多游总盘) -->
+  <!-- 3. Clean 4-Tab Focus Switcher (Default: 计划管控) -->
   <view class="ua-focus-bar">
     <view
       wx:for="{{focusTabs}}"
@@ -146,7 +161,10 @@
       class="ua-focus-item {{activeFocus === item.key ? 'on' : ''}}"
       data-key="{{item.key}}"
       bindtap="onSelectFocus"
-    >{{item.label}}</view>
+    >
+      <text>{{item.label}}</text>
+      <text wx:if="{{item.key === 'campaigns' && activeCampaignsGlobal.length > 0}}" class="ua-focus-dot num">{{activeCampaignsGlobal.length}}</text>
+    </view>
   </view>
 
   <view wx:if="{{error}}" class="error-box">
@@ -162,261 +180,14 @@
 
   <block wx:else>
     <!-- ================================================================ -->
-    <!-- TAB 1: 多游总盘（高区分度一屏扫清全部游戏 × 微信/抖音双端战况）      -->
-    <!-- ================================================================ -->
-    <block wx:if="{{activeFocus === 'overview'}}">
-      <!-- Compact 1-Line Attention Strip (ONLY shown if there is an alert/audit/pending decision) -->
-      <view
-        wx:if="{{attentionBanner}}"
-        class="ua-attn-bar tone-{{attentionBanner.tone}}"
-        hover-class="tap-scale"
-        bindtap="onJumpToAlerts"
-      >
-        <view class="ua-attn-dot tone-{{attentionBanner.tone}}"></view>
-        <view class="ua-attn-copy">
-          <text class="ua-attn-title">{{attentionBanner.title}}</text>
-          <text wx:if="{{attentionBanner.sub}}" class="ua-attn-sub">{{attentionBanner.sub}}</text>
-        </view>
-        <text class="ua-attn-go">明细 ›</text>
-      </view>
-
-      <!-- MODE A: Multi-Game Matrix (Default when 全部游戏 selected) -->
-      <block wx:if="{{!focusedGame}}">
-        <view class="card ua-card">
-          <view class="sec-head">
-            <view>
-              <view class="sec-title">多游戏 · 双端战况矩阵</view>
-              <view class="sec-sub">轻点任意游戏卡进入该游双端深钻与计划明细</view>
-            </view>
-            <text class="sec-badge num">{{gameMatrix.length}} 款游戏</text>
-          </view>
-
-          <view wx:if="{{!gameMatrix.length}}" class="ua-empty">当前筛选条件下暂无投放计划</view>
-
-          <view wx:else class="ua-gm-list">
-            <view
-              wx:for="{{gameMatrix}}"
-              wx:key="gameKey"
-              class="ua-gm-card"
-              hover-class="tap-scale"
-              data-key="{{item.gameKey}}"
-              bindtap="onSelectGame"
-            >
-              <!-- Game Header Row -->
-              <view class="ua-gm-head">
-                <view class="ua-gm-id">
-                  <image wx:if="{{item.icon}}" class="ua-gm-ico" src="{{item.icon}}" mode="aspectFill" />
-                  <view wx:else class="ua-gm-ico mono">{{item.mark}}</view>
-                  <view class="ua-gm-title-col">
-                    <view class="ua-gm-name-row">
-                      <text class="ua-gm-name">{{item.displayName}}</text>
-                      <text class="ua-tag tone-{{item.alertTone}}">{{item.alertText}}</text>
-                    </view>
-                    <text class="ua-gm-sub num">今日 {{item.todaySpendText}} · 窗口 {{item.windowSpendText}}</text>
-                  </view>
-                </view>
-                <text class="ua-gm-go">详情 ›</text>
-              </view>
-
-              <!-- Compact Dual-Platform Table inside each Game Card -->
-              <view class="ua-gm-tbl num">
-                <view class="ua-gm-tr ua-gm-th">
-                  <text class="c-p">渠道</text>
-                  <text class="c-st">状态</text>
-                  <text class="c-sp">今耗/日顶</text>
-                  <text class="c-cp">新增/CPI</text>
-                  <text class="c-rv">回血</text>
-                </view>
-
-                <!-- WeChat Row -->
-                <view wx:if="{{item.showWechat}}" class="ua-gm-tr wx {{item.wechat.hasCampaigns ? '' : 'is-dim'}}">
-                  <view class="c-p"><text class="ua-pb wx">微</text></view>
-                  <text class="c-st tone-{{item.wechat.statusTone}}">{{item.wechat.statusLabel}}</text>
-                  <text class="c-sp strong">{{item.wechat.spendCapText}}</text>
-                  <text class="c-cp">{{item.wechat.newCpiText}}</text>
-                  <text class="c-rv emerald">{{item.wechat.roasOrRevText}}</text>
-                </view>
-
-                <!-- Douyin Row -->
-                <view wx:if="{{item.showDouyin}}" class="ua-gm-tr dy {{item.douyin.hasCampaigns ? '' : 'is-dim'}}">
-                  <view class="c-p"><text class="ua-pb dy">抖</text></view>
-                  <text class="c-st tone-{{item.douyin.statusTone}}">{{item.douyin.statusLabel}}</text>
-                  <text class="c-sp strong">{{item.douyin.spendCapText}}</text>
-                  <text class="c-cp">{{item.douyin.newCpiText}}</text>
-                  <text class="c-rv emerald">{{item.douyin.roasOrRevText}}</text>
-                </view>
-              </view>
-            </view>
-          </view>
-        </view>
-      </block>
-
-      <!-- MODE B: Single-Game Focused Drill-Down -->
-      <block wx:else>
-        <view class="ua-focus-hdr">
-          <view class="ua-focus-back" hover-class="tap-scale" bindtap="onClearGameFilter">‹ 全部游戏</view>
-          <view class="ua-focus-id">
-            <image wx:if="{{focusedGame.icon}}" class="ua-focus-ico" src="{{focusedGame.icon}}" mode="aspectFill" />
-            <text class="ua-focus-name">{{focusedGame.displayName}}</text>
-            <text class="ua-tag tone-{{focusedGame.alertTone}}">{{focusedGame.alertText}}</text>
-          </view>
-          <view
-            class="ua-focus-dash"
-            hover-class="tap-scale"
-            data-key="{{focusedGame.gameKey}}"
-            bindtap="onOpenGameDash"
-          >单游大盘 ›</view>
-        </view>
-
-        <!-- Focused Game's True WeChat vs Douyin Side-by-Side Comparison -->
-        <view wx:if="{{platformCompare.length === 2}}" class="card ua-card">
-          <view class="sec-head">
-            <view>
-              <view class="sec-title">{{focusedGame.displayName}} · 微信 vs 抖音</view>
-              <view class="sec-sub">同款游戏双端消耗、CPI、首关承接与激励回血直比</view>
-            </view>
-            <text class="pill pill-blue">单游双端</text>
-          </view>
-          <view class="ua-cmp-grid">
-            <view wx:for="{{platformCompare}}" wx:key="key" class="ua-cmp-col tone-{{item.tone}}">
-              <view class="ua-cmp-top">
-                <text class="ua-cmp-title">{{item.title}}</text>
-                <text class="ua-tag tone-{{item.statusTone}}">{{item.statusLabel}}</text>
-              </view>
-              <view class="ua-cmp-rows num">
-                <view class="ua-cmp-r"><text class="ua-cmp-k">消耗 / 日顶</text><text class="ua-cmp-v">{{item.spendText}} / {{item.budgetText}}</text></view>
-                <view class="ua-cmp-r"><text class="ua-cmp-k">新客 / CPI</text><text class="ua-cmp-v">{{item.newUsersText}} · {{item.cpiText}}</text></view>
-                <view class="ua-cmp-r"><text class="ua-cmp-k">今日 1-1 通关</text><text class="ua-cmp-v">{{item.level1Text}}</text></view>
-                <view class="ua-cmp-r"><text class="ua-cmp-k">今日激励回血</text><text class="ua-cmp-v emerald">{{item.adShowsText}} · 估{{item.estRevText}}</text></view>
-              </view>
-            </view>
-          </view>
-        </view>
-
-        <!-- Compact Expandable Campaigns for Focused Game -->
-        <view class="card ua-card">
-          <view class="sec-head">
-            <view>
-              <view class="sec-title">{{focusedGame.displayName}} · 投放计划</view>
-              <view class="sec-sub">轻点任意计划展开 4 层承接漏斗与逐条创意审核</view>
-            </view>
-            <text class="sec-badge num">{{campaigns.length}} 条</text>
-          </view>
-
-          <view wx:if="{{!campaigns.length}}" class="ua-empty">该筛选条件下暂无投放计划</view>
-          <view wx:else class="ua-camp-list">
-            <view
-              wx:for="{{campaigns}}"
-              wx:key="id"
-              class="ua-camp-mini plat-{{item.hostPlatform}} {{item.expanded ? 'is-open' : ''}}"
-              data-id="{{item.id}}"
-              bindtap="onToggleCampaign"
-            >
-              <view class="ua-cm-top">
-                <text class="ua-pb {{item.hostPlatform === 'douyin' ? 'dy' : 'wx'}}">{{item.platformBadge}}</text>
-                <text class="ua-cm-name">{{item.campaignName}}</text>
-                <text class="ua-tag tone-{{item.remoteDelivery ? item.remoteDelivery.tone : item.statusTone}}">{{item.remoteDelivery ? item.remoteDelivery.label : item.statusLabel}}</text>
-              </view>
-              <view class="ua-cm-row num">
-                <view class="ua-cm-cell"><text class="ua-cm-k">实耗/日顶</text><text class="ua-cm-v">{{item.spendText}} / {{item.dailyBudgetText}}</text></view>
-                <view class="ua-cm-cell"><text class="ua-cm-k">曝/CTR</text><text class="ua-cm-v">{{item.impressionsText}} · {{item.ctrText}}</text></view>
-                <view class="ua-cm-cell"><text class="ua-cm-k">新客/CPI</text><text class="ua-cm-v">{{item.newUsersText}} · {{item.cpiText}}</text></view>
-                <view class="ua-cm-cell"><text class="ua-cm-k">D1 ROAS</text><text class="ua-cm-v emerald">{{item.d1RoasText}}</text></view>
-              </view>
-              <view class="ua-cm-foot num">
-                <text class="ua-cm-ft">{{item.summaryFootText}}</text>
-                <text class="ua-cm-tog">{{item.expanded ? '收起 ▴' : '漏斗与创意 ▾'}}</text>
-              </view>
-
-              <!-- Expanded Deep Details -->
-              <block wx:if="{{item.expanded}}">
-                <view class="ua-camp-spec num">
-                  <text class="ua-spec-strong">{{item.poolLabel}} · {{item.fundingLabel}}</text>
-                  <text> · {{item.targetCpiText}} · {{item.targetD1Text}}</text>
-                  <text wx:if="{{item.remoteDelivery && item.remoteDelivery.scheduleText}}"> · 排期 {{item.remoteDelivery.scheduleText}}</text>
-                  <text wx:if="{{item.remoteDelivery && item.remoteDelivery.bidText}}"> · 出价 {{item.remoteDelivery.bidText}}</text>
-                </view>
-                <view wx:if="{{item.liveFunnel && item.liveFunnel.hasData}}" class="ua-funnel-wrap">
-                  <view class="ua-funnel-head">
-                    <text class="ua-funnel-title">今日 4 层承接漏斗</text>
-                    <text wx:if="{{item.liveFunnel.adExposureRateText}}" class="ua-tag tone-{{item.liveFunnel.adExposureWarn ? 'amber' : 'green'}} num">广告曝光率 {{item.liveFunnel.adExposureRateText}}</text>
-                  </view>
-                  <view class="ua-funnel-steps num">
-                    <view class="ua-fs-node"><text class="ua-fs-k">首屏</text><text class="ua-fs-v">{{item.liveFunnel.firstScreenUsersText}}</text><text class="ua-fs-s">{{item.liveFunnel.firstScreenRateText}}</text></view>
-                    <text class="ua-fs-arr">›</text>
-                    <view class="ua-fs-node"><text class="ua-fs-k">触屏</text><text class="ua-fs-v">{{item.liveFunnel.firstTouchUsersText}}</text><text class="ua-fs-s">{{item.liveFunnel.firstTouchRateText}}</text></view>
-                    <text class="ua-fs-arr">›</text>
-                    <view class="ua-fs-node"><text class="ua-fs-k">1-1通关</text><text class="ua-fs-v">{{item.liveFunnel.level1ClearUsersText}}</text><text class="ua-fs-s">{{item.liveFunnel.level1ClearRateText}}</text></view>
-                    <text class="ua-fs-arr">›</text>
-                    <view class="ua-fs-node"><text class="ua-fs-k">激励回血</text><text class="ua-fs-v emerald">{{item.liveFunnel.rewardedShowsText}}</text><text class="ua-fs-s">估{{item.liveFunnel.estRevText}}</text></view>
-                  </view>
-                </view>
-                <view wx:if="{{item.remoteDelivery && item.remoteDelivery.creatives.length}}" class="ua-dc-wrap">
-                  <view class="ua-dc-head">
-                    <text class="ua-dc-label">动态创意审核</text>
-                    <text class="ua-dc-cnt num">{{item.remoteDelivery.creativesApproved}}过审 / {{item.remoteDelivery.creativesPending}}待审{{item.remoteDelivery.creativesRejected > 0 ? ' / ' + item.remoteDelivery.creativesRejected + '拒审' : ''}}</text>
-                  </view>
-                  <view wx:for="{{item.remoteDelivery.creatives}}" wx:for-item="cr" wx:key="id" class="ua-dc-row">
-                    <view class="ua-dc-l">
-                      <text class="ua-dc-name num">{{cr.shortName}}</text>
-                      <text wx:if="{{cr.videoId}}" class="ua-dc-vid num">视频 {{cr.videoId}}</text>
-                    </view>
-                    <text class="ua-tag tone-{{cr.tone}}">{{cr.label}}</text>
-                  </view>
-                </view>
-              </block>
-            </view>
-          </view>
-        </view>
-      </block>
-
-      <!-- Collapsible Today Hourly Live Pulse (Reactively Scoped to Platform + Game) -->
-      <view wx:if="{{livePulse.hourlyBars && livePulse.hourlyBars.length}}" class="card ua-card">
-        <view class="sec-head" bindtap="onToggleHourly">
-          <view>
-            <view class="sec-title">今日分时脉搏 · {{hero.scopeLabel}}</view>
-            <view class="sec-sub num">{{livePulse.hasAnyHourlyData ? '点柱体查各时段消耗、曝光与 CTR' : '当前视角今日暂无分时起量消耗'}}</view>
-          </view>
-          <text class="sec-badge num">{{hourlyExpanded ? '收起 ▴' : '展开 ▾'}}</text>
-        </view>
-
-        <block wx:if="{{hourlyExpanded}}">
-          <view wx:if="{{selectedHour}}" class="ua-hr-inspect num">
-            <text class="ua-hr-it">{{selectedHour.label}}</text>
-            <text class="ua-hr-iv">耗 {{selectedHour.spendText}} · {{selectedHour.impressionsText}}曝 · {{selectedHour.clicksText}}点 · CTR {{selectedHour.ctrText}} · {{selectedHour.convText}}转</text>
-          </view>
-          <scroll-view scroll-x="{{true}}" class="ua-hr-scroll">
-            <view class="ua-hr-bars">
-              <view
-                wx:for="{{livePulse.hourlyBars}}"
-                wx:key="hour"
-                class="ua-hr-col {{selectedHourIdx === item.idx ? 'on' : ''}}"
-                data-idx="{{item.idx}}"
-                bindtap="onSelectHour"
-              >
-                <view class="ua-hr-track">
-                  <view
-                    class="ua-hr-bar {{item.hasData ? (item.isRecent ? 'recent' : 'active') : 'zero'}} {{selectedHourIdx === item.idx ? 'sel' : ''}}"
-                    style="height:{{item.barPct}}%;"
-                  ></view>
-                </view>
-                <text class="ua-hr-lbl num">{{item.shortLabel}}</text>
-              </view>
-            </view>
-          </scroll-view>
-        </block>
-      </view>
-    </block>
-
-    <!-- ================================================================ -->
-    <!-- TAB 2: 计划明细（全游/单游紧凑折叠计划列表 + 待审批提醒）             -->
+    <!-- TAB 1 (DEFAULT): 计划管控（大字清晰卡片 + 状态筛选 + 一键关停/开启）  -->
     <!-- ================================================================ -->
     <block wx:if="{{activeFocus === 'campaigns'}}">
       <view wx:if="{{pendingDecisions.length}}" class="card ua-card">
         <view class="sec-head">
           <view>
-            <view class="sec-title">AI 盯盘待审批提醒</view>
-            <view class="sec-sub">资金与启停审批请在 GameOS 电脑端执行</view>
+            <view class="sec-title">AI 风控预警提醒</view>
+            <view class="sec-sub">已触发 P0 熔断的计划会自动暂停，下方可直接核查或手动操作</view>
           </view>
           <text class="pill pill-amber num">{{pendingDecisions.length}} 条</text>
         </view>
@@ -433,53 +204,141 @@
         </view>
       </view>
 
-      <view class="card ua-card">
+      <!-- Status Filter Strip + Clear Plan Control Cards -->
+      <view class="card ua-card ua-plans-shell">
         <view class="sec-head">
           <view>
-            <view class="sec-title">投放计划台账 · {{hero.scopeLabel}}</view>
-            <view class="sec-sub">默认紧凑视图，轻点任意计划展开漏斗与动态创意明细</view>
+            <view class="sec-title">投放计划总控</view>
+            <view class="sec-sub">{{hero.scopeLabel}} · 支持手机一键关停与口令审批开启</view>
           </view>
           <text class="sec-badge num">{{campaigns.length}} 条</text>
         </view>
 
+        <!-- Status Filter Pills: 全部 / 在投中 / 已暂停 / 草稿 -->
+        <view wx:if="{{statusTabs.length}}" class="ua-st-bar">
+          <view
+            wx:for="{{statusTabs}}"
+            wx:key="key"
+            class="ua-st-pill {{statusFilter === item.key ? 'on' : ''}} {{item.key === 'active' && item.count > 0 ? 'has-live' : ''}}"
+            hover-class="tap-scale"
+            data-key="{{item.key}}"
+            bindtap="onSelectStatus"
+          >
+            <text>{{item.label}}</text>
+            <text class="ua-st-cnt num">{{item.count}}</text>
+          </view>
+        </view>
+
         <view wx:if="{{!campaigns.length}}" class="ua-empty">当前筛选条件下暂无投放计划</view>
 
-        <view wx:else class="ua-camp-list">
+        <view wx:else class="ua-plan-list">
           <view
             wx:for="{{campaigns}}"
             wx:key="id"
-            class="ua-camp-mini plat-{{item.hostPlatform}} {{item.expanded ? 'is-open' : ''}}"
-            data-id="{{item.id}}"
-            bindtap="onToggleCampaign"
+            class="ua-plan-card plat-{{item.hostPlatform}} st-{{item.status}} {{item.expanded ? 'is-open' : ''}}"
           >
-            <view class="ua-cm-top">
-              <image wx:if="{{item.icon}}" class="ua-cm-ico" src="{{item.icon}}" mode="aspectFill" />
-              <text class="ua-pb {{item.hostPlatform === 'douyin' ? 'dy' : 'wx'}}">{{item.platformBadge}}</text>
-              <view class="ua-cm-title-wrap">
-                <text class="ua-cm-name">{{item.campaignName}}</text>
-                <text class="ua-cm-gname">{{item.gameName}} · {{item.poolLabel}} · {{item.fundingLabel}}</text>
+            <!-- Row 1: Game Icon + Large Game Name + Channel Pill + Live Remote Status -->
+            <view class="ua-pc-head">
+              <view class="ua-pc-id">
+                <image wx:if="{{item.icon}}" class="ua-pc-ico" src="{{item.icon}}" mode="aspectFill" />
+                <view wx:else class="ua-pc-ico mono">{{item.mark}}</view>
+                <view class="ua-pc-title-col">
+                  <view class="ua-pc-gline">
+                    <text class="ua-pc-gname">{{item.gameName}}</text>
+                    <text class="ua-pc-plat {{item.hostPlatform === 'douyin' ? 'dy' : 'wx'}}">{{item.platformFullLabel}}</text>
+                  </view>
+                  <view class="ua-pc-sub num">{{item.poolLabel}} · {{item.fundingLabel}} · {{item.remoteIdShort}}</view>
+                </view>
               </view>
-              <text class="ua-tag tone-{{item.remoteDelivery ? item.remoteDelivery.tone : item.statusTone}}">{{item.remoteDelivery ? item.remoteDelivery.label : item.statusLabel}}</text>
+              <view class="ua-pc-status tone-{{item.remoteDelivery ? item.remoteDelivery.tone : item.statusTone}}">
+                <view class="ua-pc-sdot"></view>
+                <text>{{item.remoteDelivery ? item.remoteDelivery.label : item.statusLabel}}</text>
+              </view>
             </view>
 
-            <view class="ua-cm-row num">
-              <view class="ua-cm-cell"><text class="ua-cm-k">实耗/日顶</text><text class="ua-cm-v">{{item.spendText}} / {{item.dailyBudgetText}}</text></view>
-              <view class="ua-cm-cell"><text class="ua-cm-k">曝/CTR</text><text class="ua-cm-v">{{item.impressionsText}} · {{item.ctrText}}</text></view>
-              <view class="ua-cm-cell"><text class="ua-cm-k">新客/CPI</text><text class="ua-cm-v">{{item.newUsersText}} · {{item.cpiText}}</text></view>
-              <view class="ua-cm-cell"><text class="ua-cm-k">D1/D7</text><text class="ua-cm-v emerald">{{item.d1RoasText}} / {{item.blendedD7RoasText}}</text></view>
+            <!-- Row 2: Full Unclipped Campaign Name + Budget & Live Bid Strip -->
+            <view class="ua-pc-name">{{item.campaignName}}</view>
+            <view class="ua-pc-cfg num">
+              <text class="ua-pc-cfg-b">日预算 {{item.dailyBudgetText}}</text>
+              <text class="ua-pc-cfg-sep">｜</text>
+              <text class="ua-pc-cfg-bid">{{item.bidDisplayText}}</text>
             </view>
 
-            <view class="ua-cm-foot num">
-              <text class="ua-cm-ft">{{item.summaryFootText}}</text>
-              <text class="ua-cm-tog">{{item.expanded ? '收起 ▴' : '展开详情 ▾'}}</text>
+            <!-- Optional Row 2.5: High-Visibility CPM / CTR Anomaly Warning -->
+            <view wx:if="{{item.riskAlertText}}" class="ua-pc-warn num">
+              <text>⚠️ 异常告警：{{item.riskAlertText}}</text>
             </view>
 
+            <!-- Row 3: Ultra-Readable 2x3 Big-Number Grid (Zero Cramped Ellipsis!) -->
+            <view class="ua-pc-grid num">
+              <view class="ua-pc-cell">
+                <text class="ua-pc-k">实耗金额</text>
+                <text class="ua-pc-v">{{item.spendText}}</text>
+                <text class="ua-pc-s">账户余 {{item.accountCashText}}</text>
+              </view>
+              <view class="ua-pc-cell {{item.cpmWarn ? 'is-danger' : ''}}">
+                <text class="ua-pc-k">千展 CPM</text>
+                <text class="ua-pc-v {{item.cpmWarn ? 'red' : ''}}">{{item.cpmText}}</text>
+                <text class="ua-pc-s">曝光 {{item.impressionsText}}</text>
+              </view>
+              <view class="ua-pc-cell {{item.ctrWarn ? 'is-danger' : ''}}">
+                <text class="ua-pc-k">点击率 CTR</text>
+                <text class="ua-pc-v {{item.ctrWarn ? 'red' : ''}}">{{item.ctrText}}</text>
+                <text class="ua-pc-s">点击 {{item.clicksText}}</text>
+              </view>
+              <view class="ua-pc-cell">
+                <text class="ua-pc-k">平台转化</text>
+                <text class="ua-pc-v">{{item.platformConvText}}</text>
+                <text class="ua-pc-s">单价 {{item.platformCpaText}}</text>
+              </view>
+              <view class="ua-pc-cell">
+                <text class="ua-pc-k">归因进游</text>
+                <text class="ua-pc-v">{{item.newUsersText}}人</text>
+                <text class="ua-pc-s">CPI {{item.cpiText}}</text>
+              </view>
+              <view class="ua-pc-cell">
+                <text class="ua-pc-k">首日变现</text>
+                <text class="ua-pc-v emerald">{{item.d1RevText}}</text>
+                <text class="ua-pc-s">ROI {{item.d1RoasText}}</text>
+              </view>
+            </view>
+
+            <!-- Row 4: Clean Action Bar (Details Toggle + BIG Stop / Launch Control) -->
+            <view class="ua-pc-actions">
+              <view
+                class="ua-pc-more"
+                hover-class="tap-scale"
+                data-id="{{item.id}}"
+                bindtap="onToggleCampaign"
+              >{{item.expanded ? '收起详情 ▴' : '漏斗与创意 ▾'}}</view>
+
+              <view class="ua-pc-btns">
+                <view
+                  wx:if="{{item.canPause}}"
+                  class="ua-act-btn stop {{actingCampaignId === item.id ? 'is-busy' : ''}}"
+                  hover-class="tap-scale"
+                  data-id="{{item.id}}"
+                  catchtap="onTapPauseCampaign"
+                >{{actingCampaignId === item.id ? '关停中...' : '⏸ 立即关停'}}</view>
+                <view
+                  wx:elif="{{item.canLaunch}}"
+                  class="ua-act-btn start {{actingCampaignId === item.id ? 'is-busy' : ''}}"
+                  hover-class="tap-scale"
+                  data-id="{{item.id}}"
+                  catchtap="onTapLaunchCampaign"
+                >{{actingCampaignId === item.id ? '开启中...' : '▶ 开启投放'}}</view>
+                <view wx:elif="{{item.isLocalDraftOnly}}" class="ua-act-tag">仅本地草稿 · 电脑端建组</view>
+                <view wx:else class="ua-act-tag">{{item.statusLabel}}</view>
+              </view>
+            </view>
+
+            <!-- Expanded Deep Details (Schedule, 4-Layer Funnel, Per-Creative Review) -->
             <block wx:if="{{item.expanded}}">
               <view class="ua-camp-spec num">
-                <text class="ua-spec-strong">{{item.dailyBudgetText}}</text>
-                <text> · {{item.targetCpiText}} · {{item.targetD1Text}} · 次留 {{item.d1RetText}}</text>
+                <text class="ua-spec-strong">风控线 {{item.targetCpiText}} · {{item.targetD1Text}}</text>
+                <text> · 次留 {{item.d1RetText}} · 7日ROI {{item.blendedD7RoasText}}</text>
                 <text wx:if="{{item.remoteDelivery && item.remoteDelivery.scheduleText}}"> · 排期 {{item.remoteDelivery.scheduleText}}</text>
-                <text wx:if="{{item.remoteDelivery && item.remoteDelivery.bidText}}"> · 出价 {{item.remoteDelivery.bidText}}</text>
+                <text wx:if="{{item.accountCapText !== '—'}}"> · 户日顶 {{item.accountCapText}}</text>
               </view>
 
               <view wx:if="{{item.liveFunnel && item.liveFunnel.hasData}}" class="ua-funnel-wrap">
@@ -540,7 +399,303 @@
     </block>
 
     <!-- ================================================================ -->
-    <!-- TAB 3: 单素材级真实数据赛马（按平台+游戏自动过滤）                   -->
+    <!-- TAB 2: 多游总盘（多游戏 × 微信/抖音双端战况矩阵 + 分时脉搏）         -->
+    <!-- ================================================================ -->
+    <block wx:if="{{activeFocus === 'overview'}}">
+      <view
+        wx:if="{{attentionBanner}}"
+        class="ua-attn-bar tone-{{attentionBanner.tone}}"
+        hover-class="tap-scale"
+        bindtap="onJumpToAlerts"
+      >
+        <view class="ua-attn-dot tone-{{attentionBanner.tone}}"></view>
+        <view class="ua-attn-copy">
+          <text class="ua-attn-title">{{attentionBanner.title}}</text>
+          <text wx:if="{{attentionBanner.sub}}" class="ua-attn-sub">{{attentionBanner.sub}}</text>
+        </view>
+        <text class="ua-attn-go">管控 ›</text>
+      </view>
+
+      <block wx:if="{{!focusedGame}}">
+        <view class="card ua-card">
+          <view class="sec-head">
+            <view>
+              <view class="sec-title">多游戏 · 双端战况矩阵</view>
+              <view class="sec-sub">轻点任意游戏卡可进入该游双端对比与计划启停</view>
+            </view>
+            <text class="sec-badge num">{{gameMatrix.length}} 款游戏</text>
+          </view>
+
+          <view wx:if="{{!gameMatrix.length}}" class="ua-empty">当前筛选条件下暂无投放计划</view>
+
+          <view wx:else class="ua-gm-list">
+            <view
+              wx:for="{{gameMatrix}}"
+              wx:key="gameKey"
+              class="ua-gm-card"
+              hover-class="tap-scale"
+              data-key="{{item.gameKey}}"
+              bindtap="onSelectGame"
+            >
+              <view class="ua-gm-head">
+                <view class="ua-gm-id">
+                  <image wx:if="{{item.icon}}" class="ua-gm-ico" src="{{item.icon}}" mode="aspectFill" />
+                  <view wx:else class="ua-gm-ico mono">{{item.mark}}</view>
+                  <view class="ua-gm-title-col">
+                    <view class="ua-gm-name-row">
+                      <text class="ua-gm-name">{{item.displayName}}</text>
+                      <text class="ua-tag tone-{{item.alertTone}}">{{item.alertText}}</text>
+                    </view>
+                    <text class="ua-gm-sub num">今日 {{item.todaySpendText}} · 窗口 {{item.windowSpendText}}</text>
+                  </view>
+                </view>
+                <text class="ua-gm-go">详情 ›</text>
+              </view>
+
+              <view class="ua-gm-tbl num">
+                <view class="ua-gm-tr ua-gm-th">
+                  <text class="c-p">渠道</text>
+                  <text class="c-st">状态</text>
+                  <text class="c-sp">今耗/日顶</text>
+                  <text class="c-cp">新增/CPI</text>
+                  <text class="c-rv">回血</text>
+                </view>
+                <view wx:if="{{item.showWechat}}" class="ua-gm-tr wx {{item.wechat.hasCampaigns ? '' : 'is-dim'}}">
+                  <view class="c-p"><text class="ua-pb wx">微</text></view>
+                  <text class="c-st tone-{{item.wechat.statusTone}}">{{item.wechat.statusLabel}}</text>
+                  <text class="c-sp strong">{{item.wechat.spendCapText}}</text>
+                  <text class="c-cp">{{item.wechat.newCpiText}}</text>
+                  <text class="c-rv emerald">{{item.wechat.roasOrRevText}}</text>
+                </view>
+                <view wx:if="{{item.showDouyin}}" class="ua-gm-tr dy {{item.douyin.hasCampaigns ? '' : 'is-dim'}}">
+                  <view class="c-p"><text class="ua-pb dy">抖</text></view>
+                  <text class="c-st tone-{{item.douyin.statusTone}}">{{item.douyin.statusLabel}}</text>
+                  <text class="c-sp strong">{{item.douyin.spendCapText}}</text>
+                  <text class="c-cp">{{item.douyin.newCpiText}}</text>
+                  <text class="c-rv emerald">{{item.douyin.roasOrRevText}}</text>
+                </view>
+              </view>
+            </view>
+          </view>
+        </view>
+      </block>
+
+      <block wx:else>
+        <view class="ua-focus-hdr">
+          <view class="ua-focus-back" hover-class="tap-scale" bindtap="onClearGameFilter">‹ 全部游戏</view>
+          <view class="ua-focus-id">
+            <image wx:if="{{focusedGame.icon}}" class="ua-focus-ico" src="{{focusedGame.icon}}" mode="aspectFill" />
+            <text class="ua-focus-name">{{focusedGame.displayName}}</text>
+            <text class="ua-tag tone-{{focusedGame.alertTone}}">{{focusedGame.alertText}}</text>
+          </view>
+          <view
+            class="ua-focus-dash"
+            hover-class="tap-scale"
+            data-key="{{focusedGame.gameKey}}"
+            bindtap="onOpenGameDash"
+          >单游大盘 ›</view>
+        </view>
+
+        <view wx:if="{{platformCompare.length === 2}}" class="card ua-card">
+          <view class="sec-head">
+            <view>
+              <view class="sec-title">{{focusedGame.displayName}} · 微信 vs 抖音</view>
+              <view class="sec-sub">同款游戏双端消耗、CPI、首关承接与激励回血直比</view>
+            </view>
+            <text class="pill pill-blue">单游双端</text>
+          </view>
+          <view class="ua-cmp-grid">
+            <view wx:for="{{platformCompare}}" wx:key="key" class="ua-cmp-col tone-{{item.tone}}">
+              <view class="ua-cmp-top">
+                <text class="ua-cmp-title">{{item.title}}</text>
+                <text class="ua-tag tone-{{item.statusTone}}">{{item.statusLabel}}</text>
+              </view>
+              <view class="ua-cmp-rows num">
+                <view class="ua-cmp-r"><text class="ua-cmp-k">消耗 / 日顶</text><text class="ua-cmp-v">{{item.spendText}} / {{item.budgetText}}</text></view>
+                <view class="ua-cmp-r"><text class="ua-cmp-k">新客 / CPI</text><text class="ua-cmp-v">{{item.newUsersText}} · {{item.cpiText}}</text></view>
+                <view class="ua-cmp-r"><text class="ua-cmp-k">今日 1-1 通关</text><text class="ua-cmp-v">{{item.level1Text}}</text></view>
+                <view class="ua-cmp-r"><text class="ua-cmp-k">今日激励回血</text><text class="ua-cmp-v emerald">{{item.adShowsText}} · 估{{item.estRevText}}</text></view>
+              </view>
+            </view>
+          </view>
+        </view>
+
+        <view class="card ua-card">
+          <view class="sec-head">
+            <view>
+              <view class="sec-title">{{focusedGame.displayName}} · 计划列表</view>
+              <view class="sec-sub">可直接关停或开启该游戏名下计划</view>
+            </view>
+            <view class="ua-gm-go" bindtap="onJumpToAlerts">进总控 ›</view>
+          </view>
+          <view wx:if="{{!campaigns.length}}" class="ua-empty">该筛选条件下暂无投放计划</view>
+          <view wx:else class="ua-plan-list">
+            <view wx:for="{{campaigns}}" wx:key="id" class="ua-plan-card plat-{{item.hostPlatform}} st-{{item.status}}">
+              <view class="ua-pc-head">
+                <view class="ua-pc-id">
+                  <text class="ua-pc-plat {{item.hostPlatform === 'douyin' ? 'dy' : 'wx'}}">{{item.platformFullLabel}}</text>
+                  <text class="ua-pc-sub num">{{item.remoteIdShort}}</text>
+                </view>
+                <view class="ua-pc-status tone-{{item.remoteDelivery ? item.remoteDelivery.tone : item.statusTone}}">
+                  <view class="ua-pc-sdot"></view>
+                  <text>{{item.remoteDelivery ? item.remoteDelivery.label : item.statusLabel}}</text>
+                </view>
+              </view>
+              <view class="ua-pc-name">{{item.campaignName}}</view>
+              <view class="ua-pc-cfg num">
+                <text class="ua-pc-cfg-b">日预算 {{item.dailyBudgetText}}</text>
+                <text class="ua-pc-cfg-sep">｜</text>
+                <text class="ua-pc-cfg-bid">{{item.bidDisplayText}}</text>
+              </view>
+              <view class="ua-pc-actions">
+                <text class="ua-pc-sub num">耗 {{item.spendText}} · CPM {{item.cpmText}} · 进游 {{item.newUsersText}}人</text>
+                <view class="ua-pc-btns">
+                  <view
+                    wx:if="{{item.canPause}}"
+                    class="ua-act-btn stop"
+                    hover-class="tap-scale"
+                    data-id="{{item.id}}"
+                    catchtap="onTapPauseCampaign"
+                  >⏸ 关停</view>
+                  <view
+                    wx:elif="{{item.canLaunch}}"
+                    class="ua-act-btn start"
+                    hover-class="tap-scale"
+                    data-id="{{item.id}}"
+                    catchtap="onTapLaunchCampaign"
+                  >▶ 开启</view>
+                </view>
+              </view>
+            </view>
+          </view>
+        </view>
+      </block>
+
+      <!-- Collapsible Today Hourly Live Pulse -->
+      <view wx:if="{{livePulse.hourlyBars && livePulse.hourlyBars.length}}" class="card ua-card">
+        <view class="sec-head" bindtap="onToggleHourly">
+          <view>
+            <view class="sec-title">今日分时脉搏 · {{hero.scopeLabel}}</view>
+            <view class="sec-sub num">{{livePulse.hasAnyHourlyData ? '点柱体查各时段消耗、曝光与 CTR' : '当前视角今日暂无分时起量消耗'}}</view>
+          </view>
+          <text class="sec-badge num">{{hourlyExpanded ? '收起 ▴' : '展开 ▾'}}</text>
+        </view>
+
+        <block wx:if="{{hourlyExpanded}}">
+          <view wx:if="{{selectedHour}}" class="ua-hr-inspect num">
+            <text class="ua-hr-it">{{selectedHour.label}}</text>
+            <text class="ua-hr-iv">耗 {{selectedHour.spendText}} · {{selectedHour.impressionsText}}曝 · {{selectedHour.clicksText}}点 · CTR {{selectedHour.ctrText}} · {{selectedHour.convText}}转</text>
+          </view>
+          <scroll-view scroll-x="{{true}}" class="ua-hr-scroll">
+            <view class="ua-hr-bars">
+              <view
+                wx:for="{{livePulse.hourlyBars}}"
+                wx:key="hour"
+                class="ua-hr-col {{selectedHourIdx === item.idx ? 'on' : ''}}"
+                data-idx="{{item.idx}}"
+                bindtap="onSelectHour"
+              >
+                <view class="ua-hr-track">
+                  <view
+                    class="ua-hr-bar {{item.hasData ? (item.isRecent ? 'recent' : 'active') : 'zero'}} {{selectedHourIdx === item.idx ? 'sel' : ''}}"
+                    style="height:{{item.barPct}}%;"
+                  ></view>
+                </view>
+                <text class="ua-hr-lbl num">{{item.shortLabel}}</text>
+              </view>
+            </view>
+          </scroll-view>
+        </block>
+      </view>
+    </block>
+
+    <!-- ================================================================ -->
+    <!-- TAB 3: 账户余额与风控护栏（支持单账户即时刷新余额）                  -->
+    <!-- ================================================================ -->
+    <block wx:if="{{activeFocus === 'accounts'}}">
+      <view wx:for="{{accountGroups}}" wx:key="key" class="card ua-card">
+        <view class="sec-head">
+          <view class="ua-ag-head">
+            <text class="ua-pb {{item.key === 'douyin' ? 'dy' : 'wx'}}">{{item.badge}}</text>
+            <view>
+              <view class="sec-title">{{item.title}}</view>
+              <view class="sec-sub num">共 {{item.count}} 户 · 合计可用现金 {{item.subtotalText}}</view>
+            </view>
+          </view>
+          <text class="ua-tag tone-{{item.tone}} num">{{item.subtotalText}}</text>
+        </view>
+
+        <view class="ua-acc-list">
+          <view wx:for="{{item.items}}" wx:for-item="acc" wx:key="id" class="ua-acc-row">
+            <view class="ua-acc-top">
+              <view class="ua-acc-l">
+                <text class="ua-acc-name">{{acc.name}}</text>
+              </view>
+              <text class="ua-acc-cash num">{{acc.cashText}}</text>
+            </view>
+            <view class="ua-acc-meta num">
+              <text>ID {{acc.advertiserId || '—'}} · {{acc.dailyCapText}} · {{acc.autoPause ? '3分钟熔断已开' : '未开熔断'}}</text>
+              <view class="ua-acc-ops">
+                <text class="ua-acc-st tone-{{acc.statusTone}}">{{acc.statusLabel}}</text>
+                <text class="ua-acc-sync" data-id="{{acc.id}}" bindtap="onSyncAccount">刷余额</text>
+              </view>
+            </view>
+          </view>
+        </view>
+      </view>
+
+      <view class="card ua-card">
+        <view class="sec-head">
+          <view>
+            <view class="sec-title">风控护栏与 oCPX 回传</view>
+            <view class="sec-sub">腾讯 15 天实名投手 · 24h 双端转化回传率</view>
+          </view>
+          <text class="ua-tag tone-{{postback.rateTone || 'muted'}} num">{{postback.rateText || '待首笔实发'}}</text>
+        </view>
+
+        <view wx:if="{{operators.length}}" class="ua-op-list">
+          <view wx:for="{{operators}}" wx:key="id" class="ua-op-row">
+            <view class="ua-op-l">
+              <text class="ua-op-name">投手「{{item.name}}」</text>
+              <text class="ua-op-bound num">已绑 {{item.boundCount}} 个腾讯户</text>
+            </view>
+            <text class="ua-tag tone-{{item.tone}} num">{{item.statusText}}</text>
+          </view>
+        </view>
+
+        <view class="ua-pb-strip num">
+          <view class="ua-pb-top">
+            <text>24h 回传总次 {{postback.total24h || 0}}（实发 {{postback.sent24h || 0}} · 失败 {{postback.failed24h || 0}}）</text>
+          </view>
+          <view class="ua-pb-sub">{{postback.eventSummary}}</view>
+        </view>
+      </view>
+
+      <view wx:if="{{auditLogs.length}}" class="card ua-card">
+        <view class="sec-head">
+          <view>
+            <view class="sec-title">最近资金与审批审计流水</view>
+            <view class="sec-sub">每次关停、开启与自动熔断全链路留痕</view>
+          </view>
+          <text class="sec-badge num">近 {{auditLogs.length}} 条</text>
+        </view>
+        <view class="ua-log-list">
+          <view wx:for="{{auditLogs}}" wx:key="id" class="ua-log-row">
+            <view class="ua-log-head">
+              <view class="ua-log-hl">
+                <text class="ua-tag tone-{{item.actionTone}}">{{item.actionLabel}}</text>
+                <text class="ua-log-actor">{{item.actorText}}</text>
+              </view>
+              <text class="ua-log-time num">{{item.timeText}}</text>
+            </view>
+            <view class="ua-log-note">{{item.note}}</view>
+          </view>
+        </view>
+      </view>
+    </block>
+
+    <!-- ================================================================ -->
+    <!-- TAB 4: 单素材赛马                                                 -->
     <!-- ================================================================ -->
     <view wx:if="{{activeFocus === 'race'}}" class="card ua-card">
       <view class="sec-head">
@@ -578,90 +733,52 @@
       </view>
     </view>
 
-    <!-- ================================================================ -->
-    <!-- TAB 4: 账户风控（微信/抖音分组资金池 + 投手实名 + oCPX + 审计流水）  -->
-    <!-- ================================================================ -->
-    <block wx:if="{{activeFocus === 'accounts'}}">
-      <view wx:for="{{accountGroups}}" wx:key="key" class="card ua-card">
-        <view class="sec-head">
-          <view class="ua-ag-head">
-            <text class="ua-pb {{item.key === 'douyin' ? 'dy' : 'wx'}}">{{item.badge}}</text>
-            <view>
-              <view class="sec-title">{{item.title}}</view>
-              <view class="sec-sub num">共 {{item.count}} 户 · 合计可用现金 {{item.subtotalText}}</view>
-            </view>
-          </view>
-          <text class="ua-tag tone-{{item.tone}} num">{{item.subtotalText}}</text>
-        </view>
-
-        <view class="ua-acc-list">
-          <view wx:for="{{item.items}}" wx:for-item="acc" wx:key="id" class="ua-acc-row">
-            <view class="ua-acc-top">
-              <view class="ua-acc-l">
-                <text class="ua-acc-name">{{acc.name}}</text>
-              </view>
-              <text class="ua-acc-cash num">{{acc.cashText}}</text>
-            </view>
-            <view class="ua-acc-meta num">
-              <text>ID {{acc.advertiserId || '—'}} · {{acc.dailyCapText}} · {{acc.autoPause ? '熔断已开' : '未开熔断'}}</text>
-              <text class="ua-acc-st tone-{{acc.statusTone}}">{{acc.statusLabel}}</text>
-            </view>
-          </view>
-        </view>
-      </view>
-
-      <!-- Operator & oCPX Health -->
-      <view class="card ua-card">
-        <view class="sec-head">
-          <view>
-            <view class="sec-title">风控护栏与 oCPX 回传</view>
-            <view class="sec-sub">腾讯 15 天实名投手 · 24h 双端转化回传率</view>
-          </view>
-          <text class="ua-tag tone-{{postback.rateTone || 'muted'}} num">{{postback.rateText || '待首笔实发'}}</text>
-        </view>
-
-        <view wx:if="{{operators.length}}" class="ua-op-list">
-          <view wx:for="{{operators}}" wx:key="id" class="ua-op-row">
-            <view class="ua-op-l">
-              <text class="ua-op-name">投手「{{item.name}}」</text>
-              <text class="ua-op-bound num">已绑 {{item.boundCount}} 个腾讯户</text>
-            </view>
-            <text class="ua-tag tone-{{item.tone}} num">{{item.statusText}}</text>
-          </view>
-        </view>
-
-        <view class="ua-pb-strip num">
-          <view class="ua-pb-top">
-            <text>24h 回传总次 {{postback.total24h || 0}}（实发 {{postback.sent24h || 0}} · 失败 {{postback.failed24h || 0}}）</text>
-          </view>
-          <view class="ua-pb-sub">{{postback.eventSummary}}</view>
-        </view>
-      </view>
-
-      <!-- Recent Audit Logs -->
-      <view wx:if="{{auditLogs.length}}" class="card ua-card">
-        <view class="sec-head">
-          <view>
-            <view class="sec-title">最近资金与审批审计流水</view>
-            <view class="sec-sub">全链路留痕，核查无异常动作</view>
-          </view>
-          <text class="sec-badge num">近 {{auditLogs.length}} 条</text>
-        </view>
-        <view class="ua-log-list">
-          <view wx:for="{{auditLogs}}" wx:key="id" class="ua-log-row">
-            <view class="ua-log-head">
-              <view class="ua-log-hl">
-                <text class="ua-tag tone-{{item.actionTone}}">{{item.actionLabel}}</text>
-                <text class="ua-log-actor">{{item.actorText}}</text>
-              </view>
-              <text class="ua-log-time num">{{item.timeText}}</text>
-            </view>
-            <view class="ua-log-note">{{item.note}}</view>
-          </view>
-        </view>
-      </view>
-    </block>
-
-    <view class="ua-foot-note">小程序端为实时只读监盘 · 建单、启停与扩量审批请在 GameOS 电脑端操作</view>
+    <view class="ua-foot-note">支持手机随时一键关停（免口令）与口令审批开启 · 后台 3 分钟 6 道硬熔断守护</view>
   </block>
+
+  <!-- Safe Launch Confirmation Modal (Anti-Mistap + Approval PIN) -->
+  <view wx:if="{{launchModal.visible && launchModal.camp}}" class="ua-modal-mask" catchtap="onCloseLaunchModal">
+    <view class="ua-modal-box" catchtap="onNoop">
+      <view class="ua-modal-head">
+        <text class="ua-modal-title">⚠️ 确认开启实盘投放</text>
+        <text class="ua-modal-x" bindtap="onCloseLaunchModal">✕</text>
+      </view>
+      <view class="ua-modal-desc">开启后将实时通知远端广告平台产生消耗，请核对以下参数：</view>
+
+      <view class="ua-modal-kv num">
+        <view class="ua-mkv-row"><text class="ua-mkv-k">游戏与渠道</text><text class="ua-mkv-v">{{launchModal.camp.gameName}} · {{launchModal.camp.platformFullLabel}}</text></view>
+        <view class="ua-mkv-row"><text class="ua-mkv-k">计划名称</text><text class="ua-mkv-v wrap">{{launchModal.camp.campaignName}}</text></view>
+        <view class="ua-mkv-row"><text class="ua-mkv-k">远端 ID</text><text class="ua-mkv-v">{{launchModal.camp.remoteIdShort}}</text></view>
+        <view class="ua-mkv-row"><text class="ua-mkv-k">日预算封顶</text><text class="ua-mkv-v strong">{{launchModal.camp.dailyBudgetText}}（达 80% 自动熔断）</text></view>
+        <view class="ua-mkv-row"><text class="ua-mkv-k">当前出价</text><text class="ua-mkv-v">{{launchModal.camp.bidDisplayText}}</text></view>
+        <view class="ua-mkv-row"><text class="ua-mkv-k">账户可用现金</text><text class="ua-mkv-v emerald">{{launchModal.camp.accountCashText}}（户日顶 {{launchModal.camp.accountCapText}}）</text></view>
+      </view>
+
+      <view class="ua-modal-guard">🛡️ 3 分钟自动巡检已开启：CPM &gt; ¥100 / CTR &gt; 25% / 超成本自动秒停</view>
+
+      <view wx:if="{{hero.pinProtected}}" class="ua-pin-wrap">
+        <text class="ua-pin-label">管理员审批口令（防误触）</text>
+        <input
+          class="ua-pin-input"
+          type="text"
+          password="{{true}}"
+          maxlength="24"
+          placeholder="请输入管理员审批口令"
+          value="{{launchModal.pin}}"
+          bindinput="onLaunchPinInput"
+        />
+      </view>
+
+      <view wx:if="{{launchModal.error}}" class="ua-modal-err">{{launchModal.error}}</view>
+
+      <view class="ua-modal-foot">
+        <view class="ua-mbtn cancel" hover-class="tap-scale" bindtap="onCloseLaunchModal">取消</view>
+        <view
+          class="ua-mbtn confirm {{launchModal.submitting ? 'is-busy' : ''}}"
+          hover-class="tap-scale"
+          bindtap="onConfirmLaunch"
+        >{{launchModal.submitting ? '正在开启...' : '确认开启投放'}}</view>
+      </view>
+    </view>
+  </view>
 </view>
